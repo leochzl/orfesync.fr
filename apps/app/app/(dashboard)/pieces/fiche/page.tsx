@@ -1,0 +1,182 @@
+'use client';
+import Link from 'next/link';
+import { Suspense, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { ArrowLeft, ArrowRight, Award, BookmarkMinus, BookmarkPlus, Printer, Receipt, Store } from 'lucide-react';
+import { toast } from 'sonner';
+import { formatGrams, isPrecious } from '@orfesync/metals';
+import { activeMovements, sortMovements } from '@orfesync/stock';
+import type { Piece } from '@orfesync/db-local';
+import { db } from '@/lib/data';
+import { useById, useRecord, useTable, useWorkshop } from '@/lib/hooks';
+import { pieceQrPayload, unreservePiece, updatePiece } from '@/lib/domain/pieces';
+import { PieceStatusPill, useLocationNames, usePieceStates } from '@/features/pieces/piece-status';
+import { NATURE_LABEL, ReserveDialog } from '@/features/pieces/reserve-dialog';
+import { QrCode } from '@/components/qr';
+import { PhotoPicker, BlobImage } from '@/components/photo-picker';
+import { MetalBadge, MoneyInput, WeightInput } from '@/components/metal';
+import { Card, CardBody, CardHeader, EmptyState } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Field, Switch } from '@/components/ui/input';
+import { cn, fmtDate, fmtTime, money } from '@/lib/utils';
+
+export default function Page() {
+  return <Suspense><PieceSheet /></Suspense>;
+}
+
+function PieceSheet() {
+  const id = useSearchParams().get('id');
+  const piece = useRecord('pieces', id);
+  const pieces = useTable('pieces');
+  if (!id || (!piece && pieces.length > 0)) {
+    return <Card><EmptyState title="Pièce introuvable" action={<Button asChild variant="outline"><Link href="/pieces">Retour aux pièces</Link></Button>} /></Card>;
+  }
+  if (!piece) return null;
+  return <PieceDetail piece={piece} />;
+}
+
+type Form = Pick<Piece, 'hallmarked'> & { realWeightMg?: number; pricePublicCents?: number; priceProCents?: number; recycled: boolean };
+const toForm = (p: Piece): Form => ({ hallmarked: p.hallmarked, realWeightMg: p.realWeightMg, pricePublicCents: p.pricePublicCents, priceProCents: p.priceProCents, recycled: !!p.recycled });
+
+function PieceDetail({ piece }: { piece: Piece }) {
+  const w = useWorkshop();
+  const models = useById('models');
+  const variants = useById('variants');
+  const batches = useById('productionBatches');
+  const clients = useById('clients');
+  const movements = useTable('movements');
+  const states = usePieceStates();
+  const locationNames = useLocationNames();
+  const [form, setForm] = useState<Form>(() => toForm(piece));
+  const [reserving, setReserving] = useState(false);
+  useEffect(() => setForm(toForm(piece)), [piece.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const s = states.get(piece.id);
+  const model = piece.modelId ? models.get(piece.modelId) : undefined;
+  const variant = piece.variantId ? variants.get(piece.variantId) : undefined;
+  const batch = piece.batchId ? batches.get(piece.batchId) : undefined;
+  const history = useMemo(() => {
+    const own = movements.filter((m) => m.pieceId === piece.id && !m.deletedAt);
+    const active = new Set(activeMovements(own).map((m) => m.id));
+    return sortMovements(own).reverse().map((m) => ({ m, cancelled: !active.has(m.id) }));
+  }, [movements, piece.id]);
+  const dirty = JSON.stringify(toForm(piece)) !== JSON.stringify(form);
+  const precious = w.preciousMetals && isPrecious(piece.metal);
+  const photo = piece.photoBlobIds[0] ?? model?.photoBlobIds[0];
+  const canMove = !!s?.inStock;
+
+  const save = async () => {
+    await updatePiece(db(), piece.id, {
+      hallmarked: form.hallmarked,
+      realWeightMg: form.realWeightMg,
+      pricePublicCents: form.pricePublicCents ?? 0,
+      priceProCents: form.priceProCents ?? 0,
+      recycled: form.recycled,
+    });
+    toast.success('Pièce enregistrée');
+  };
+
+  return (
+    <div className="space-y-5">
+      <Link href="/pieces" className="inline-flex items-center gap-1 text-[13px] text-muted-foreground hover:text-foreground"><ArrowLeft className="size-3.5" /> Pièces</Link>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="display font-mono text-[26px] sm:text-[30px]">{piece.ref}</h1>
+          <p className="mt-0.5 text-[13.5px] text-muted-foreground">{piece.label}{piece.seriesQty ? ` · série : ${s?.qty ?? 0} sur ${piece.seriesQty} en stock` : ''}</p>
+        </div>
+        {s && <PieceStatusPill status={s.status} className="text-[13px]" />}
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        {canMove && <Button asChild><Link href={`/factures/fiche?nouveau=1&piece=${piece.id}`}><Receipt /> Vendre</Link></Button>}
+        {canMove && <Button asChild variant="outline"><Link href={`/confies/depot?nouveau=1&piece=${piece.id}`}><Store /> Mettre en dépôt</Link></Button>}
+        {canMove && (piece.reservedAt
+          ? <Button variant="outline" onClick={async () => { await unreservePiece(db(), piece.id); toast.success('Réservation levée'); }}><BookmarkMinus /> Lever la réservation</Button>
+          : <Button variant="outline" onClick={() => setReserving(true)}><BookmarkPlus /> Réserver</Button>)}
+        <Button asChild variant="outline"><Link href={`/pieces/etiquettes?ids=${piece.id}`}><Printer /> Étiquette</Link></Button>
+        {w.preciousMetals && <Button asChild variant="outline"><Link href={`/registres?onglet=certificats&piece=${piece.id}`}><Award /> Certificat</Link></Button>}
+      </div>
+
+      {piece.reservedAt && (
+        <p className="border border-warning/40 bg-warning-soft px-3 py-2 text-[13.5px]">
+          Réservée le {fmtDate(piece.reservedAt.slice(0, 10))}
+          {piece.reservedFor && clients.get(piece.reservedFor) ? <> pour <Link className="underline" href={`/clients/fiche?id=${piece.reservedFor}`}>{[clients.get(piece.reservedFor)?.firstName, clients.get(piece.reservedFor)?.name].filter(Boolean).join(' ')}</Link></> : null}
+          {piece.reservedNote ? ` — ${piece.reservedNote}` : ''}
+        </p>
+      )}
+
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
+        <Card>
+          <CardBody className="space-y-4 pt-5">
+            <div className="flex gap-4">
+              <div className="aspect-square w-1/2 overflow-hidden border bg-muted">
+                {photo ? <BlobImage id={photo} className="size-full object-cover" /> : <div className="grid size-full place-items-center text-[12px] text-muted-foreground">Pas de photo</div>}
+              </div>
+              <div className="flex w-1/2 flex-col items-center justify-center gap-1.5 border p-3">
+                <QrCode value={pieceQrPayload(piece.ref)} size="100%" className="max-w-40" />
+                <span className="font-mono text-[12px]">{piece.ref}</span>
+              </div>
+            </div>
+            <Field label="Photos de la pièce" hint={!piece.photoBlobIds.length && model?.photoBlobIds.length ? 'Sans photo propre, celle du modèle est affichée.' : undefined}>
+              <PhotoPicker ids={piece.photoBlobIds} onChange={(ids) => updatePiece(db(), piece.id, { photoBlobIds: ids })} />
+            </Field>
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHeader title="La pièce" />
+          <CardBody className="space-y-4">
+            <dl className="grid grid-cols-[8rem_1fr] gap-x-3 gap-y-2 text-[14px]">
+              <dt className="text-muted-foreground">Modèle</dt>
+              <dd>{model ? <Link href={`/modeles/fiche?id=${model.id}`} className="hover:underline">{model.name}</Link> : '—'}{variant ? ` — ${variant.label}` : ''}</dd>
+              <dt className="text-muted-foreground">Lot</dt>
+              <dd>{batch ? <Link href={`/fabrication/lot?id=${batch.id}`} className="font-mono text-[13px] hover:underline">{batch.number}</Link> : '—'}</dd>
+              <dt className="text-muted-foreground">Métal</dt>
+              <dd>{piece.metal ? <MetalBadge metal={piece.metal} fineness={piece.fineness} /> : '—'}</dd>
+              <dt className="text-muted-foreground">Emplacement</dt>
+              <dd>{s?.inStock && s.locationId ? locationNames.get(s.locationId) ?? s.locationId : 'Hors stock'}</dd>
+            </dl>
+            <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <Field label="Poids réel" hint={variant?.refWeightMg ? `Référence : ${formatGrams(variant.refWeightMg)}` : 'À peser'}>
+                  <WeightInput valueMg={form.realWeightMg} onChangeMg={(realWeightMg) => setForm((f) => ({ ...f, realWeightMg }))} />
+                </Field>
+                <Field label="Prix public"><MoneyInput valueCents={form.pricePublicCents} onChangeCents={(pricePublicCents) => setForm((f) => ({ ...f, pricePublicCents }))} /></Field>
+                <Field label="Prix pro"><MoneyInput valueCents={form.priceProCents} onChangeCents={(priceProCents) => setForm((f) => ({ ...f, priceProCents }))} /></Field>
+              </div>
+              <p className="text-[13px] text-muted-foreground">Coût de revient : <span className="font-mono">{piece.costCents !== undefined ? money(piece.costCents) : '—'}</span></p>
+              <div className="flex flex-wrap gap-x-6 gap-y-3">
+                {(precious || piece.hallmarked) && <Switch checked={form.hallmarked} onCheckedChange={(hallmarked) => setForm((f) => ({ ...f, hallmarked }))} label="Poinçonnée" />}
+                {w.preciousMetals && <Switch checked={form.recycled} onCheckedChange={(recycled) => setForm((f) => ({ ...f, recycled }))} label="Métal recyclé" />}
+              </div>
+              {dirty && (
+                <div className="flex justify-end gap-2">
+                  <Button type="button" variant="ghost" onClick={() => setForm(toForm(piece))}>Annuler</Button>
+                  <Button type="submit">Enregistrer</Button>
+                </div>
+              )}
+            </form>
+          </CardBody>
+        </Card>
+      </div>
+
+      <Card>
+        <CardHeader title="Historique" description="Mouvements du journal pour cette pièce. Une correction apparaît comme un contre-mouvement, jamais comme une modification." />
+        <CardBody className="divide-y p-0">
+          {history.map(({ m, cancelled }) => (
+            <div key={m.id} className={cn('flex flex-wrap items-center gap-x-3 gap-y-0.5 px-5 py-2.5 text-[13.5px]', cancelled && 'text-muted-foreground line-through decoration-muted-foreground/50')}>
+              <span className="w-32 shrink-0 text-[12.5px] text-muted-foreground">{fmtDate(m.at.slice(0, 10))} {fmtTime(m.at)}</span>
+              <span className="font-medium">{m.reverses ? `Annulation — ${NATURE_LABEL[m.nature]}` : NATURE_LABEL[m.nature]}</span>
+              <span className="inline-flex items-center gap-1 text-muted-foreground">{locationNames.get(m.fromLocationId) ?? m.fromLocationId}<ArrowRight className="size-3" />{locationNames.get(m.toLocationId) ?? m.toLocationId}</span>
+              {m.qty > 1 && <span className="font-mono text-[12.5px]">× {m.qty}</span>}
+              {m.note && <span className="w-full pl-0 text-[12.5px] text-muted-foreground sm:w-auto">{m.note}</span>}
+            </div>
+          ))}
+          {!history.length && <p className="px-5 py-4 text-[13px] text-muted-foreground">Aucun mouvement.</p>}
+        </CardBody>
+      </Card>
+
+      <ReserveDialog piece={piece} open={reserving} onOpenChange={setReserving} />
+    </div>
+  );
+}
