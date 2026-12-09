@@ -1,0 +1,201 @@
+@import 'tailwindcss';
+
+:root {
+  /* « Établi clair » (docs/4_UI_UX.md §2) : fond blanc cassé chaud, grenat, or rare. */
+  --bg: oklch(0.99 0.004 80);
+  --garnet-50: oklch(0.97 0.012 20);
+  --garnet-100: oklch(0.95 0.02 20);
+  --garnet-200: oklch(0.89 0.045 20);
+  --garnet-400: oklch(0.7 0.1 20);
+  --garnet-600: oklch(0.42 0.13 20);
+  --garnet-800: oklch(0.33 0.11 20);
+  --garnet-900: oklch(0.26 0.08 20);
+  --gold: oklch(0.78 0.13 80);
+  --silver: oklch(0.8 0.005 250);
+  --ink: oklch(0.22 0.025 20);
+  --muted: oklch(0.5 0.02 30);
+  --line: oklch(0.9 0.012 40);
+  --rule: oklch(0.955 0.008 60);
+  --teal: oklch(0.68 0.12 185);
+  /* Grille : les lignes verticales du fond ET les conteneurs partagent ces colonnes.
+     --vw = largeur réelle sans barre de défilement (posée par un script dans <head>). */
+  --vw: 100vw;
+  --cols: 4;
+  --gut: 20px;
+  --wrap: min(1320px, calc(var(--vw) - 2 * var(--gut)));
+  --colw: calc(var(--wrap) / var(--cols));
+  --edge: calc((var(--vw) - var(--wrap)) / 2);
+}
+@media (min-width: 768px) { :root { --cols: 8; --gut: 40px; } }
+@media (min-width: 1024px) { :root { --cols: 12; --gut: 56px; } }
+@theme inline {
+  --color-bg: var(--bg);
+  --color-garnet-50: var(--garnet-50);
+  --color-garnet-100: var(--garnet-100);
+  --color-garnet-200: var(--garnet-200);
+  --color-garnet-400: var(--garnet-400);
+  --color-garnet-600: var(--garnet-600);
+  --color-garnet-800: var(--garnet-800);
+  --color-garnet-900: var(--garnet-900);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-rule: var(--rule);
+  --color-teal: var(--teal);
+  --color-gold: var(--gold);
+  --color-silver: var(--silver);
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-hand: var(--font-caveat), 'Comic Sans MS', cursive;
+}
+@layer base {
+  html { -webkit-font-smoothing: antialiased; }
+  html.lenis { scroll-behavior: auto; }
+  body {
+    color: var(--ink);
+    font-family: var(--font-sans);
+    overflow-x: clip;
+    /* Fond blanc + fines lignes verticales sur toute la hauteur, centrées */
+    background-color: var(--bg);
+  }
+  body, .rules {
+    background-image: linear-gradient(to right, var(--rule) 1px, transparent 1px);
+    background-size: var(--colw) 100%;
+    background-position: var(--edge) 0;
+  }
+  ::selection { background: var(--garnet-200); }
+}
+
+.display { font-weight: 500; letter-spacing: -0.045em; line-height: 0.92; }
+/* Masques SplitText (SplitHeading) : line-height 0.92 < hauteur des glyphes, donc overflow:clip
+   rognait accents et jambages pendant l'anim puis les révélait d'un coup au revert (petit saut).
+   clip-path élargi : même zone visible qu'après revert, sans toucher au layout. */
+.sl-mask { overflow: visible !important; clip-path: inset(-0.3em -0.5em -0.22em -0.5em); }
+.hand { font-family: var(--font-hand); font-weight: 500; letter-spacing: 0.01em; line-height: 1; }
+
+/* Footer grenat : mêmes lignes verticales, en blanc translucide, par-dessus le fond */
+.footer-rules {
+  background-image: linear-gradient(to right, rgb(255 255 255 / .14) 1px, transparent 1px);
+  background-size: var(--colw) 100%;
+  background-position: var(--edge) 0;
+}
+
+/* Conteneur aligné sur la grille + grille de colonnes */
+/* Une bordure droite est peinte 1px AVANT le bord de la boîte, alors que les lignes du fond sont peintes
+   APRÈS leur position. .wrap fait donc 1px de plus : un trait à droite tombe pile sur la dernière ligne.
+   .cols retire ce pixel (padding) pour que ses colonnes restent exactement sur les lignes ;
+   chaque enfant direct de .cols déborde donc de 1px (règle ci-dessous). */
+.wrap { width: calc(var(--wrap) + 1px); margin-left: var(--edge); margin-right: auto; }
+.cols { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); padding-right: 1px; }
+/* Chaque élément de colonne déborde de 1px : son trait droit tombe sur la ligne, et deux blocs voisins
+   partagent le même trait. En @layer components pour que les utilitaires Tailwind gardent la main. */
+@layer components { .cols > * { margin-right: -1px; } }
+
+/* Surfaces « papier » */
+.grain { position: relative; isolation: isolate; }
+.grain::after { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: .5; mix-blend-mode: multiply; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.45 0 0 0 0 0.2 0 0 0 0 0.22 0 0 0 .08 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+.sheet { background: #fff; border: 1px solid var(--line); box-shadow: 0 1px 0 var(--line), 6px 8px 0 -1px oklch(0.55 0.17 20 / 0.06), 0 30px 60px -40px oklch(0.36 0.12 20 / 0.35); }
+.sheet-garnet { background: var(--garnet-600); color: #fff; border: 1px solid oklch(0.36 0.12 20); box-shadow: 6px 8px 0 -1px oklch(0.36 0.12 20 / 0.18), 0 30px 60px -30px oklch(0.36 0.12 20 / 0.6); }
+.sheet-ink { background: var(--garnet-900); color: #fff; border: 1px solid oklch(0.22 0.08 20); box-shadow: 0 30px 60px -30px oklch(0.2 0.08 20 / 0.6); }
+/* Compat : anciens fonds dégradés → aplats papier */
+.haze { background: var(--garnet-50); }
+.haze-dark { background: var(--garnet-600); }
+.dashed-y > * + * { border-top: 1px dashed oklch(0.75 0.06 20); }
+
+/* Bouton « roll » : le libellé glisse au survol */
+.roll { display: inline-grid; overflow: hidden; }
+.roll > span { grid-area: 1 / 1; transition: transform .45s cubic-bezier(.7,0,.2,1); }
+.roll > span + span { transform: translateY(110%); }
+.group:hover .roll > span:first-child, .group:focus-visible .roll > span:first-child { transform: translateY(-110%); }
+.group:hover .roll > span + span, .group:focus-visible .roll > span + span { transform: translateY(0); }
+
+/* Traits « dessinés » */
+.draw path { stroke-dasharray: 1; stroke-dashoffset: 1; }
+.draw.is-in path { transition: stroke-dashoffset 1s cubic-bezier(.6,0,.2,1) .2s; stroke-dashoffset: 0; }
+@media (prefers-reduced-motion: reduce) { .draw path { stroke-dashoffset: 0; } }
+
+
+/* Articles (blog, aide) */
+.article { font-size: 17px; line-height: 1.75; color: oklch(0.3 0.03 20); }
+.article h2 { font-size: 28px; font-weight: 500; letter-spacing: -0.02em; margin: 2.2em 0 0.6em; color: var(--ink); }
+.article h3 { font-size: 20px; font-weight: 600; margin: 1.6em 0 0.4em; color: var(--ink); }
+.article p { margin: 0.9em 0; }
+.article ul, .article ol { margin: 0.9em 0; padding-left: 1.4em; }
+.article ul { list-style: disc; } .article ol { list-style: decimal; }
+.article li { margin: 0.35em 0; }
+.article strong { color: var(--ink); }
+.article a { color: var(--garnet-600); text-decoration: underline; text-underline-offset: 3px; }
+.article table { width: 100%; border-collapse: collapse; margin: 1.4em 0; font-size: 15px; }
+.article th, .article td { border-bottom: 1px solid var(--line); padding: 10px 8px; text-align: left; }
+.article th { font-weight: 600; color: var(--ink); }
+.article blockquote { border-left: 3px solid var(--garnet-400); background: var(--garnet-50); padding: 12px 18px; border-radius: 0 12px 12px 0; margin: 1.4em 0; }
+
+/* Articles : ancres sous le header fixe, tableaux défilants, sommaire */
+.article h2[id] { scroll-margin-top: 110px; }
+.article .table-scroll { overflow-x: auto; margin: 1.4em 0; }
+.article .table-scroll table { margin: 0; min-width: 520px; }
+.article em { color: var(--muted); }
+.toc summary::marker { color: var(--garnet-600); }
+
+/* Documents juridiques */
+.legal { font-size: 15.5px; line-height: 1.7; color: oklch(0.3 0.03 20); counter-reset: legal; }
+.legal h2 { counter-increment: legal; font-size: 20px; font-weight: 500; letter-spacing: -0.01em; color: var(--ink); margin: 2.2em 0 0.5em; padding-top: 1.2em; border-top: 1px dashed oklch(0.72 0.13 20 / 0.5); }
+.legal h2::before { content: counter(legal) ". "; color: var(--garnet-600); font-family: var(--font-geist-mono); font-size: 15px; }
+.legal h2:first-child { margin-top: 0; border-top: 0; padding-top: 0; }
+.legal p, .legal ul { margin: 0.7em 0; }
+.legal ul { list-style: disc; padding-left: 1.3em; }
+.legal li { margin: 0.3em 0; }
+.legal a { color: var(--garnet-600); text-decoration: underline; text-underline-offset: 3px; }
+.legal strong { color: var(--ink); font-weight: 600; }
+.legal dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; margin: 0.8em 0; }
+.legal dt { font-family: var(--font-geist-mono); font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--garnet-600); padding-top: 3px; }
+@media (max-width: 640px) { .legal dl { grid-template-columns: 1fr; gap: 0 } .legal dd { margin-bottom: 10px } }
+
+/* Centre d'aide : encadrés « Astuce / Important / Bon à savoir » (package @orfesync/help) */
+.article .help-callout { margin: 1.4em 0; border: 1px solid var(--garnet-200, oklch(0.9 0.04 20)); border-left-width: 3px; border-left-color: var(--garnet-600); background: var(--garnet-50); padding: 14px 18px; }
+.article .help-callout[data-tone='warning'] { border-color: oklch(0.85 0.09 75); border-left-color: oklch(0.7 0.15 65); background: oklch(0.97 0.035 85); }
+.article .help-callout[data-tone='tip'] { border-color: oklch(0.88 0.07 155); border-left-color: oklch(0.6 0.13 155); background: oklch(0.97 0.03 155); }
+.article .help-callout p { margin: 0.3em 0; }
+.article .help-callout .help-callout-title { margin: 0 0 0.2em; font-family: var(--font-geist-mono); font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink); }
+
+/* Schémas des guides (packages/help/src/diagrams.ts) — partagés app / site */
+.help-flow, .help-map { margin: 1.6em 0; font-size: 13.5px; line-height: 1.45; }
+.help-flow ol { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 22px; list-style: none !important; padding: 0 !important; margin: 0 !important; }
+.help-flow li { position: relative; display: flex; flex-direction: column; gap: 3px; margin: 0 !important; padding: 12px 12px 13px !important; border: 1px solid var(--garnet-200, oklch(0.89 0.07 20)); background: var(--garnet-50, oklch(0.97 0.02 20)); }
+.help-flow li::marker { content: none; }
+.help-flow li + li::before { content: '→'; position: absolute; left: -18px; top: 50%; transform: translateY(-50%); color: var(--garnet-600); font-weight: 600; }
+.help-flow li[data-tone='ok'] { border-color: color-mix(in oklch, var(--success, oklch(0.6 0.13 155)) 45%, transparent); background: var(--success-soft, oklch(0.96 0.04 155)); }
+.help-flow-n { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 999px; background: var(--garnet-600); color: white; font-size: 11.5px; font-weight: 600; margin-bottom: 2px; }
+.help-flow strong { font-size: 14px; }
+.help-flow li > span:not(.help-flow-n) { color: var(--muted-foreground, var(--muted, oklch(0.5 0.02 20))); }
+.help-flow figcaption, .help-map figcaption { margin-top: 10px; font-size: 13px; color: var(--muted-foreground, var(--muted, oklch(0.5 0.02 20))); }
+.help-map-row { display: flex; align-items: stretch; gap: 0; }
+.help-map-block { flex: 1 1 0; display: flex; flex-direction: column; gap: 4px; padding: 14px; border: 1px solid var(--garnet-200, oklch(0.89 0.07 20)); background: var(--garnet-50, oklch(0.97 0.02 20)); }
+.help-map-block[data-tone='ok'] { border-color: color-mix(in oklch, var(--success, oklch(0.6 0.13 155)) 45%, transparent); background: var(--success-soft, oklch(0.96 0.04 155)); }
+.help-map-block[data-tone='warn'] { border-color: color-mix(in oklch, var(--warning, oklch(0.7 0.15 65)) 50%, transparent); background: var(--warning-soft, oklch(0.97 0.04 85)); }
+.help-map-block[data-tone='muted'] { background: transparent; border-style: dashed; }
+.help-map-block > span:last-child { color: var(--muted-foreground, var(--muted, oklch(0.5 0.02 20))); }
+.help-map-icon { color: var(--garnet-600); }
+.help-map-row:not(:has(.help-map-link)) { gap: 12px; }
+.help-map-link { flex: 0 0 92px; display: grid; place-items: center; text-align: center; font-size: 11.5px; color: var(--garnet-600); position: relative; }
+.help-map-link span { display: block; padding: 0 6px 16px; }
+.help-map-link::after { content: '⇄'; position: absolute; top: 50%; font-size: 18px; }
+.help-map-link[data-kind='none'] { color: var(--muted-foreground, var(--muted, oklch(0.5 0.02 20))); }
+.help-map-link[data-kind='none']::after { content: '✕'; }
+@media (max-width: 640px) {
+  .help-flow ol { grid-auto-flow: row; gap: 18px; }
+  .help-flow li + li::before { content: '↓'; left: 50%; top: -17px; transform: translateX(-50%); }
+  .help-map-row { flex-direction: column; gap: 0; }
+  .help-map-row:not(:has(.help-map-link)) { gap: 10px; }
+  .help-map-link { flex-basis: auto; padding: 8px 0; }
+  .help-map-link span { padding: 0; }
+  .help-map-link span::before { content: '⇅  '; font-size: 15px; }
+  .help-map-link[data-kind='none'] span::before { content: '✕  '; }
+  .help-map-link::after { content: none; }
+}
+/* Captures d'écran des guides */
+.article.help-article img { display: block; width: 100%; height: auto; margin: 1.4em 0 0.4em; border: 1px solid var(--line); }
+.article.help-article p:has(> img) + p > em:only-child { display: block; font-size: 14px; color: var(--muted); margin-top: -0.4em; }
+/* Bandes qui défilent à l'horizontale sans barre visible (sous-navigation des fonctionnalités) */
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }

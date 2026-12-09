@@ -25,5 +25,7 @@ Projet de référence (code repris) : `/Applications/MAMP/htdocs/_SOBO/orthosync
 - Avant chaque commit : `pnpm typecheck && pnpm test && pnpm build`.
 
 ## État (2026-12-09)
-- Docs validées par Léo ; décisions par défaut dans `docs/2_ARCHITECTURE.md` §9 (local-first, inscription libre, séries par appareil, bucket `orfesync-public`).
+- Docs validées par Léo ; décisions par défaut et choix d'implémentation dans `docs/2_ARCHITECTURE.md` §9 (local-first sans coffre, inscription libre, séries par appareil, bucket `orfesync-public`, règle de fonte).
+- Phases 1 à 7 codées (un commit par phase) ; rien encore testé avec Juliette ni en navigateur réel (caméra, impression d'étiquettes, scène 3D).
+- Reste ouvert : captures réelles pour le site, textes légaux « [à compléter] », clé Turnstile OrfèSync, relevé bancaire (`bankLines`), e-facture, points à faire valider (bureau de garantie, experte-comptable).
 - Secrets de `.env.local` encore partagés avec OrthoSync : toléré en dev, à régénérer avant la mise en ligne (Léo).
