@@ -1,0 +1,20 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "orfesync-admin",
+  "main": "custom-worker.mjs",
+  "compatibility_date": "2026-09-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "orfesync-admin" }],
+  // Domaines : créés automatiquement au déploiement (DNS + certificat), la zone orfesync.fr doit être active sur le compte.
+  "routes": [{ "pattern": "management.orfesync.fr", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  // Variables non secrètes (les secrets : node scripts/cf-secrets.mjs admin)
+  "vars": {
+    "NEXT_PUBLIC_WEB_URL": "https://orfesync.fr",
+    "NEXT_PUBLIC_APP_URL": "https://app.orfesync.fr",
+    "NEXT_PUBLIC_ADMIN_URL": "https://management.orfesync.fr"
+  }
+}

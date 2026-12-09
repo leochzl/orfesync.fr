@@ -1,0 +1,133 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+
+/* ===== Tokens — palette OrfèSync (identique à l'app) : grenat, or chaud, fond ivoire, angles droits ===== */
+:root {
+  --background: oklch(0.99 0.004 80);
+  --surface: oklch(1 0 0);
+  --muted: oklch(0.97 0.006 70);
+  --border: oklch(0.91 0.012 50);
+  --foreground: oklch(0.22 0.02 30);
+  --muted-foreground: oklch(0.5 0.022 40);
+  --primary: oklch(0.42 0.13 20);
+  --primary-strong: oklch(0.35 0.12 20);
+  --primary-foreground: oklch(1 0 0);
+  --primary-soft: oklch(0.95 0.02 20);
+  --accent: oklch(0.78 0.13 80);
+  --success: oklch(0.6 0.13 155);
+  --success-soft: oklch(0.95 0.05 155);
+  --warning: oklch(0.74 0.14 70);
+  --warning-soft: oklch(0.96 0.05 80);
+  --danger: oklch(0.58 0.2 32);
+  --danger-soft: oklch(0.955 0.03 32);
+  --info: oklch(0.6 0.12 245);
+  --ring: oklch(0.42 0.13 20);
+  --radius: 0rem;
+  /* Échelle grenat (marque) */
+  --brand-50: oklch(0.975 0.01 20);
+  --brand-100: oklch(0.95 0.02 20);
+  --brand-200: oklch(0.89 0.045 20);
+  --brand-400: oklch(0.66 0.11 20);
+  --brand-600: oklch(0.42 0.13 20);
+  --brand-800: oklch(0.32 0.1 20);
+  --brand-900: oklch(0.25 0.07 20);
+  /* Or chaud (accent) */
+  --gold: oklch(0.78 0.13 80);
+  --rule: oklch(0.965 0.01 60);
+  /* Ombres « feuille », sobres */
+  --shadow-sheet: 0 1px 0 var(--border), 4px 5px 0 -1px oklch(0.42 0.13 20 / 0.05);
+  --shadow-pop: 5px 6px 0 -1px oklch(0.42 0.13 20 / 0.08), 0 24px 48px -28px oklch(0.32 0.1 20 / 0.35);
+  --shadow-btn: 3px 3px 0 -1px oklch(0.32 0.1 20 / 0.12);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-foreground: var(--foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-primary: var(--primary);
+  --color-primary-strong: var(--primary-strong);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-soft: var(--primary-soft);
+  --color-accent: var(--accent);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-info: var(--info);
+  --color-ring: var(--ring);
+  /* Angles droits partout, comme le site (seul rounded-full reste rond : pastilles, avatars) */
+  --radius-xs: 0px;
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+  --radius-2xl: 0px;
+  --radius-3xl: 0px;
+  --color-brand-50: var(--brand-50);
+  --color-brand-100: var(--brand-100);
+  --color-brand-200: var(--brand-200);
+  --color-brand-400: var(--brand-400);
+  --color-brand-600: var(--brand-600);
+  --color-brand-800: var(--brand-800);
+  --color-brand-900: var(--brand-900);
+  --color-gold: var(--gold);
+  --color-rule: var(--rule);
+  --shadow-sheet: var(--shadow-sheet);
+  --shadow-pop: var(--shadow-pop);
+  --shadow-btn: var(--shadow-btn);
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+}
+
+@layer base {
+  * { @apply border-border; }
+  html { -webkit-font-smoothing: antialiased; }
+  body { @apply bg-background text-foreground font-sans text-[14px]; }
+  :focus-visible { @apply outline-2 outline-offset-2 outline-ring; }
+  .tabular { font-variant-numeric: tabular-nums; }
+}
+
+/* Fond de page : blanc uni (pas de lignes verticales dans l'app) */
+.app-halo { background: var(--background); }
+/* Pages d'authentification : ondes du logo + entrée douce */
+@keyframes auth-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.auth-in { animation: auth-in 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+@media (prefers-reduced-motion: reduce) { .auth-in { animation: none; } }
+/* Titres « display » du site, en plus retenu */
+.display { font-weight: 500; letter-spacing: -0.035em; line-height: 1.05; }
+.kbd { display: inline-grid; min-width: 1.25rem; place-items: center; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 0; background: var(--surface); padding: 0 0.3rem; font: 500 10.5px/1.5 var(--font-mono); color: var(--foreground); }
+::selection { background: oklch(0.89 0.045 20); }
+
+/* Écrans tactiles (iPad, téléphone) : pas de zoom iOS au focus, pas de délai au toucher, pas d'aides clavier */
+@media (pointer: coarse) {
+  html { -webkit-tap-highlight-color: transparent; }
+  input:not([type='checkbox']):not([type='radio']):not([type='range']), select, textarea, [contenteditable='true'] { font-size: 16px !important; }
+  button, a, [role='button'], label { touch-action: manipulation; }
+  .kbd { display: none; }
+}
+/* Zones sûres (encoche, barre d'accueil) pour l'app installée */
+.pb-safe { padding-bottom: env(safe-area-inset-bottom); }
+.pt-safe { padding-top: env(safe-area-inset-top); }
+
+@media print {
+  .no-print { display: none !important; }
+  body { background: white; }
+}
+
+/* Toasts (sonner) : angles droits + ombre décalée, comme le reste */
+[data-sonner-toaster] { --border-radius: 0px; font-family: var(--font-sans); }
+[data-sonner-toast] { box-shadow: var(--shadow-pop) !important; }
+
+/* ===== Admin ===== */
+/* Graphiques SVG (rendus côté serveur) */
+.chart text { font: 500 10.5px/1 var(--font-mono); fill: var(--muted-foreground); }
+.chart .grid { stroke: var(--border); stroke-dasharray: 2 3; }
+/* Lignes de tableau cliquables */
+.row-link { position: relative; }
+.row-link:hover { background: color-mix(in oklch, var(--brand-50) 70%, transparent); }
+.eyebrow { font: 500 10.5px/1.2 var(--font-mono); text-transform: uppercase; letter-spacing: 0.12em; color: var(--muted-foreground); }

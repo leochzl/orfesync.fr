@@ -1,0 +1,35 @@
+# Publication programmée des articles « Ressources » (apps/web).
+# Les articles dont la `date` est future sont masqués au build : ce rebuild quotidien
+# les met en ligne le jour J (pages, sitemap, RSS). Lancement manuel possible (workflow_dispatch).
+#
+# Secrets GitHub à créer (Settings → Secrets and variables → Actions) :
+#   CLOUDFLARE_API_TOKEN   jeton avec le droit « Workers Scripts: Edit »
+#   CLOUDFLARE_ACCOUNT_ID  identifiant du compte Cloudflare
+#   WEB_ENV                contenu du .env.local de production (NEXT_PUBLIC_WEB_URL, DATABASE_URL, RESEND_API_KEY…)
+name: Site — publication quotidienne
+
+on:
+  schedule:
+    - cron: '30 4 * * *' # 05:30 ou 06:30 à Paris selon l'heure d'été
+  workflow_dispatch:
+
+concurrency: { group: web-deploy, cancel-in-progress: false }
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - name: Variables de production
+        run: printf '%s\n' "$WEB_ENV" > .env.local
+        env: { WEB_ENV: '${{ secrets.WEB_ENV }}' }
+      - name: Build + déploiement Cloudflare
+        run: pnpm --filter @orfesync/web deploy
+        env:
+          NODE_ENV: production
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

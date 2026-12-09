@@ -1,0 +1,16 @@
+{
+  "name": "@orfesync/db-local",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "test": "vitest run", "typecheck": "tsc --noEmit" },
+  "dependencies": {
+    "dexie": "4.4.7",
+    "@orfesync/metals": "workspace:*",
+    "@orfesync/stock": "workspace:*",
+    "@orfesync/registry": "workspace:*",
+    "@orfesync/consignment": "workspace:*"
+  },
+  "devDependencies": { "@orfesync/config": "workspace:*", "vitest": "5.1.1", "typescript": "5.9.3", "fake-indexeddb": "6.2.8", "@types/node": "24.19.2" }
+}

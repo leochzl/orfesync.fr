@@ -206,3 +206,8 @@ Léo a validé les docs et demandé de lancer toutes les phases « s'il n'y a pl
 4. Cours des métaux : fournisseur configurable (`METAL_PRICE_API_KEY`), saisie manuelle du cours en repli ; tant qu'aucun fournisseur n'est branché, le cours est saisi à la main.
 5. Bucket R2 : **`orfesync-public`** (photos publiées et sauvegardes, sous des préfixes distincts).
 6. Secrets dupliqués d'OrthoSync dans `.env.local` : tolérés en dev, Léo les régénère avant la mise en ligne.
+7. **Pas de coffre chiffré en v1** : une base locale par compte (`orfesync_{userId}`), ouverte dès la connexion ; hors ligne, la dernière base ouverte sur l'appareil. Chiffrement facultatif reporté (le paquet `crypto` d'OrthoSync n'est pas repris).
+8. **Cloud OrfèSync** : les fichiers de synchro transitent par l'API de l'app (`/api/storage`, préfixe `users/{id}/sauvegardes/` imposé côté serveur) plutôt que par des URL présignées : le serveur garde la main sur les noms de fichiers autorisés.
+9. **Fonte** : `melt_in` (atelier → hors stock) par entrée et `melt_out` (hors stock → atelier) pour le lingot ; la perte au feu reste sur le lot (voir `3_DB_SCHEMA.md` §2.4).
+10. **Notifications serveur réduites** aux e-mails de sécurité et d'abonnement ; pas de push ni de préférences en v1. Les rappels du quotidien sont dans « Ma journée ». Un signal de vie de la synchro (`device_heartbeat`) aide le support.
+11. **Vitrine** : contrat de contenu partagé app ↔ site dans `packages/db-server/src/showcase.ts` ; photos publiées réduites dans le contenu en attendant la copie publique sur R2.

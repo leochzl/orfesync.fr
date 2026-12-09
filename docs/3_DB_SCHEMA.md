@@ -44,9 +44,9 @@ Conventions : montants en **centimes** (entiers), poids en **milligrammes** (ent
 | `purchase_individual` | outside → workshop | **Oui** | 12 g de vieux bijoux or 750 achetés à une particulière |
 | `client_material_in` | outside → workshop (propriété cliente) | Oui (réception) | Bague de grand-mère à transformer |
 | `client_material_out` | workshop → outside | Oui (restitution) | Poids restitué ou intégré à la pièce livrée |
-| `melt_in` | workshop → foundry | Non (interne) | Entrées d'un lot de fonte |
-| `melt_out` | foundry → workshop | Non | Lingot obtenu |
-| `melt_loss` | foundry → outside | Non | Perte au feu |
+| `melt_in` | workshop → outside | Non (interne) | Entrées d'un lot de fonte, consommées par la fonte |
+| `melt_out` | outside → workshop | Non | Lingot obtenu (nouvelle matière) |
+| `melt_loss` | outside (réservé) | Non | Non généré : la perte au feu = Σ entrées − sortie, gardée sur le lot. Décision 2026-12-09 : une fonte transforme la matière, un emplacement « fonderie » laisserait des soldes par matière faux. Fonte confiée à une fonderie externe = `transfer` vers l'emplacement fonderie avant le lot. |
 | `consumption` | workshop → outside | Non | Matière pesée consommée par un lot de fabrication |
 | `production` | outside → workshop (pièce) | Non | Pièces créées par un lot |
 | `transfer` | A → B | Non | Pièces envoyées au dépôt Boutique X, au salon Y |
@@ -59,7 +59,7 @@ Conventions : montants en **centimes** (entiers), poids en **milligrammes** (ent
 
 | Table | Champs clés | Remarques |
 |---|---|---|
-| `melt_batch` | number, at, inputs [{materialId \| pieceId, weightMg, fineness}], output {materialId, weightMg, fineness obtenu}, lossMg (calculé), note, status (`draft` \| `done`) | À la validation, génère `melt_in`, `melt_out`, `melt_loss` |
+| `melt_batch` | number, at, inputs [{materialId \| pieceId, weightMg, fineness}], output {materialId, weightMg, fineness obtenu}, lossMg (calculé), note, status (`draft` \| `done`) | À la validation, génère `melt_in` (par entrée) et `melt_out` (lingot) |
 | `model` | name, collection, category (collier, bracelet, bague, boucle, cheville, porte-clés…), description, photos[], published (vitrine), bom [{materialId, qty}] par défaut, laborMinutes | Une pièce unique = un modèle à une déclinaison |
 | `variant` | modelId, label, size, metal, fineness, finish, refWeightMg, bom override, laborMinutes override, pricePublic, pricePro, priceMode (`manual` \| `computed`), sku | « Triple lien — T54 — argent 925 » |
 | `production_batch` | number, at, lines [{variantId, qty}], materialsUsed [{materialId, weightMg \| qty}], laborMinutes, extraCosts, status, costPerUnit (calculé) | À la validation, génère `consumption` + `production` et les `piece` |

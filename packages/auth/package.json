@@ -1,0 +1,25 @@
+{
+  "name": "@orfesync/auth",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./email": "./src/email.ts",
+    "./notifications": "./src/notifications.ts",
+    "./notify": "./src/notify.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@orfesync/db-server": "workspace:*",
+    "better-auth": "1.7.26",
+    "drizzle-orm": "0.45.4"
+  },
+  "devDependencies": {
+    "@orfesync/config": "workspace:*",
+    "typescript": "5.9.3",
+    "@types/node": "24.19.2"
+  }
+}

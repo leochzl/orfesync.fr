@@ -1,0 +1,13 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "globalDependencies": [".env.local"],
+  "globalEnv": ["NODE_ENV"],
+  "tasks": {
+    "build": { "dependsOn": ["^build"], "outputs": [".next/**", "!.next/cache/**", ".open-next/**", "dist/**"], "env": ["NEXT_PUBLIC_*", "DATABASE_URL*", "BETTER_AUTH_*", "S3_*", "STRIPE_*", "RESEND_API_KEY", "EMAIL_FROM", "SUPERADMIN_EMAIL", "ENTITLEMENT_*", "TURNSTILE_*"] },
+    "dev": { "cache": false, "persistent": true },
+    "typecheck": { "dependsOn": ["^typecheck"] },
+    "test": { "outputs": ["coverage/**"] },
+    "lint": {},
+    "deploy": { "dependsOn": ["build"], "cache": false }
+  }
+}
