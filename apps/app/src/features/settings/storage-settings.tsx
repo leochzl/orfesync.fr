@@ -16,6 +16,7 @@ import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { cn, fmtRelative } from '@/lib/utils';
 import { NextcloudConnect } from './nextcloud-connect';
+import { DemoStorageNotice, useDemo } from '@/features/demo/demo';
 
 const MODES: { mode: SyncMode; title: string; text: string }[] = [
   { mode: 'cloud', title: 'Cloud OrfèSync (recommandé)', text: 'Tout est sauvegardé chez nous, en France ou dans l’Union européenne, et partagé entre vos appareils. Rien à configurer.' },
@@ -27,6 +28,10 @@ const MODES: { mode: SyncMode; title: string; text: string }[] = [
 
 /** Où vivent les données (docs/2_ARCHITECTURE.md §5) : choix de la cible, état, sauvegarde manuelle et restauration. */
 export function StorageSettings() {
+  return useDemo() ? <DemoStorageNotice /> : <RealStorageSettings />;
+}
+
+function RealStorageSettings() {
   const sync = useSync();
   const [remote, setRemote] = useState<Partial<Record<RemoteProvider, RemoteStatus>>>({});
   const [ncOpen, setNcOpen] = useState(false);

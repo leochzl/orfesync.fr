@@ -13,8 +13,8 @@ const NAV = [
   ['/aide', 'Aide'],
 ] as const;
 
-/** Bouton « Connexion » masqué temporairement (app pas encore ouverte). Repasser à true pour le réafficher. */
-const SHOW_LOGIN = false;
+/** Bouton « Se connecter » vers l'app (app.orfesync.fr/login). */
+const SHOW_LOGIN = true;
 
 /** Header : logo à gauche, nav centrée (grille 1fr/auto/1fr), 2 boutons à droite. Transparent, puis blanc ligné au scroll. */
 export function SiteHeader() {
@@ -48,7 +48,7 @@ export function SiteHeader() {
         </nav>
 
         <div className="ml-auto flex items-center gap-2 justify-self-end lg:ml-0">
-          {SHOW_LOGIN && <a href={`${APP_URL}/login`} className="hidden h-10 items-center border border-ink/15 bg-white px-4 text-[14px] text-ink transition-colors hover:border-ink/35 sm:inline-flex">Connexion</a>}
+          {SHOW_LOGIN && <a href={`${APP_URL}/login`} className="hidden h-10 items-center border border-ink/15 bg-white px-4 text-[14px] text-ink transition-colors hover:border-ink/35 sm:inline-flex">Se connecter</a>}
           <a href={SIGNUP_URL} className="group hidden h-10 items-center gap-2.5 border border-garnet-800/40 bg-garnet-600 pr-4 pl-1 text-[14px] text-white transition-colors hover:bg-garnet-800 sm:inline-flex">
             <span className="grid size-8 place-items-center bg-white/15"><ArrowRight className="size-4" strokeWidth={1.5} /></span>
             <span className="roll"><span>Essai gratuit</span><span aria-hidden>Essai gratuit</span></span>
@@ -67,7 +67,7 @@ export function SiteHeader() {
                 <span className="display text-[34px]">{label}</span>
               </Link>
             ))}
-            {SHOW_LOGIN && <a href={`${APP_URL}/login`} className="flex items-baseline gap-4 py-4"><span className="hand text-[18px] text-muted">→</span><span className="display text-[34px]">Connexion</span></a>}
+            {SHOW_LOGIN && <a href={`${APP_URL}/login`} className="flex items-baseline gap-4 py-4"><span className="hand text-[18px] text-muted">→</span><span className="display text-[34px]">Se connecter</span></a>}
           </nav>
           <div className="wrap pb-5"><a href={SIGNUP_URL} className="flex h-12 items-center justify-center bg-garnet-600 text-[14px] text-white">Essai gratuit, sans carte bancaire</a></div>
         </div>

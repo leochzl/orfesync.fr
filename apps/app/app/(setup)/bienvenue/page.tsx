@@ -1,4 +1,6 @@
 'use client';
+import { FlaskConical } from 'lucide-react';
+import { enterDemo } from '@/features/demo/demo';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, ArrowRight, Check, Loader2 } from 'lucide-react';
@@ -74,6 +76,13 @@ export default function Welcome() {
         <h1 className="mt-1 text-2xl font-semibold tracking-tight">{STEPS[step]}</h1>
         <div className="mt-3 flex gap-1">{STEPS.map((_, i) => <span key={i} className={cn('h-1 flex-1', i <= step ? 'bg-lav-600' : 'bg-border')} />)}</div>
       </div>
+      {step === 0 && (
+        <div className="flex flex-wrap items-center gap-3 border border-dashed px-4 py-3 text-[13.5px]">
+          <FlaskConical className="size-4 shrink-0 text-lav-600" />
+          <p className="min-w-0 flex-1">Envie de voir d’abord à quoi ça ressemble ? Ouvrez un atelier fictif déjà rempli, séparé de vos vraies données.</p>
+          <Button size="sm" variant="outline" onClick={enterDemo}>Découvrir avec un atelier d’exemple</Button>
+        </div>
+      )}
       <Card className="space-y-4 p-5">
         {step === 0 && (
           <>

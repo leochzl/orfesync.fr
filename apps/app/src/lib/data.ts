@@ -46,7 +46,7 @@ export const useData = create<DataState>((set, get) => ({
       cur.store?.close();
       const deviceId = getDeviceId();
       const store = await LocalStore.open(`orfesync_${accountId}`, deviceId);
-      localStorage.setItem(ACCOUNT_KEY, accountId);
+      if (!accountId.startsWith('demo_')) localStorage.setItem(ACCOUNT_KEY, accountId);
       try {
         await navigator.storage?.persist?.();
       } catch {}

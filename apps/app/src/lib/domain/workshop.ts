@@ -54,7 +54,18 @@ export const workshopName = (w?: Partial<Workshop>) => w?.nomCommercial || w?.ra
  * Lettre de série de CET appareil (A, B, C…) pour la numérotation sans doublon hors ligne.
  * Attribuée à la première ouverture ; la synchro propage les lettres déjà prises.
  */
-export async function ensureDeviceSeries(store: LocalStore, deviceId: string): Promise<string> {
+const seriesRuns = new WeakMap<LocalStore, Promise<string>>();
+/** Série de numérotation de cet appareil (créée une seule fois, même si l'appel est lancé deux fois en même temps). */
+export function ensureDeviceSeries(store: LocalStore, deviceId: string): Promise<string> {
+  let run = seriesRuns.get(store);
+  if (!run) {
+    run = createDeviceSeries(store, deviceId).finally(() => seriesRuns.delete(store));
+    seriesRuns.set(store, run);
+  }
+  return run;
+}
+
+async function createDeviceSeries(store: LocalStore, deviceId: string): Promise<string> {
   const rows = store.all('deviceSeries');
   const mine = rows.find((r) => r.deviceId === deviceId && !r.deletedAt);
   if (mine) return mine.letter;

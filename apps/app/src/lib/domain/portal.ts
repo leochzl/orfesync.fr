@@ -4,6 +4,7 @@ import type { ConsignmentRecord, LocalStore } from '@orfesync/db-local';
 import type { PortalPayload } from '@/features/consignment/portal-state';
 import { addDays, reverseConsignmentSale, writeConsignmentSale } from './consignments';
 import { workshopName } from './workshop';
+import { DEMO_BLOCKED, isDemo } from '@/lib/demo/mode';
 
 /**
  * Portail boutique, côté app : publication du dépôt (contenu minimal) et application des événements
@@ -22,6 +23,7 @@ export class PortalError extends Error {
 }
 
 async function call<T>(url: string, init: RequestInit): Promise<T> {
+  if (isDemo()) throw new PortalError(0, DEMO_BLOCKED);
   if (typeof navigator !== 'undefined' && !navigator.onLine) throw new PortalError(0, 'Hors ligne : réessayez une fois connecté(e).');
   const r = await fetch(url, { ...init, cache: 'no-store', headers: { 'content-type': 'application/json', ...(init.headers ?? {}) } });
   if (r.status === 401) throw new PortalError(401, 'Reconnectez-vous pour publier.');

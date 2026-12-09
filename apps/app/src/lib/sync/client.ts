@@ -2,6 +2,7 @@
 import { create } from 'zustand';
 import { ForeignDataError, syncOnce, type SyncBackend } from '@orfesync/sync';
 import { useData } from '../data';
+import { isDemo } from '../demo/mode';
 import { getDeviceMeta, setDeviceMeta } from '../device-meta';
 import { cloudBackend, CloudError } from './cloud';
 import { driveBackend, driveStatus } from './drive';
@@ -53,7 +54,7 @@ let lastBeat = 0;
 
 /** Signal de vie (au plus toutes les 30 min) : dates et état, rien d'autre. */
 function heartbeat(s: Pick<Sync, 'mode' | 'state' | 'lastSyncAt' | 'lastExportAt'>) {
-  if (Date.now() - lastBeat < 30 * 60_000 || !navigator.onLine) return;
+  if (isDemo() || Date.now() - lastBeat < 30 * 60_000 || !navigator.onLine) return;
   lastBeat = Date.now();
   const ua = navigator.userAgent;
   const label = `${/Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Navigateur'} · ${/iPad/.test(ua) ? 'iPad' : /iPhone/.test(ua) ? 'iPhone' : /Android/.test(ua) ? 'Android' : /Mac/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : 'Autre'}`;
@@ -83,6 +84,7 @@ export const useSync = create<Sync>((set, get) => ({
   },
 
   setMode: async (m) => {
+    if (isDemo()) throw new Error('Indisponible en mode démonstration.');
     await setDeviceMeta('syncMode', m);
     set({ mode: m, state: 'idle', error: undefined });
     if (running) await running.catch(() => {});
@@ -101,7 +103,7 @@ export const useSync = create<Sync>((set, get) => ({
       const { store, deviceId, accountId } = useData.getState();
       const { mode } = get();
       const backend = backendFor(mode);
-      if (!store || !accountId || !backend) return;
+      if (!store || !accountId || !backend || isDemo()) return;
       if (!navigator.onLine) return set({ state: 'offline' });
       set({ state: 'syncing', error: undefined });
       try {

@@ -16,6 +16,7 @@ import { Button } from './ui/button';
 import { Menu, MenuContent, MenuItem, MenuTrigger } from './ui/overlay';
 import { BackupBanner } from './backup-banner';
 import { AnnouncementBar } from './announcement-bar';
+import { DemoBanner, useDemo } from '@/features/demo/demo';
 import { HelpButton, SupportPoller, useHelpBadge } from '@/features/help/help-button';
 import { ContactDialog } from '@/features/help/contact-dialog';
 import { hiddenModules, isHiddenPath, workshopName } from '@/lib/domain/workshop';
@@ -86,6 +87,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const router = useRouter();
   const workshop = useWorkshop();
+  const demo = useDemo();
   const { entitlement, signOut, status: accountStatus } = useAccount();
   const trial = trialDaysLeft(entitlement);
   const [collapsed, setCollapsed] = useState(false);
@@ -329,7 +331,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </Button>
             </div>
           </header>
-          <main id="app-main" ref={mainRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-5 pb-6 [scrollbar-gutter:stable] sm:pt-6 md:px-6 lg:px-8 lg:py-8 print:overflow-visible"><AnnouncementBar /><BackupBanner />{children}</main>
+          <main id="app-main" ref={mainRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-5 pb-6 [scrollbar-gutter:stable] sm:pt-6 md:px-6 lg:px-8 lg:py-8 print:overflow-visible"><DemoBanner /><AnnouncementBar />{!demo && <BackupBanner />}{children}</main>
         </div>
       </div>
 

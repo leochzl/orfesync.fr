@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { Logo } from '@/components/logo';
 import { CTA } from '@/components/ui';
 import { SOCIAL } from '@/social';
-import { SIGNUP_URL } from '@/lib';
+import { APP_URL, SIGNUP_URL } from '@/lib';
 
 const ICONS: Record<string, React.ReactNode> = {
   Instagram: <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none" /></svg>,
@@ -10,7 +10,7 @@ const ICONS: Record<string, React.ReactNode> = {
 
 const COLS: [string, [string, string][]][] = [
   ['Produit', [['/fonctionnalites', 'Fonctionnalités'], ['/vos-donnees', 'Vos données'], ['/tarifs', 'Tarifs'], ['/contact', 'Contact']]],
-  ['Ressources', [['/aide', 'Centre d’aide'], ['/aide/nouveautes', 'Nouveautés'], ['/blog', 'Blog'], [SIGNUP_URL, 'Essai gratuit']]],
+  ['Ressources', [['/aide', 'Centre d’aide'], ['/aide/nouveautes', 'Nouveautés'], ['/blog', 'Blog'], [SIGNUP_URL, 'Essai gratuit'], [`${APP_URL}/login`, 'Se connecter']]],
   ['Légal', [['/mentions-legales', 'Mentions légales'], ['/confidentialite', 'Confidentialité'], ['/cgu', 'CGU'], ['/cgv', 'CGV']]],
 ];
 

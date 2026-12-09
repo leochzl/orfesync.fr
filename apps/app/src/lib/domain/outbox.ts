@@ -24,6 +24,7 @@
  */
 import type { LocalStore, Outbox } from '@orfesync/db-local';
 import { markSent } from './invoices';
+import { DEMO_BLOCKED, isDemo } from '@/lib/demo/mode';
 
 export type MailTemplate = 'invoice' | 'receipt' | 'reminder' | 'order';
 export interface MailPayload {
@@ -60,6 +61,7 @@ export function normalizePayload(raw: unknown): MailPayload {
 }
 
 async function post(payload: MailPayload): Promise<void> {
+  if (isDemo()) throw new PermanentError(DEMO_BLOCKED);
   // Erreur réseau : `fetch` rejette, on réessaiera.
   const r = await fetch('/api/mail', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'include', body: JSON.stringify(payload) });
   if (r.ok) return;
@@ -94,7 +96,7 @@ export async function sendOrQueue(store: LocalStore, payload: MailPayload): Prom
 let flushing = false;
 /** Vide la file (e-mails en attente). Renvoie le nombre d'envois réussis. */
 export async function flushOutbox(store: LocalStore): Promise<number> {
-  if (flushing || (typeof navigator !== 'undefined' && !navigator.onLine)) return 0;
+  if (flushing || isDemo() || (typeof navigator !== 'undefined' && !navigator.onLine)) return 0;
   flushing = true;
   let sent = 0;
   try {

@@ -11,6 +11,7 @@ import { StorageSettings } from '@/features/settings/storage-settings';
 import { SubscriptionSettings } from '@/features/settings/subscription-settings';
 import { AccountPasswordCard } from '@/features/settings/account-password';
 import { CsvImportCard } from '@/features/import/csv-import-card';
+import { TestDataCard } from '@/features/settings/test-data-card';
 import { Card, CardBody, CardHeader, PageHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/overlay';
@@ -29,6 +30,7 @@ const TABS = [
   ['abonnement', 'Abonnement'],
   ['securite', 'Sécurité'],
   ['donnees', 'Import & export'],
+  ['test', 'Données de test'],
 ] as const;
 
 function Settings() {
@@ -57,6 +59,7 @@ function Settings() {
           <TabsContent value="stockage"><StorageSettings /></TabsContent>
           <TabsContent value="abonnement"><SubscriptionSettings /></TabsContent>
           <TabsContent value="securite"><AccountPasswordCard /></TabsContent>
+          <TabsContent value="test"><TestDataCard /></TabsContent>
           <TabsContent value="donnees" className="space-y-6"><CsvImportCard /><DataCard /></TabsContent>
         </div>
       </Tabs>

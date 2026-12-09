@@ -19,7 +19,10 @@ async function call(method: string, name?: string, body?: Uint8Array, mime?: str
     cache: 'no-store',
   });
   if (r.status === 401) throw new CloudError(401, 'Reconnectez-vous pour sauvegarder dans le Cloud OrfèSync.');
-  if (r.status === 503) throw new CloudError(503, 'Le Cloud OrfèSync n’est pas configuré sur ce serveur.');
+  if (r.status === 503) {
+    const j = (await r.json().catch(() => ({}))) as { error?: string; message?: string };
+    throw new CloudError(503, j.message ?? 'Le Cloud OrfèSync n’est pas configuré sur ce serveur.');
+  }
   if (!r.ok && !(method === 'DELETE' && r.status === 404)) throw new CloudError(r.status, `Cloud OrfèSync : erreur ${r.status}`);
   return r;
 }

@@ -4,6 +4,7 @@ import { ExternalLink, Loader2, Store } from 'lucide-react';
 import { toast } from 'sonner';
 import { slugify } from '@orfesync/db-server/showcase';
 import { db } from '@/lib/data';
+import { DEMO_BLOCKED, isDemo } from '@/lib/demo/mode';
 import { useTable, useWorkshop } from '@/lib/hooks';
 import { saveWorkshop } from '@/lib/domain/workshop';
 import { activeOutlets, buildShowcasePayload } from '@/lib/domain/showcase';
@@ -28,6 +29,7 @@ export function ShowcaseCard() {
   const toggle = (id: string) => set({ modelIds: form.modelIds.includes(id) ? form.modelIds.filter((x) => x !== id) : [...form.modelIds, id] });
 
   const publish = async () => {
+    if (isDemo()) return toast.error(DEMO_BLOCKED);
     if (!/^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(slug)) return toast.error('Adresse : 3 à 40 caractères, lettres minuscules, chiffres et tirets.');
     if (!form.modelIds.length) return toast.error('Choisissez au moins un modèle à montrer.');
     setBusy('pub');
