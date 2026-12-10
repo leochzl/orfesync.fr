@@ -9,6 +9,7 @@ export const LLMS_PAGES: [string, string, string][] = [
   ...FEATURE_PAGES.map((f): [string, string, string] => [`/fonctionnalites/${f.slug}`, `Fonctionnalité : ${f.nav}`, f.seo.description]),
   ['/vos-donnees', 'Vos données', 'Cloud OrfèSync par défaut, ou votre Drive (Google Drive, OneDrive, Nextcloud), ou uniquement sur votre appareil'],
   ['/tarifs', 'Tarifs', '9 € par mois ou 90 € par an, essai gratuit sans carte bancaire'],
+  ['/boutiques', 'Pour les boutiques', 'le portail de dépôt fourni par les créateurs : ventes déclarées d’un geste, relevés tout prêts'],
   ['/aide', 'Centre d’aide', 'guides pas à pas'],
   ['/blog', 'Blog', 'articles pour créatrices et créateurs de bijoux'],
   ['/contact', 'Contact', 'écrire à l’équipe'],

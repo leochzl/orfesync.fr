@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import {
-  LayoutDashboard, CreditCard, Inbox, Users, Globe, Megaphone, Activity, ScrollText, Settings2, Search, LogOut, Menu as MenuIcon, ShieldCheck, ExternalLink, KeyRound, LifeBuoy,
+  LayoutDashboard, CreditCard, Inbox, Users, Globe, Gift, Megaphone, Activity, ScrollText, Settings2, Search, LogOut, Menu as MenuIcon, ShieldCheck, ExternalLink, KeyRound, LifeBuoy,
 } from 'lucide-react';
 import { authClient } from '@/lib/auth-client';
 import { cn } from '@/lib/utils';
@@ -15,7 +15,7 @@ import { APP_URL } from '@/lib/urls';
 type Badges = { requests: number; support: number; health: number };
 const GROUPS: { title: string; items: { href: string; label: string; icon: typeof Users; badge?: keyof Badges }[] }[] = [
   { title: 'Pilotage', items: [{ href: '/', label: 'Tableau de bord', icon: LayoutDashboard }, { href: '/abonnements', label: 'Abonnements', icon: CreditCard }] },
-  { title: 'Comptes', items: [{ href: '/demandes', label: 'Demandes d’essai', icon: Inbox, badge: 'requests' }, { href: '/ateliers', label: 'Ateliers', icon: Users }, { href: '/publications', label: 'Publications', icon: Globe }] },
+  { title: 'Comptes', items: [{ href: '/demandes', label: 'Demandes d’essai', icon: Inbox, badge: 'requests' }, { href: '/ateliers', label: 'Ateliers', icon: Users }, { href: '/publications', label: 'Publications', icon: Globe }, { href: '/parrainage', label: 'Parrainage', icon: Gift }] },
   { title: 'Communication', items: [{ href: '/support', label: 'Support', icon: LifeBuoy, badge: 'support' }, { href: '/annonces', label: 'Annonces', icon: Megaphone }] },
   { title: 'Système', items: [{ href: '/etat', label: 'État du système', icon: Activity, badge: 'health' }, { href: '/journal', label: 'Journal', icon: ScrollText }, { href: '/reglages', label: 'Réglages', icon: Settings2 }] },
 ];

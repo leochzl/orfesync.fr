@@ -19,7 +19,10 @@ const ACCOUNT_EMAIL: Record<string, string> = {
   billing_trial_ended: 'Essai terminé',
 };
 /** E-mails envoyés par l'atelier (`email_log`) : type seulement. */
-const WORKSHOP_EMAIL: Record<string, string> = { invoice: 'Facture', receipt: 'Ticket', ticket: 'Ticket', reminder: 'Relance', order_tracking: 'Suivi de commande' };
+const WORKSHOP_EMAIL: Record<string, string> = {
+  invoice: 'Facture', receipt: 'Ticket', ticket: 'Ticket', reminder: 'Relance', order: 'Suivi de commande', order_tracking: 'Suivi de commande',
+  consignment: 'Bon de dépôt', consignment_reminder: 'Rappel d’échéance de dépôt', consignment_statement: 'Relevé de dépôt', certificate: 'Certificat',
+};
 
 export const accountEmailLabel = (kind: string) => ACCOUNT_EMAIL[kind] ?? kind;
 export const workshopEmailLabel = (kind: string) => WORKSHOP_EMAIL[kind] ?? kind;

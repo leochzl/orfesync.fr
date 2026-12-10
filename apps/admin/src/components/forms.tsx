@@ -2,10 +2,10 @@
 import { useActionState, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Loader2, Pencil, Plus, Save, ShieldPlus } from 'lucide-react';
-import { addNote, promoteAdmin, saveAnnouncement, saveSettings, updateAccount } from '@/server/actions';
+import { addNote, promoteAdmin, saveAnnouncement, saveReferral, saveSettings, updateAccount } from '@/server/actions';
 import { AUDIENCE_OPTIONS, TRIAL_OPTIONS } from '@/lib/account';
 import { Button } from './ui/button';
-import { Field, Input, Textarea } from './ui/input';
+import { Checkbox, Field, Input, Textarea } from './ui/input';
 import { Select } from './ui/select';
 import { DateInput } from './ui/date-input';
 import { Dialog, DialogContent, DialogTrigger } from './ui/overlay';
@@ -135,6 +135,24 @@ export function PromoteAdminForm() {
     <form ref={ref} action={action} className="flex flex-wrap gap-2">
       <Input name="email" type="email" required placeholder="E-mail d’un compte existant" className="min-w-56 flex-1" />
       <Button variant="outline" disabled={pending}>{pending ? <Loader2 className="animate-spin" /> : <ShieldPlus />} Donner l’accès admin</Button>
+    </form>
+  );
+}
+
+// ---------------------------------------------------------------- Parrainage
+
+/** Code de parrainage d'un compte (fiche atelier) : code personnalisé, ambassadrice, libellé interne. */
+export function ReferralForm({ userId, code, ambassador, label }: { userId: string; code: string | null; ambassador: boolean; label: string | null }) {
+  const [state, action, pending] = useActionState(saveReferral.bind(null, userId), undefined);
+  useResultToast(state, 'Code de parrainage enregistré');
+  return (
+    <form action={action} className="space-y-3">
+      <Field label="Code" hint="3 à 32 caractères : minuscules, chiffres, tirets (ex. juliette). Changer le code casse les liens déjà partagés.">
+        <Input name="code" defaultValue={code ?? ''} placeholder="juliette" required pattern="[a-z0-9][a-z0-9-]{1,30}[a-z0-9]" className="font-mono" />
+      </Field>
+      <Field label="Libellé interne (facultatif)"><Input name="label" defaultValue={label ?? ''} placeholder="Ambassadrice Marseille" /></Field>
+      <Checkbox name="ambassador" defaultChecked={ambassador} label="Ambassadrice" />
+      <div className="flex justify-end"><Submit pending={pending} icon={<Save />}>Enregistrer</Submit></div>
     </form>
   );
 }

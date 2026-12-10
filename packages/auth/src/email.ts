@@ -1,14 +1,21 @@
 /** Envoi d'e-mails transactionnels (Resend). Sans clé : journalisé en console (dev). */
-export async function sendEmail(opts: { to: string; subject: string; text: string; html?: string; replyTo?: string; /** En-têtes supplémentaires (ex. List-Unsubscribe, RFC 8058). */ headers?: Record<string, string> }) {
+export async function sendEmail(opts: {
+  to: string; subject: string; text: string; html?: string; replyTo?: string;
+  /** En-têtes supplémentaires (ex. List-Unsubscribe, RFC 8058). */ headers?: Record<string, string>;
+  /** Expéditeur (défaut : EMAIL_FROM). Ex. « Atelier via OrfèSync <…> » (workshopFrom). */ from?: string;
+  /** Pièces jointes, contenu en base64. */ attachments?: { filename: string; content: string }[];
+  /** Masque le destinataire dans le journal de développement (e-mails des ateliers à leurs clients). */ maskRecipient?: boolean;
+}) {
   const key = process.env.RESEND_API_KEY;
   if (!key) {
-    console.info(`[email:dev] → ${opts.to}\n${opts.subject}\n${opts.text}`);
+    const att = (opts.attachments ?? []).map((a) => `\n[pièce jointe : ${a.filename}, ${Math.round((a.content.length * 3) / 4 / 1024)} Ko]`).join('');
+    console.info(`[email:dev] ${opts.from ? `${opts.from} ` : ''}→ ${opts.maskRecipient ? '(destinataire masqué)' : opts.to}${opts.replyTo ? ` (réponse : ${opts.maskRecipient ? 'atelier' : opts.replyTo})` : ''}\n${opts.subject}\n${opts.text}${att}`);
     return { ok: true, dev: true };
   }
   const r = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ from: process.env.EMAIL_FROM ?? process.env.RESEND_FROM ?? 'OrfèSync <bonjour@orfesync.fr>', to: opts.to, subject: opts.subject, text: opts.text, html: opts.html, reply_to: opts.replyTo, headers: opts.headers }),
+    body: JSON.stringify({ from: opts.from ?? process.env.EMAIL_FROM ?? process.env.RESEND_FROM ?? 'OrfèSync <bonjour@orfesync.fr>', to: opts.to, subject: opts.subject, text: opts.text, html: opts.html, reply_to: opts.replyTo, headers: opts.headers, ...(opts.attachments?.length ? { attachments: opts.attachments } : {}) }),
   });
   if (!r.ok) throw new Error(`Resend ${r.status}: ${await r.text()}`);
   return { ok: true };
@@ -198,4 +205,125 @@ ${o.link ? `<p style="margin:14px 0 0;font-size:13px;line-height:1.5"><a href="$
     text,
     html: layout({ title: o.subject, preheader: o.preheader, inner, footnote: 'E-mail lié à votre abonnement : il est toujours envoyé. Une question ? Répondez simplement à cet e-mail.' }),
   };
+}
+
+// ---------------------------------------------------------------- E-mails envoyés AU NOM DE L'ATELIER (docs/9_PROPAGATION.md §4)
+export interface WorkshopEmail {
+  workshop: { name: string; /** #rrggbb, sinon grenat. */ accent?: string | null };
+  subject: string;
+  /** Petit libellé mono au-dessus du titre (« Bon de dépôt », « Facture »…). */
+  eyebrow?: string;
+  title: string;
+  paragraphs: string[];
+  /** Récapitulatif (libellé → valeur). La ligne `total` est mise en avant. */
+  rows?: { k: string; v: string; total?: boolean }[];
+  cta?: { label: string; url: string };
+  /** client : simple signature ; pro (boutique) : encadré d'invitation en plus. */
+  audience: 'client' | 'pro';
+  /** « Édité avec OrfèSync » (réglage de l'atelier, défaut : oui). L'invitation pro suit le même réglage. */
+  poweredBy: boolean;
+  /** Lien parrainé (ajouté par le serveur, jamais fourni par l'app). */
+  referralUrl?: string;
+  /** Lien parrainé vers la page « boutiques » (encadré pro). */
+  shopsUrl?: string;
+  /** Mention « pièce jointe » sous le récapitulatif. */
+  attachmentName?: string;
+  /** Les réponses arrivent à l'atelier (reply-to renseigné). */
+  replyable?: boolean;
+}
+
+const HEX_RE = /^#[0-9a-f]{6}$/i;
+/** Couleur d'accent validée ; trop claire (illisible sur blanc) → grenat. */
+export function safeAccent(c?: string | null): string {
+  if (!c || !HEX_RE.test(c)) return T.accent;
+  const n = parseInt(c.slice(1), 16);
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  }) as [number, number, number];
+  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return lum > 0.45 ? T.accent : c.toLowerCase();
+}
+
+/** Initiales d'un nom d'atelier (« Atelier des Lices » → « AL »). */
+export function initials(name: string): string {
+  const w = name.normalize('NFC').split(/[\s'’\-]+/).filter((x) => x && !/^(de|des|du|la|le|les|l|d|et|&)$/i.test(x));
+  return (w.length >= 2 ? w[0]![0]! + w[1]![0]! : (w[0] ?? '?').slice(0, 2)).toUpperCase();
+}
+
+/** Nom d'affichage de l'expéditeur : « {Atelier} via OrfèSync <adresse de EMAIL_FROM> ». */
+export function workshopFrom(name: string, base = process.env.EMAIL_FROM ?? process.env.RESEND_FROM ?? 'OrfèSync <bonjour@orfesync.fr>'): string {
+  const addr = base.match(/<([^>]+)>/)?.[1] ?? base.trim();
+  const display = `${name} via OrfèSync`.replace(/["\\<>\r\n]/g, '').replace(/\s+/g, ' ').trim().slice(0, 90);
+  return `"${display}" <${addr}>`;
+}
+
+export function workshopEmail(o: WorkshopEmail) {
+  const A = safeAccent(o.workshop.accent);
+  const name = o.workshop.name.trim() || 'Atelier';
+  const row = (r: { k: string; v: string; total?: boolean }, i: number) => r.total
+    ? `<tr><td style="padding:14px 0 0;border-top:1px solid ${T.line};font-size:14px;font-weight:600;color:${T.ink}">${esc(r.k)}</td><td style="padding:14px 0 0;border-top:1px solid ${T.line};text-align:right;font-size:20px;font-weight:600;letter-spacing:-0.4px;color:${T.ink};white-space:nowrap">${esc(r.v)}</td></tr>`
+    : `<tr><td style="padding:${i ? 9 : 0}px 16px 0 0;font-family:${T.mono};font-size:11px;line-height:20px;letter-spacing:0.4px;text-transform:uppercase;color:${A};white-space:nowrap;vertical-align:top">${esc(r.k)}</td><td style="padding:${i ? 9 : 0}px 0 0;text-align:right;font-size:14px;line-height:20px;color:${T.ink};vertical-align:top">${esc(r.v)}</td></tr>`;
+  const rows = o.rows?.length
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:22px 0 6px;border-collapse:collapse;width:100%"><tr><td style="background:${T.soft};border-left:3px solid ${A};padding:18px 20px">
+<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%">${o.rows.map(row).join('')}</table></td></tr></table>`
+    : '';
+  // En-tête : monogramme carré (initiales) + nom de l'atelier, en couleur d'accent.
+  const head = `<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>
+<td style="width:34px;height:34px;background:${A};text-align:center;vertical-align:middle;font-family:${T.mono};font-size:13px;font-weight:500;letter-spacing:0.5px;color:#ffffff">${esc(initials(name))}</td>
+<td style="padding-left:12px;font-family:${T.sans};font-size:16px;font-weight:600;letter-spacing:-0.3px;color:${T.ink}">${esc(name)}</td>
+</tr></table>`;
+  const btn = o.cta
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:22px;border-collapse:collapse"><tr><td style="background:${A};border:1px solid ${A};box-shadow:3px 3px 0 -1px rgba(34,26,26,0.16)">
+<a href="${safeUrl(o.cta.url)}" style="display:inline-block;padding:13px 22px;font-family:${T.mono};font-size:14px;font-weight:500;letter-spacing:-0.2px;color:#ffffff;text-decoration:none">${esc(o.cta.label)} &rarr;</a></td></tr></table>
+<p style="margin:16px 0 0;font-size:12px;line-height:1.5;color:${T.muted}">Le bouton ne fonctionne pas ? Copiez ce lien :<br><a href="${safeUrl(o.cta.url)}" style="color:${A};word-break:break-all">${esc(o.cta.url)}</a></p>`
+    : '';
+  const inner = `${head}
+${o.eyebrow ? `<p style="margin:30px 0 10px;font-family:${T.mono};font-size:11px;letter-spacing:0.6px;text-transform:uppercase;color:${A}">${esc(o.eyebrow)}</p>` : '<div style="height:30px"></div>'}
+<h1 class="h1" style="margin:0 0 20px;font-family:${T.sans};font-size:26px;line-height:1.15;font-weight:500;letter-spacing:-0.8px;color:${T.ink}">${esc(o.title)}</h1>
+${o.paragraphs.filter(Boolean).map((x) => para(x).replace(/\n/g, '<br>')).join('\n')}
+${rows}
+${o.attachmentName ? `<p style="margin:12px 0 0;font-family:${T.mono};font-size:12px;color:${T.muted}">&#128206; ${esc(o.attachmentName)}</p>` : ''}
+${btn}`;
+
+  // Invitation pro (boutiques) : sous la carte, discrète, grise ; jamais au-dessus du contenu de l'atelier.
+  const invite = o.poweredBy && o.audience === 'pro' && o.referralUrl
+    ? `<tr><td style="padding:16px 0 0"><table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%"><tr><td class="band" style="border:1px dashed ${T.line};padding:18px 22px;font-size:13px;line-height:1.6;color:${T.muted}">
+<strong style="color:${T.ink};font-weight:600">${esc(name)} gère ses dépôts avec OrfèSync.</strong><br>
+Vous êtes créatrice ou créateur ? Essayez-le 30 jours, + 1 mois offert avec <a href="${safeUrl(o.referralUrl)}" style="color:${T.accent}">ce lien</a>.<br>
+Vous êtes boutique ? Demandez à vos créateurs leur portail : toutes leurs ventes déclarées d’un geste.${o.shopsUrl ? ` <a href="${safeUrl(o.shopsUrl)}" style="color:${T.accent}">En savoir plus</a>` : ''}
+</td></tr></table></td></tr>`
+    : '';
+  const foot = o.poweredBy
+    ? `<span style="font-family:${T.mono};font-size:11px;letter-spacing:0.3px;color:${T.muted}">Édité avec ${o.referralUrl ? `<a href="${safeUrl(o.referralUrl)}" style="color:${T.muted};text-decoration:underline">OrfèSync</a>` : 'OrfèSync'}</span>`
+    : '';
+  const html = `<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light">
+<title>${esc(o.subject)}</title>
+<style>a{color:${A}}@media (max-width:620px){.card{padding:28px 22px!important}.h1{font-size:23px!important}.band{padding:16px 18px!important}}</style>
+</head>
+<body style="margin:0;padding:0;background:#ffffff;color:${T.ink};font-family:${T.sans};-webkit-font-smoothing:antialiased">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#ffffff">${esc(o.paragraphs.find((p) => !/^bonjour/i.test(p)) ?? o.title)}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;border-collapse:collapse"><tr><td align="center" style="padding:32px 12px">
+<table role="presentation" width="560" cellpadding="0" cellspacing="0" style="width:100%;max-width:560px;border-collapse:collapse">
+<tr><td style="height:3px;background:${A};font-size:0;line-height:0">&nbsp;</td></tr>
+<tr><td class="card" style="padding:32px 40px 32px;border:1px solid ${T.line};border-top:0;background:#ffffff">
+${inner}
+</td></tr>
+${invite}
+<tr><td style="padding:16px 2px 0;font-size:12px;line-height:1.5;color:${T.muted}">${o.replyable ? `Une question ? Répondez simplement à cet e-mail : il arrive directement chez ${esc(name)}.` : `E-mail envoyé par ${esc(name)}.`}${foot ? `<br>${foot}` : ''}</td></tr>
+</table></td></tr></table>
+</body></html>`;
+  const text = [
+    name,
+    ...o.paragraphs,
+    ...(o.rows ?? []).map((r) => `${r.k} : ${r.v}`),
+    o.attachmentName ? `Pièce jointe : ${o.attachmentName}` : '',
+    o.cta ? `${o.cta.label} : ${o.cta.url}` : '',
+    o.poweredBy && o.audience === 'pro' && o.referralUrl
+      ? `—\n${name} gère ses dépôts avec OrfèSync. Vous êtes créatrice ou créateur ? Essayez-le 30 jours, + 1 mois offert avec ce lien : ${o.referralUrl}\nVous êtes boutique ? Demandez à vos créateurs leur portail : toutes leurs ventes déclarées d’un geste.`
+      : '',
+    o.poweredBy ? `Édité avec OrfèSync${o.referralUrl && o.audience === 'client' ? ` — ${o.referralUrl}` : ''}` : '',
+  ].filter(Boolean).join('\n\n');
+  return { subject: o.subject, text, html };
 }

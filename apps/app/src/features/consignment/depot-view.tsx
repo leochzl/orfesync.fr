@@ -9,7 +9,6 @@ import { db } from '@/lib/data';
 import { useById, useRecord, useTable, useWorkshop } from '@/lib/hooks';
 import { saveDataUrl } from '@/lib/blobs';
 import { downloadBlob } from '@/lib/download';
-import { workshopName } from '@/lib/domain/workshop';
 import { refreshPortal } from '@/lib/domain/portal';
 import {
   cancelDraft,
@@ -36,6 +35,7 @@ import { cn, fmtDate, money, today as localToday } from '@/lib/utils';
 import { ConsignmentStatusPill, ROW_LABEL, ROW_TONE } from './status';
 import { PiecePicker } from './piece-picker';
 import { PortalCard } from './portal-card';
+import { ShopMailButtons } from './shop-mail';
 import { TermsFields } from './depot-prepare';
 import { usePortalSync } from './use-portal-sync';
 
@@ -74,14 +74,19 @@ export function DepotView({ id }: { id: string }) {
   }));
   const signatureData = () => blobs.find((b) => b.id === c.signature?.blobId)?.data;
 
-  async function pdfBon(addendum?: number) {
+  async function bonBlob(addendum?: number) {
     const { depositPdf } = await import('./pdf');
-    const blob = await depositPdf({ c: c!, shop, workshop: w, rows, photos: photos(), addendum, signature: signatureData() });
-    downloadBlob(`${addendum ? `avenant-${addendum}-` : 'bon-'}${c!.number}.pdf`, blob);
+    return depositPdf({ c: c!, shop, workshop: w, rows, photos: photos(), addendum, signature: signatureData() });
+  }
+  async function statementBlob() {
+    const { statementPdf } = await import('./pdf');
+    return statementPdf({ c: c!, shop, workshop: w, rows, photos: photos() });
+  }
+  async function pdfBon(addendum?: number) {
+    downloadBlob(`${addendum ? `avenant-${addendum}-` : 'bon-'}${c!.number}.pdf`, await bonBlob(addendum));
   }
   async function pdfStatement() {
-    const { statementPdf } = await import('./pdf');
-    downloadBlob(`releve-${c!.number}.pdf`, await statementPdf({ c: c!, shop, workshop: w, rows, photos: photos() }));
+    downloadBlob(`releve-${c!.number}.pdf`, await statementBlob());
   }
 
   const editable = c.status === 'draft';
@@ -97,6 +102,7 @@ export function DepotView({ id }: { id: string }) {
           <>
             <Button variant="outline" onClick={() => pdfBon()}><FileDown /> Bon de dépôt</Button>
             {c.status !== 'draft' && <Button variant="outline" onClick={pdfStatement}><FileText /> Relevé</Button>}
+            {c.status !== 'draft' && c.status !== 'cancelled' && <ShopMailButtons c={c} shop={shop} st={st} pieceCount={rows.length} statementPdf={statementBlob} />}
           </>
         }
       />
@@ -162,7 +168,7 @@ export function DepotView({ id }: { id: string }) {
               </CardBody>
             </Card>
           )}
-          {(open || c.status === 'returning') && <PortalCard c={c} shop={shop} workshopName={workshopName(w)} />}
+          {(open || c.status === 'returning') && <PortalCard c={c} shop={shop} st={st} pieceCount={rows.length} depositPdf={() => bonBlob()} />}
           {open && (
             <Card>
               <CardHeader title="Fin du dépôt" icon={<Undo2 />} description="À l’échéance (ou avant), récupérez le lot : scan des pièces revenues, rapprochement avec les ventes." />

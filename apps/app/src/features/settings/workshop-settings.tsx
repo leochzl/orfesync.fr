@@ -10,6 +10,7 @@ import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Checkbox, Field, Input, NativeSelect, Switch } from '@/components/ui/input';
 import { toCents } from '@/lib/utils';
+import { BrandingSettings } from './branding-settings';
 
 function useDraft() {
   const w = useWorkshop();
@@ -26,48 +27,52 @@ function useDraft() {
 export function WorkshopSettings() {
   const { d, set, save } = useDraft();
   return (
-    <Card>
-      <CardHeader title="Votre atelier" icon={<Building2 />} description="Ces informations apparaissent sur vos factures, reçus, bons de dépôt et certificats." />
-      <CardBody>
-        <form className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); void save(); }}>
-          <Field label="Nom commercial"><Input value={d.nomCommercial ?? ''} onChange={(e) => set({ nomCommercial: e.target.value })} /></Field>
-          <Field label="Nom et prénom ou raison sociale"><Input value={d.raisonSociale ?? ''} onChange={(e) => set({ raisonSociale: e.target.value })} required /></Field>
-          <Field label="SIRET"><Input value={d.siret ?? ''} onChange={(e) => set({ siret: e.target.value.replace(/\s/g, '') })} /></Field>
-          <Field label="Statut">
-            <NativeSelect value={d.statut} onChange={(e) => set({ statut: e.target.value as Workshop['statut'] })}>
-              <option value="micro">Micro-entreprise</option>
-              <option value="ei">Entreprise individuelle (réel)</option>
-              <option value="societe">Société</option>
-            </NativeSelect>
-          </Field>
-          <Field label="TVA">
-            <NativeSelect value={d.vatRegime} onChange={(e) => set({ vatRegime: e.target.value as Workshop['vatRegime'] })}>
-              <option value="franchise">Franchise en base</option>
-              <option value="assujetti">Assujettie</option>
-            </NativeSelect>
-          </Field>
-          {d.vatRegime === 'assujetti' && <Field label="N° de TVA intracommunautaire"><Input value={d.tvaIntra ?? ''} onChange={(e) => set({ tvaIntra: e.target.value })} /></Field>}
-          <Field label="Adresse" className="sm:col-span-2"><Input value={d.address?.line1 ?? ''} onChange={(e) => set({ address: { ...d.address, line1: e.target.value } })} /></Field>
-          <Field label="Code postal"><Input value={d.address?.postalCode ?? ''} onChange={(e) => set({ address: { ...d.address, postalCode: e.target.value } })} /></Field>
-          <Field label="Ville"><Input value={d.address?.city ?? ''} onChange={(e) => set({ address: { ...d.address, city: e.target.value } })} /></Field>
-          <Field label="E-mail"><Input type="email" value={d.email ?? ''} onChange={(e) => set({ email: e.target.value })} /></Field>
-          <Field label="Téléphone"><Input value={d.phone ?? ''} onChange={(e) => set({ phone: e.target.value })} /></Field>
-          <div className="sm:col-span-2"><Switch checked={!!d.preciousMetals} onCheckedChange={(v) => set({ preciousMetals: v })} label="Je travaille des métaux précieux (or, argent, platine, palladium)" /></div>
-          {d.preciousMetals && (
-            <>
-              <Field label="Poinçon de maître"><Input value={d.hallmark?.letters ?? ''} onChange={(e) => set({ hallmark: { ...d.hallmark, letters: e.target.value } })} /></Field>
-              <Field label="Bureau de garantie"><Input value={d.assayOffice ?? ''} onChange={(e) => set({ assayOffice: e.target.value })} /></Field>
-              <Field label="N° de déclaration d’existence"><Input value={d.declarationExistence?.number ?? ''} onChange={(e) => set({ declarationExistence: { ...d.declarationExistence, number: e.target.value } })} /></Field>
-              <Field label="Date de la déclaration"><Input type="date" value={d.declarationExistence?.date ?? ''} onChange={(e) => set({ declarationExistence: { ...d.declarationExistence, date: e.target.value } })} /></Field>
-            </>
-          )}
-          <Field label="IBAN (factures)"><Input value={d.invoicing?.iban ?? ''} onChange={(e) => set({ invoicing: { paymentTermsDays: 30, ...d.invoicing, iban: e.target.value } })} /></Field>
-          <Field label="Délai de paiement (jours)"><Input type="number" min={0} value={d.invoicing?.paymentTermsDays ?? 30} onChange={(e) => set({ invoicing: { ...d.invoicing, paymentTermsDays: Number(e.target.value) || 0 } })} /></Field>
-          <Field label="Pied de facture" className="sm:col-span-2"><Input value={d.invoicing?.footer ?? ''} onChange={(e) => set({ invoicing: { paymentTermsDays: 30, ...d.invoicing, footer: e.target.value } })} /></Field>
-          <div className="sm:col-span-2"><Button type="submit"><Save /> Enregistrer</Button></div>
-        </form>
-      </CardBody>
-    </Card>
+    <div className="space-y-5">
+      <Card>
+        <CardHeader title="Votre atelier" icon={<Building2 />} description="Ces informations apparaissent sur vos factures, reçus, bons de dépôt et certificats." />
+        <CardBody>
+          <form className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); const { branding: _b, ...rest } = d; void save(rest); }}>
+            <Field label="Votre prénom" hint="Pour l’accueil de Ma journée."><Input value={d.ownerFirstName ?? ''} onChange={(e) => set({ ownerFirstName: e.target.value })} autoComplete="given-name" /></Field>
+            <Field label="Nom commercial"><Input value={d.nomCommercial ?? ''} onChange={(e) => set({ nomCommercial: e.target.value })} /></Field>
+            <Field label="Nom et prénom ou raison sociale"><Input value={d.raisonSociale ?? ''} onChange={(e) => set({ raisonSociale: e.target.value })} required /></Field>
+            <Field label="SIRET"><Input value={d.siret ?? ''} onChange={(e) => set({ siret: e.target.value.replace(/\s/g, '') })} /></Field>
+            <Field label="Statut">
+              <NativeSelect value={d.statut} onChange={(e) => set({ statut: e.target.value as Workshop['statut'] })}>
+                <option value="micro">Micro-entreprise</option>
+                <option value="ei">Entreprise individuelle (réel)</option>
+                <option value="societe">Société</option>
+              </NativeSelect>
+            </Field>
+            <Field label="TVA">
+              <NativeSelect value={d.vatRegime} onChange={(e) => set({ vatRegime: e.target.value as Workshop['vatRegime'] })}>
+                <option value="franchise">Franchise en base</option>
+                <option value="assujetti">Assujettie</option>
+              </NativeSelect>
+            </Field>
+            {d.vatRegime === 'assujetti' && <Field label="N° de TVA intracommunautaire"><Input value={d.tvaIntra ?? ''} onChange={(e) => set({ tvaIntra: e.target.value })} /></Field>}
+            <Field label="Adresse" className="sm:col-span-2"><Input value={d.address?.line1 ?? ''} onChange={(e) => set({ address: { ...d.address, line1: e.target.value } })} /></Field>
+            <Field label="Code postal"><Input value={d.address?.postalCode ?? ''} onChange={(e) => set({ address: { ...d.address, postalCode: e.target.value } })} /></Field>
+            <Field label="Ville"><Input value={d.address?.city ?? ''} onChange={(e) => set({ address: { ...d.address, city: e.target.value } })} /></Field>
+            <Field label="E-mail"><Input type="email" value={d.email ?? ''} onChange={(e) => set({ email: e.target.value })} /></Field>
+            <Field label="Téléphone"><Input value={d.phone ?? ''} onChange={(e) => set({ phone: e.target.value })} /></Field>
+            <div className="sm:col-span-2"><Switch checked={!!d.preciousMetals} onCheckedChange={(v) => set({ preciousMetals: v })} label="Je travaille des métaux précieux (or, argent, platine, palladium)" /></div>
+            {d.preciousMetals && (
+              <>
+                <Field label="Poinçon de maître"><Input value={d.hallmark?.letters ?? ''} onChange={(e) => set({ hallmark: { ...d.hallmark, letters: e.target.value } })} /></Field>
+                <Field label="Bureau de garantie"><Input value={d.assayOffice ?? ''} onChange={(e) => set({ assayOffice: e.target.value })} /></Field>
+                <Field label="N° de déclaration d’existence"><Input value={d.declarationExistence?.number ?? ''} onChange={(e) => set({ declarationExistence: { ...d.declarationExistence, number: e.target.value } })} /></Field>
+                <Field label="Date de la déclaration"><Input type="date" value={d.declarationExistence?.date ?? ''} onChange={(e) => set({ declarationExistence: { ...d.declarationExistence, date: e.target.value } })} /></Field>
+              </>
+            )}
+            <Field label="IBAN (factures)"><Input value={d.invoicing?.iban ?? ''} onChange={(e) => set({ invoicing: { paymentTermsDays: 30, ...d.invoicing, iban: e.target.value } })} /></Field>
+            <Field label="Délai de paiement (jours)"><Input type="number" min={0} value={d.invoicing?.paymentTermsDays ?? 30} onChange={(e) => set({ invoicing: { ...d.invoicing, paymentTermsDays: Number(e.target.value) || 0 } })} /></Field>
+            <Field label="Pied de facture" className="sm:col-span-2"><Input value={d.invoicing?.footer ?? ''} onChange={(e) => set({ invoicing: { paymentTermsDays: 30, ...d.invoicing, footer: e.target.value } })} /></Field>
+            <div className="sm:col-span-2"><Button type="submit"><Save /> Enregistrer</Button></div>
+          </form>
+        </CardBody>
+      </Card>
+      <BrandingSettings />
+    </div>
   );
 }
 

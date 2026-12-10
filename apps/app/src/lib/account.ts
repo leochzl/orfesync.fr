@@ -1,6 +1,7 @@
 'use client';
 import { create } from 'zustand';
 import { authClient } from './auth-client';
+import { claimPendingReferral, pendingReferral } from './referral';
 
 export interface Entitlement {
   status: 'trialing' | 'active' | 'past_due' | 'read_only' | 'suspended';
@@ -63,6 +64,8 @@ export const useAccount = create<Account>((set) => ({
       const e = (await r.json()) as Entitlement;
       localStorage.setItem(KEY, JSON.stringify(e));
       set({ status: 'authenticated', entitlement: e, offline: false });
+      // Parrainage resté en attente (réseau coupé à l'inscription) : nouvel essai, l'essai prolongé arrive au prochain contrôle.
+      if (pendingReferral()) void claimPendingReferral();
     } catch {
       // hors-ligne : on se fie au dernier jeton signé, s'il est authentique et non expiré
       // (seul le contenu SIGNÉ du jeton fait foi : une copie locale modifiée ne rouvre pas l'accès)

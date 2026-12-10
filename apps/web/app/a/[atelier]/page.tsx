@@ -1,9 +1,8 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { cache } from 'react';
 import { and, eq, gt, isNull, or } from 'drizzle-orm';
-import { createDb, schema } from '@orfesync/db-server';
+import { createDb, getOrCreateReferralCode, referralUrl, schema } from '@orfesync/db-server';
 import { SLUG_RE, type ShowcasePayload } from '@orfesync/db-server/showcase';
 import { LogoMark } from '@/components/logo';
 import { ShowcaseRequest } from '@/components/showcase-request';
@@ -14,6 +13,25 @@ import { JsonLd, SITE_URL } from '@/seo';
  * Toujours dynamique : publiée et retirée à tout moment (OpenNext sans ISR). Base absente ou injoignable → 404.
  */
 export const dynamic = 'force-dynamic';
+
+/** Code de parrainage du propriétaire de la vitrine, lu côté serveur au rendu (jamais dans le payload publié). */
+const ownerCode = cache(async (slug: string): Promise<string | null> => {
+  if (!SLUG_RE.test(slug) || !process.env.DATABASE_URL) return null;
+  try {
+    const db = createDb(process.env.DATABASE_URL);
+    try {
+      const p = schema.publication;
+      const [row] = await db.select({ userId: p.userId, payload: p.payload }).from(p)
+        .where(and(eq(p.kind, 'showcase'), eq(p.slug, slug), isNull(p.revokedAt))).limit(1);
+      if (!row) return null;
+      return (await getOrCreateReferralCode(db, row.userId, (row.payload as ShowcasePayload | null)?.name)).code;
+    } finally {
+      await db.$client.end().catch(() => {});
+    }
+  } catch {
+    return null;
+  }
+});
 
 const load = cache(async (slug: string): Promise<ShowcasePayload | null> => {
   if (!SLUG_RE.test(slug) || !process.env.DATABASE_URL) return null;
@@ -61,6 +79,7 @@ export default async function Showcase({ params }: Params) {
   const insta = s.links?.instagram?.replace(/^@/, '');
   const site = safeUrl(s.links?.website);
   const collections = s.collections.filter((c) => c.models.length > 0);
+  const poweredUrl = referralUrl(SITE_URL, await ownerCode(atelier), 'vitrine');
 
   return (
     <div className="min-h-screen bg-bg">
@@ -138,7 +157,7 @@ export default async function Showcase({ params }: Params) {
       )}
 
       <footer className="border-t border-line py-8 text-center">
-        <Link href="/" className="inline-flex items-center gap-2 font-mono text-[12px] text-muted hover:text-garnet-600"><LogoMark className="size-5" />Propulsé par OrfèSync</Link>
+        <a href={poweredUrl} className="inline-flex items-center gap-2 font-mono text-[12px] text-muted hover:text-garnet-600"><LogoMark className="size-5" />Vitrine créée avec OrfèSync</a>
       </footer>
     </div>
   );

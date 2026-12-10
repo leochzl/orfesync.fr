@@ -4,11 +4,16 @@
  * FORMAT D'UN E-MAIL EN FILE — à respecter par tout module qui en dépose (factures, tickets de caisse, suivi de commande) :
  *
  *   store.insert('outbox', { kind: 'email', status: 'pending', attempts: 0, payload: {
- *     template: 'invoice' | 'receipt' | 'reminder' | 'order',   // type journalisé côté serveur (email_log.kind)
+ *     template: 'invoice' | 'receipt' | 'reminder' | 'order'      // type journalisé côté serveur (email_log.kind)
+ *             | 'consignment' | 'consignment_reminder' | 'consignment_statement' | 'certificate',
  *     to: 'cliente@exemple.fr',
  *     subject: 'Votre facture F-A-2026-0007',
  *     title?: 'Votre facture',                // titre affiché dans l'e-mail (défaut : subject)
  *     paragraphs: ['Bonjour,', '…'],          // texte brut, échappé par le serveur
+ *     eyebrow?: 'Bon de dépôt',               // petit libellé au-dessus du titre (défaut selon le type)
+ *     rows?: [{ k: 'Pièces', v: '12' }, { k: 'Valeur', v: '840 €', total: true }],   // récapitulatif
+ *     audience?: 'client' | 'pro',            // pro = boutique : encadré d'invitation (défaut selon le type)
+ *     brand?: { name, accent?, poweredBy? },  // ajouté automatiquement par sendOrQueue depuis la fiche atelier
  *     replyTo?: 'atelier@exemple.fr',
  *     link?: { label: 'Voir la facture', url: 'https://…' },
  *     attachment?: { filename: 'F-A-2026-0007.pdf', contentBase64: '…' },   // PDF joint (≤ 4 Mo)
@@ -18,6 +23,8 @@
  * Accepté aussi (format « texte brut » de la caisse, src/lib/domain/pos.ts) :
  *   payload: { template: 'pos_receipt', posSaleId, to, subject, text }   → converti en `receipt` (une ligne = un paragraphe).
  *
+ * Le lien parrainé n'est JAMAIS dans le payload : le serveur l'ajoute (code du compte connecté).
+ *
  * Plus simple : `sendOrQueue(store, payload)` envoie tout de suite si l'appareil est en ligne, sinon met en file.
  * La file est vidée à la reconnexion (`startOutbox`) : POST /api/mail. Les entrées `publish` / `unpublish` ne sont pas
  * traitées ici (laissées en attente pour leur propre module).
@@ -25,14 +32,20 @@
 import type { LocalStore, Outbox } from '@orfesync/db-local';
 import { markSent } from './invoices';
 import { DEMO_BLOCKED, isDemo } from '@/lib/demo/mode';
+import { workshopName } from './workshop';
 
-export type MailTemplate = 'invoice' | 'receipt' | 'reminder' | 'order';
+export type MailTemplate = 'invoice' | 'receipt' | 'reminder' | 'order' | 'consignment' | 'consignment_reminder' | 'consignment_statement' | 'certificate';
+export interface MailBrand { name: string; accent?: string; poweredBy?: boolean }
 export interface MailPayload {
   template: MailTemplate;
   to: string;
   subject: string;
   title?: string;
+  eyebrow?: string;
   paragraphs: string[];
+  rows?: { k: string; v: string; total?: boolean }[];
+  audience?: 'client' | 'pro';
+  brand?: MailBrand;
   replyTo?: string;
   link?: { label: string; url: string };
   attachment?: { filename: string; contentBase64: string };
@@ -77,9 +90,18 @@ async function markDelivered(store: LocalStore, p: MailPayload) {
   else if (p.ref.table === 'orders' && store.get('orders', p.ref.id)) await store.update('orders', p.ref.id, { trackingSentAt: new Date().toISOString() });
 }
 
-/** Envoie maintenant si possible, sinon met en file. */
-export async function sendOrQueue(store: LocalStore, payload: MailPayload): Promise<'sent' | 'queued'> {
-  if (!isEmail(payload.to)) throw new Error('Adresse e-mail invalide.');
+/** Identité de l'atelier pour l'en-tête de l'e-mail (nom, couleur, mention OrfèSync). */
+export function mailBrand(store: LocalStore): MailBrand {
+  const w = store.get('workshop', 'workshop');
+  const accent = w?.branding?.accent;
+  return { name: workshopName(w), ...(accent && /^#[0-9a-f]{6}$/i.test(accent) ? { accent } : {}), poweredBy: w?.branding?.poweredBy !== false };
+}
+
+/** Envoie maintenant si possible, sinon met en file. En mode démo : refus immédiat (DEMO_BLOCKED), rien n'est mis en file. */
+export async function sendOrQueue(store: LocalStore, input: MailPayload): Promise<'sent' | 'queued'> {
+  if (isDemo()) throw new Error(DEMO_BLOCKED);
+  if (!isEmail(input.to)) throw new Error('Adresse e-mail invalide.');
+  const payload: MailPayload = { ...input, brand: input.brand ?? mailBrand(store) };
   if (typeof navigator !== 'undefined' && navigator.onLine) {
     try {
       await post(payload);
@@ -102,7 +124,8 @@ export async function flushOutbox(store: LocalStore): Promise<number> {
   try {
     const pending = store.all('outbox').filter((o: Outbox) => o.kind === 'email' && o.status === 'pending');
     for (const o of pending) {
-      const p = normalizePayload(o.payload);
+      const raw = normalizePayload(o.payload);
+      const p: MailPayload = { ...raw, brand: raw.brand ?? mailBrand(store) };
       try {
         await post(p);
         await store.update('outbox', o.id, { status: 'sent', attempts: o.attempts + 1, error: undefined });

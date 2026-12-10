@@ -27,3 +27,22 @@ export async function saveDataUrl(store: LocalStore, dataUrl: string, name?: str
   const rec = await store.insert('blobs', { mime, name, size: Math.round((dataUrl.length * 3) / 4), data: dataUrl });
   return rec.id;
 }
+
+/**
+ * Logo de l'atelier (PDF, e-mails) : PNG gardé en PNG (transparence), sinon JPEG ; côté max `max` px.
+ * Renvoie l'id du blob.
+ */
+export async function saveLogo(store: LocalStore, file: Blob, max = 600): Promise<string> {
+  if (!/^image\/(png|jpe?g)$/i.test(file.type)) throw new Error('Choisissez une image PNG ou JPEG.');
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(bmp.width * k));
+  c.height = Math.max(1, Math.round(bmp.height * k));
+  c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
+  bmp.close();
+  const png = file.type === 'image/png';
+  const data = png ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.9);
+  const rec = await store.insert('blobs', { mime: png ? 'image/png' : 'image/jpeg', name: 'logo', size: Math.round((data.length * 3) / 4), data });
+  return rec.id;
+}

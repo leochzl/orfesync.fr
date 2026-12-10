@@ -1,170 +1,152 @@
 'use client';
 /**
- * PDF d'un devis / facture / avoir / acompte (@react-pdf/renderer, généré sur l'appareil).
+ * PDF d'un devis / facture / avoir / acompte (@react-pdf/renderer, généré sur l'appareil), gabarit commun de l'atelier.
  * Charger ce module par `import()` : la bibliothèque PDF n'entre pas dans le paquet initial.
  */
-import { Document, Page, StyleSheet, Text, View, pdf } from '@react-pdf/renderer';
-import { formatEuros } from '@orfesync/finance';
+import { Document, Text, View, pdf } from '@react-pdf/renderer';
 import type { DocPrintData } from '@/lib/domain/invoices';
+import { BrandPage, Box, DEFAULT_ACCENT, Footer, INK, KeyFigure, LINE, Label, Letterhead, DocTitle, MONO, MUTED, Notice, blobData, clean, dateFr, eur, initialsOf, isHexColor, registerPdfFonts, type Brand } from '@/features/pdf/kit';
 
-/** Helvetica (police PDF standard) ne connaît pas les espaces fines : on les remplace. */
-export const pdfText = (s: string) => s.replace(/[   ]/g, ' ').replace(/[’]/g, "'").replace(/\u2212/g, '-');
-const eur = (c: number) => pdfText(formatEuros(c));
-const date = (iso?: string) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '');
+/** Nettoyage des textes pour le PDF (espaces fines absentes de la police). Conservé pour les autres modules. */
+export const pdfText = clean;
 const qtyFr = (n: number) => String(n).replace('.', ',');
 
-const INK = '#1d1a1b';
-const MUTED = '#6b6466';
-const LINE = '#e4dfdc';
-const GRENAT = '#8a2a35';
+/** Marque du document : identité figée à l'émission (vendeur), visuel actuel de l'atelier. */
+function brandOfDoc(d: DocPrintData, logo?: string): Brand {
+  const sel = d.seller;
+  return {
+    name: sel.name,
+    address: sel.address ? [sel.address] : [],
+    ...(sel.siret ? { siret: sel.siret } : {}),
+    ...(sel.tvaIntra ? { tvaIntra: sel.tvaIntra } : {}),
+    ...(sel.email ? { email: sel.email } : {}),
+    ...(sel.phone ? { phone: sel.phone } : {}),
+    ...(sel.footer ? { footer: sel.footer } : {}),
+    accent: isHexColor(d.branding?.accent) ? d.branding!.accent! : DEFAULT_ACCENT,
+    ...(logo ? { logo } : {}),
+    poweredBy: d.branding?.poweredBy !== false,
+    initials: initialsOf(sel.name),
+  };
+}
 
-const s = StyleSheet.create({
-  page: { padding: 40, paddingBottom: 70, fontSize: 9.5, fontFamily: 'Helvetica', color: INK, lineHeight: 1.35 },
-  row: { flexDirection: 'row' },
-  between: { flexDirection: 'row', justifyContent: 'space-between' },
-  seller: { fontSize: 13, fontFamily: 'Helvetica-Bold', color: GRENAT },
-  muted: { color: MUTED },
-  title: { fontSize: 20, fontFamily: 'Helvetica-Bold', textAlign: 'right' },
-  number: { fontSize: 10.5, textAlign: 'right', marginTop: 2 },
-  draft: { fontSize: 10, color: GRENAT, textAlign: 'right', marginTop: 4, fontFamily: 'Helvetica-Bold' },
-  box: { borderWidth: 1, borderColor: LINE, padding: 10, width: 240 },
-  label: { fontSize: 8, color: MUTED, textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: 3 },
-  th: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: INK, paddingBottom: 4, marginTop: 22, fontFamily: 'Helvetica-Bold', fontSize: 8.5 },
-  tr: { flexDirection: 'row', borderBottomWidth: 0.5, borderBottomColor: LINE, paddingVertical: 6 },
-  cLabel: { flex: 1, paddingRight: 8 },
-  cNature: { width: 70 },
-  cQty: { width: 36, textAlign: 'right' },
-  cUnit: { width: 66, textAlign: 'right' },
-  cVat: { width: 40, textAlign: 'right' },
-  cTotal: { width: 72, textAlign: 'right' },
-  totals: { marginLeft: 'auto', width: 230, marginTop: 12 },
-  tLine: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 2.5 },
-  tStrong: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 5, marginTop: 3, borderTopWidth: 1, borderTopColor: INK, fontFamily: 'Helvetica-Bold', fontSize: 11 },
-  mentions: { marginTop: 24, fontSize: 8, color: MUTED },
-  footer: { position: 'absolute', bottom: 28, left: 40, right: 40, fontSize: 7.5, color: MUTED, flexDirection: 'row', justifyContent: 'space-between', borderTopWidth: 0.5, borderTopColor: LINE, paddingTop: 6 },
-});
+const W = { nature: 62, qty: 30, unit: 66, vat: 38, total: 72 };
 
-export function InvoiceDocument({ d }: { d: DocPrintData }) {
+export function InvoiceDocument({ d, brand: b }: { d: DocPrintData; brand?: Brand }) {
+  const brand = b ?? brandOfDoc(d);
   const assujetti = d.vatRegime === 'assujetti';
   const totalLabel = d.kind === 'credit_note' ? 'Total de l’avoir' : assujetti ? 'Total TTC' : 'Total';
+  const showBalance = d.kind !== 'quote' && (d.deductions.length > 0 || d.paidCents > 0);
+  const th = { fontSize: 7.5, letterSpacing: 0.6, textTransform: 'uppercase' as const, color: MUTED, fontWeight: 500 };
   return (
-    <Document title={pdfText(`${d.title} ${d.number}`)} author={pdfText(d.seller.name)} language="fr">
-      <Page size="A4" style={s.page}>
-        <View style={s.between}>
-          <View style={{ maxWidth: 260 }}>
-            <Text style={s.seller}>{pdfText(d.seller.name)}</Text>
-            {d.seller.address ? <Text>{pdfText(d.seller.address)}</Text> : null}
-            {d.seller.email ? <Text style={s.muted}>{pdfText(d.seller.email)}</Text> : null}
-            {d.seller.phone ? <Text style={s.muted}>{pdfText(d.seller.phone)}</Text> : null}
-            {d.seller.siret ? <Text style={s.muted}>SIRET {pdfText(d.seller.siret)}</Text> : null}
-            {d.hallmark ? <Text style={s.muted}>{pdfText(d.hallmark)}</Text> : null}
-          </View>
-          <View>
-            <Text style={s.title}>{pdfText(d.title)}</Text>
-            <Text style={s.number}>{d.draft ? '' : `N° ${d.number}`}</Text>
-            {d.draft ? <Text style={s.draft}>BROUILLON — sans valeur</Text> : null}
-            <Text style={[s.number, s.muted]}>Date : {date(d.issuedAt)}</Text>
-            {d.dueAt ? <Text style={[s.number, s.muted]}>{pdfText(d.dueLabel)} : {date(d.dueAt)}</Text> : null}
-            {d.creditForNumber ? <Text style={[s.number, s.muted]}>Facture d&apos;origine : {d.creditForNumber}</Text> : null}
-          </View>
-        </View>
+    <Document title={clean(`${d.title} ${d.number}`)} author={clean(brand.name)} language="fr" creator="OrfèSync" producer="OrfèSync">
+      <BrandPage brand={brand} footer={<Footer brand={brand} reference={d.draft ? 'Brouillon' : d.number} />}>
+        <Letterhead brand={brand} identityExtra={[d.hallmark]}>
+          <DocTitle
+            brand={brand}
+            title={d.title}
+            number={d.draft ? undefined : d.number}
+            badge={d.draft ? 'BROUILLON — sans valeur' : undefined}
+            meta={[
+              ['Date', dateFr(d.issuedAt)],
+              [d.dueLabel, d.dueAt ? dateFr(d.dueAt) : undefined],
+              ['Facture d’origine', d.creditForNumber],
+            ]}
+          />
+        </Letterhead>
 
-        <View style={[s.row, { marginTop: 26, justifyContent: 'flex-end' }]}>
-          <View style={s.box}>
-            <Text style={s.label}>Client</Text>
+        <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: 22 }}>
+          <Box style={{ width: 250 }}>
+            <Label>{d.kind === 'quote' ? 'Devis établi pour' : 'Client'}</Label>
             {d.client ? (
               <>
-                <Text style={{ fontFamily: 'Helvetica-Bold' }}>{pdfText(d.client.name)}</Text>
-                {d.client.address ? <Text>{pdfText(d.client.address)}</Text> : null}
-                {d.client.siret ? <Text style={s.muted}>SIRET {d.client.siret}</Text> : null}
-                {d.client.tvaIntra ? <Text style={s.muted}>TVA {d.client.tvaIntra}</Text> : null}
+                <Text style={{ fontWeight: 600, fontSize: 10 }}>{clean(d.client.name)}</Text>
+                {d.client.address ? <Text>{clean(d.client.address)}</Text> : null}
+                {d.client.siret ? <Text style={{ color: MUTED }}>SIRET {d.client.siret}</Text> : null}
+                {d.client.tvaIntra ? <Text style={{ color: MUTED }}>TVA {d.client.tvaIntra}</Text> : null}
               </>
-            ) : (
-              <Text style={s.muted}>—</Text>
-            )}
-          </View>
+            ) : <Text style={{ color: MUTED }}>—</Text>}
+          </Box>
         </View>
 
-        <View style={s.th}>
-          <Text style={s.cLabel}>Désignation</Text>
-          <Text style={s.cNature}>Nature</Text>
-          <Text style={s.cQty}>Qté</Text>
-          <Text style={s.cUnit}>{assujetti ? 'PU HT' : 'Prix unitaire'}</Text>
-          {assujetti ? <Text style={s.cVat}>TVA</Text> : null}
-          <Text style={s.cTotal}>{assujetti ? 'Total HT' : 'Total'}</Text>
+        <View fixed style={{ flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: brand.accent, paddingBottom: 4, marginTop: 22 }}>
+          <Text style={[th, { flex: 1 }]}>Désignation</Text>
+          <Text style={[th, { width: W.nature }]}>Nature</Text>
+          <Text style={[th, { width: W.qty, textAlign: 'right' }]}>Qté</Text>
+          <Text style={[th, { width: W.unit, textAlign: 'right' }]}>{assujetti ? 'PU HT' : 'Prix unit.'}</Text>
+          {assujetti ? <Text style={[th, { width: W.vat, textAlign: 'right' }]}>TVA</Text> : null}
+          <Text style={[th, { width: W.total, textAlign: 'right' }]}>{assujetti ? 'Total HT' : 'Total'}</Text>
         </View>
         {d.lines.map((l, i) => (
-          <View key={i} style={s.tr} wrap={false}>
-            <View style={s.cLabel}>
-              <Text>{pdfText(l.label)}</Text>
-              {l.detail ? <Text style={[s.muted, { fontSize: 8 }]}>{pdfText(l.detail)}</Text> : null}
+          <View key={i} wrap={false} style={{ flexDirection: 'row', borderBottomWidth: 0.5, borderBottomColor: LINE, paddingVertical: 6 }}>
+            <View style={{ flex: 1, paddingRight: 8 }}>
+              <Text style={{ fontWeight: 500 }}>{clean(l.label)}</Text>
+              {l.detail ? <Text style={{ color: MUTED, fontSize: 8 }}>{clean(l.detail)}</Text> : null}
             </View>
-            <Text style={s.cNature}>{pdfText(l.nature)}</Text>
-            <Text style={s.cQty}>{qtyFr(l.qty)}</Text>
-            <Text style={s.cUnit}>{eur(l.unitCents)}</Text>
-            {assujetti ? <Text style={s.cVat}>{qtyFr(l.vatPct ?? 0)} %</Text> : null}
-            <Text style={s.cTotal}>{eur(l.totalCents)}</Text>
+            <Text style={{ width: W.nature, color: MUTED }}>{clean(l.nature)}</Text>
+            <Text style={{ width: W.qty, textAlign: 'right', fontFamily: MONO }}>{qtyFr(l.qty)}</Text>
+            <Text style={{ width: W.unit, textAlign: 'right', fontFamily: MONO }}>{eur(l.unitCents)}</Text>
+            {assujetti ? <Text style={{ width: W.vat, textAlign: 'right', fontFamily: MONO }}>{qtyFr(l.vatPct ?? 0)} %</Text> : null}
+            <Text style={{ width: W.total, textAlign: 'right', fontFamily: MONO }}>{eur(l.totalCents)}</Text>
           </View>
         ))}
 
-        <View style={s.totals} wrap={false}>
+        <View wrap={false} style={{ marginLeft: 'auto', width: 240, marginTop: 12 }}>
           {d.totals.bySale.htCents > 0 && d.totals.byService.htCents > 0 ? (
             <>
-              <View style={s.tLine}><Text style={s.muted}>Dont ventes de bijoux</Text><Text>{eur(d.totals.bySale.htCents)}</Text></View>
-              <View style={s.tLine}><Text style={s.muted}>Dont prestations</Text><Text>{eur(d.totals.byService.htCents)}</Text></View>
+              <Line label="Dont ventes de bijoux" value={eur(d.totals.bySale.htCents)} muted />
+              <Line label="Dont prestations" value={eur(d.totals.byService.htCents)} muted />
             </>
           ) : null}
           {assujetti ? (
             <>
-              <View style={s.tLine}><Text>Total HT</Text><Text>{eur(d.totals.htCents)}</Text></View>
-              {d.totals.vatByRate.map((v) => (
-                <View key={v.ratePct} style={s.tLine}><Text>TVA {qtyFr(v.ratePct)} %</Text><Text>{eur(v.vatCents)}</Text></View>
-              ))}
+              <Line label="Total HT" value={eur(d.totals.htCents)} />
+              {d.totals.vatByRate.map((v) => <Line key={v.ratePct} label={`TVA ${qtyFr(v.ratePct)} %`} value={eur(v.vatCents)} />)}
             </>
           ) : null}
-          <View style={s.tStrong}><Text>{totalLabel}</Text><Text>{eur(d.totals.ttcCents)}</Text></View>
-          {d.deductions.map((x, i) => (
-            <View key={i} style={s.tLine}><Text style={s.muted}>{pdfText(x.label)}</Text><Text>- {eur(x.cents)}</Text></View>
-          ))}
-          {d.kind !== 'quote' && d.paidCents > 0 ? (
-            <View style={s.tLine}><Text style={s.muted}>{d.kind === 'credit_note' ? 'Déjà remboursé' : 'Déjà réglé'}</Text><Text>- {eur(d.paidCents)}</Text></View>
-          ) : null}
-          {d.kind !== 'quote' && (d.deductions.length > 0 || d.paidCents > 0) ? (
-            <View style={[s.tLine, { fontFamily: 'Helvetica-Bold' }]}><Text>{d.kind === 'credit_note' ? 'Reste à rembourser' : 'Reste à payer'}</Text><Text>{eur(Math.max(0, d.balanceCents))}</Text></View>
-          ) : null}
+          <KeyFigure brand={brand} label={totalLabel} value={eur(d.totals.ttcCents)} style={{ marginTop: 6 }} />
+          {d.deductions.map((x, i) => <Line key={i} label={x.label} value={`- ${eur(x.cents)}`} muted />)}
+          {d.kind !== 'quote' && d.paidCents > 0 ? <Line label={d.kind === 'credit_note' ? 'Déjà remboursé' : 'Déjà réglé'} value={`- ${eur(d.paidCents)}`} muted /> : null}
+          {showBalance ? <Line label={d.kind === 'credit_note' ? 'Reste à rembourser' : 'Reste à payer'} value={eur(Math.max(0, d.balanceCents))} strong /> : null}
         </View>
 
         {d.kind === 'quote' ? (
           <View style={{ marginTop: 26 }} wrap={false}>
-            <Text style={s.muted}>Bon pour accord — date et signature :</Text>
-            <View style={{ height: 50, borderWidth: 0.5, borderColor: LINE, marginTop: 4, width: 220 }} />
+            <Label>Bon pour accord — date et signature</Label>
+            <View style={{ height: 56, borderWidth: 0.8, borderColor: LINE, width: 240 }} />
           </View>
         ) : null}
 
         {(d.seller.iban && d.kind !== 'credit_note' && d.kind !== 'quote') || d.note ? (
           <View style={{ marginTop: 18 }} wrap={false}>
-            {d.note ? <Text>{pdfText(d.note)}</Text> : null}
+            {d.note ? <Text>{clean(d.note)}</Text> : null}
             {d.seller.iban && d.kind !== 'credit_note' && d.kind !== 'quote' ? (
-              <Text style={s.muted}>Règlement par virement : IBAN {pdfText(d.seller.iban)}{d.seller.bic ? ` · BIC ${pdfText(d.seller.bic)}` : ''}</Text>
+              <Text style={{ color: MUTED, marginTop: 4 }}>Règlement par virement : <Text style={{ fontFamily: MONO, color: INK }}>IBAN {clean(d.seller.iban)}{d.seller.bic ? ` · BIC ${clean(d.seller.bic)}` : ''}</Text></Text>
             ) : null}
           </View>
         ) : null}
 
-        <View style={s.mentions}>
-          {d.mentions.map((m, i) => (
-            <Text key={i}>{pdfText(m)}</Text>
-          ))}
-        </View>
-
-        <View style={s.footer} fixed>
-          <Text>{pdfText(d.seller.footer ?? d.seller.name)}</Text>
-          <Text render={({ pageNumber, totalPages }) => `${d.draft ? 'Brouillon' : d.number} — ${pageNumber}/${totalPages}`} />
-        </View>
-      </Page>
+        {d.mentions.length ? (
+          <View style={{ marginTop: 22, fontSize: 7.5, color: MUTED }}>
+            {d.mentions.map((m, i) => <Text key={i}>{clean(m)}</Text>)}
+          </View>
+        ) : null}
+        {d.draft ? <Notice>Brouillon : ce document n’a pas de numéro et n’a pas valeur de {d.title.toLowerCase()}.</Notice> : null}
+      </BrandPage>
     </Document>
   );
 }
 
+function Line({ label, value, muted, strong }: { label: string; value: string; muted?: boolean; strong?: boolean }) {
+  return (
+    <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 2.5, ...(strong ? { borderTopWidth: 0.8, borderTopColor: INK, marginTop: 4, paddingTop: 5 } : {}) }}>
+      <Text style={{ color: muted ? MUTED : INK, fontWeight: strong ? 600 : 400 }}>{clean(label)}</Text>
+      <Text style={{ fontFamily: MONO, fontWeight: strong ? 500 : 400 }}>{clean(value)}</Text>
+    </View>
+  );
+}
+
 export async function renderInvoicePdf(d: DocPrintData): Promise<Blob> {
-  return pdf(<InvoiceDocument d={d} />).toBlob();
+  registerPdfFonts();
+  const brand = brandOfDoc(d, await blobData(d.branding?.logoBlobId));
+  return pdf(<InvoiceDocument d={d} brand={brand} />).toBlob();
 }

@@ -498,6 +498,8 @@ export interface DocPrintData {
   mentions: string[];
   creditForNumber?: string;
   note?: string;
+  /** Identité visuelle des documents (logo, accent, mention OrfèSync) : réglages actuels de l'atelier. */
+  branding?: Workshop['branding'];
 }
 
 export function printData(store: LocalStore, rec: InvoiceRecord): DocPrintData {
@@ -552,5 +554,6 @@ export function printData(store: LocalStore, rec: InvoiceRecord): DocPrintData {
     mentions,
     ...(rec.creditFor ? { creditForNumber: store.get('invoices', rec.creditFor)?.number } : {}),
     ...(rec.note ? { note: rec.note } : {}),
+    ...(w.branding ? { branding: w.branding } : {}),
   };
 }

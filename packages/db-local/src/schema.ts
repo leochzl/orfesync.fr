@@ -70,6 +70,10 @@ export interface Workshop extends BaseRecord {
   invoicing: { footer?: string; iban?: string; bic?: string; paymentTermsDays: number; latePenaltyRatePct?: number };
   /** Cours saisis à la main (repli quand aucun fournisseur n'est branché), centimes / g de fin. */
   manualPrices?: Partial<Record<'au' | 'ag' | 'pt' | 'pd', { pricePerGramCents: Cents; date: IsoDate }>>;
+  /** Identité visuelle des documents (docs/9_PROPAGATION.md §3) : logo (blob local, PNG/JPEG), couleur d'accent (#rrggbb). */
+  branding?: { logoBlobId?: Id; accent?: string; /** « Édité avec OrfèSync » en pied de document et d'e-mail. Défaut : affiché. */ poweredBy?: boolean };
+  /** Prénom de la personne qui tient l'atelier (accueil « Bonjour, Jeanne »). */
+  ownerFirstName?: string;
   onboardedAt?: IsoDateTime;
 }
 

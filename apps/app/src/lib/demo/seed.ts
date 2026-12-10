@@ -93,6 +93,7 @@ async function fill(store: LocalStore, { go, day }: { go: (daysAgo: number, h?: 
   const prices = { au: 11_000, ag: 140 }; // cours saisis à la main (centimes / g de fin), valeurs d'exemple
   await saveWorkshop(store, {
     raisonSociale: 'Jeanne Exemple',
+    ownerFirstName: 'Jeanne',
     nomCommercial: 'Atelier des Lices',
     statut: 'micro',
     vatRegime: 'franchise',
@@ -396,6 +397,12 @@ async function fill(store: LocalStore, { go, day }: { go: (daysAgo: number, h?: 
   go(2, 18);
   await packPieces(store, nextFair, [TL[2]!, TL[5]!, ECU[3]!, ECU[6]!, MAI[2]!, LDM[3]!, LOR[1]!]);
   await reservePiece(store, MAI[3]!, { clientId: lucie, note: 'Cadeau d’anniversaire, à retirer à l’atelier.' });
+
+  // Ventes déclarées récemment par la boutique (affichées dans Ma journée).
+  go(4, 17);
+  await declareSale(store, depId, MAI[0]!, day(4), 'portal');
+  go(1, 12);
+  await declareSale(store, depId, ECU[0]!, day(1), 'portal');
 
   // ---------------------------------------------------------------- fin
   go(1, 18);

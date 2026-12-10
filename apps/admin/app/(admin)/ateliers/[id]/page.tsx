@@ -2,9 +2,9 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { and, desc, eq, gt, gte, or } from 'drizzle-orm';
 import {
-  ArrowLeft, CreditCard, Download, ExternalLink, Globe, HardDrive, KeyRound, LogOut, Mail, MailPlus, Monitor, NotebookPen, PauseCircle, PlayCircle, ScrollText, ShieldCheck, Trash2, UserRound, Zap,
+  ArrowLeft, CreditCard, Download, Gift, ExternalLink, Globe, HardDrive, KeyRound, LogOut, Mail, MailPlus, Monitor, NotebookPen, PauseCircle, PlayCircle, ScrollText, ShieldCheck, Trash2, UserRound, Zap,
 } from 'lucide-react';
-import { schema } from '@orfesync/db-server';
+import { referralStats, referralUrl, schema } from '@orfesync/db-server';
 import { db, requireAdmin } from '@/server/auth';
 import { BAD_BACKUP_STATES, getAccount, listPublications, uaLabel } from '@/server/data';
 import { deleteNote, deleteUser, resendAccountInvite, sendPasswordReset, setEntitlement, setPublicationRevoked, signOutUser } from '@/server/actions';
@@ -14,7 +14,8 @@ import { Badge, Card, CardBody, CardHeader, EmptyState, Initials, KeyValue } fro
 import { Button } from '@/components/ui/button';
 import { ActionButton } from '@/components/action-button';
 import { TrialDialog } from '@/components/trial-dialog';
-import { EditAccountDialog, NoteForm } from '@/components/forms';
+import { EditAccountDialog, NoteForm, ReferralForm } from '@/components/forms';
+import { WEB_URL } from '@/lib/urls';
 import { daysUntil, fmtDate, fmtRelative } from '@/lib/utils';
 import { accountEmailLabel, SYNC_MODE, SYNC_STATE, workshopEmailLabel } from '@/lib/labels';
 
@@ -47,6 +48,13 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
   const origin = requests[0];
   const left = daysUntil(a.trialEnd);
   const firstLogin = a.trialStartedAt ?? null;
+  // Parrainage : code du compte, compteurs, et parrain éventuel (docs/9_PROPAGATION.md §5).
+  const [[refCode], refStats, [referredBy]] = await Promise.all([
+    d.select().from(schema.referralCode).where(eq(schema.referralCode.userId, id)),
+    referralStats(d, id),
+    d.select({ code: schema.referral.code, referrerId: schema.referral.referrerId, source: schema.referral.source, at: schema.referral.createdAt, reward: schema.referral.reward })
+      .from(schema.referral).where(eq(schema.referral.referredId, id)),
+  ]);
   const canDelete = !(a.stripeSubscriptionId && (a.status === 'active' || a.status === 'past_due'));
 
   return (
@@ -172,6 +180,20 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
                 ['Ville', origin?.city ?? '—'],
               ]} />
               {origin?.message && <p className="mt-3 border-l-2 border-brand-200 bg-brand-50/50 px-3 py-2 text-[13px]">{origin.message}</p>}
+            </CardBody>
+          </Card>
+
+          {/* Parrainage */}
+          <Card>
+            <CardHeader icon={<Gift />} title="Parrainage" description="Code personnalisé, ambassadrice" action={<Link href="/parrainage" className="font-mono text-[12px] text-primary-strong hover:underline">Tous les codes</Link>} />
+            <CardBody className="space-y-4">
+              <KeyValue items={[
+                ['Code', refCode ? <span key="c" className="flex flex-wrap items-center gap-2"><span className="font-mono">{refCode.code}</span>{refCode.ambassador && <Badge tone="info">ambassadrice</Badge>}</span> : 'pas encore créé'],
+                ['Lien', refCode ? <a key="l" href={referralUrl(WEB_URL, refCode.code, 'admin')} target="_blank" rel="noreferrer" className="font-mono text-[12px] break-all text-primary-strong hover:underline">{referralUrl(WEB_URL, refCode.code, 'admin').replace(/&utm_.*$/, '')}</a> : '—'],
+                ['Filleuls', `${refStats.signups} inscrit${refStats.signups > 1 ? 's' : ''} · ${refStats.subscribers} abonné${refStats.subscribers > 1 ? 's' : ''} · ${refStats.monthsEarned} mois gagné${refStats.monthsEarned > 1 ? 's' : ''}`],
+                ['Parrainé par', referredBy ? <span key="p"><Link href={`/ateliers/${referredBy.referrerId}`} className="font-mono hover:underline">{referredBy.code}</Link>{referredBy.source ? ` · via ${referredBy.source}` : ''} · {fmtDate(referredBy.at)}{referredBy.reward ? ` · récompense : ${referredBy.reward}` : ''}</span> : '—'],
+              ]} />
+              <div className="border-t pt-4"><ReferralForm userId={a.id} code={refCode?.code ?? null} ambassador={!!refCode?.ambassador} label={refCode?.label ?? null} /></div>
             </CardBody>
           </Card>
 

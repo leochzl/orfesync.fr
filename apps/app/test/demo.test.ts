@@ -61,7 +61,7 @@ describe('atelier d’exemple', () => {
     const [dep] = store.all('consignments');
     expect(dep?.status).toBe('active');
     expect(dep?.pieces).toHaveLength(6);
-    expect(dep?.declarations).toHaveLength(2);
+    expect(dep?.declarations).toHaveLength(4); // 2 au relevé, 2 récentes via le portail
 
     expect(store.all('fairs').map((f) => f.status).sort()).toEqual(['closed', 'packed']);
     expect(store.all('posSales').length).toBeGreaterThanOrEqual(3);

@@ -12,6 +12,7 @@ import { SubscriptionSettings } from '@/features/settings/subscription-settings'
 import { AccountPasswordCard } from '@/features/settings/account-password';
 import { CsvImportCard } from '@/features/import/csv-import-card';
 import { TestDataCard } from '@/features/settings/test-data-card';
+import { ReferralSettings } from '@/features/settings/referral-settings';
 import { Card, CardBody, CardHeader, PageHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/overlay';
@@ -28,6 +29,7 @@ const TABS = [
   ['numerotation', 'Numérotation'],
   ['stockage', 'Données & synchro'],
   ['abonnement', 'Abonnement'],
+  ['parrainage', 'Parrainage'],
   ['securite', 'Sécurité'],
   ['donnees', 'Import & export'],
   ['test', 'Données de test'],
@@ -58,6 +60,7 @@ function Settings() {
           <TabsContent value="numerotation"><NumberingSettings /></TabsContent>
           <TabsContent value="stockage"><StorageSettings /></TabsContent>
           <TabsContent value="abonnement"><SubscriptionSettings /></TabsContent>
+          <TabsContent value="parrainage"><ReferralSettings /></TabsContent>
           <TabsContent value="securite"><AccountPasswordCard /></TabsContent>
           <TabsContent value="test"><TestDataCard /></TabsContent>
           <TabsContent value="donnees" className="space-y-6"><CsvImportCard /><DataCard /></TabsContent>

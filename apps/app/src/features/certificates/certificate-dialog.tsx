@@ -19,6 +19,7 @@ import { BlobImage } from '@/components/photo-picker';
 import { Grams, MetalBadge } from '@/components/metal';
 import { fmtDate } from '@/lib/utils';
 import { hallmarksText, issueCertificate, showcaseUrl, tracedRecycled } from './certificates';
+import { CertificateMailButton } from './certificate-mail';
 
 export async function downloadCertificate(c: Certificate) {
   const photo = c.content.photoBlobId ? db().get('blobs', c.content.photoBlobId)?.data : undefined;
@@ -84,6 +85,7 @@ export function CertificateDialog({ pieceId, open, onOpenChange, label = 'Certif
                       <span className="font-mono">{c.number}</span>
                       <span className="flex-1 text-muted-foreground">{fmtDate(c.issuedAt)}</span>
                       <Button size="icon-sm" variant="ghost" aria-label="Télécharger" onClick={() => downloadCertificate(c)}><Download /></Button>
+                      <CertificateMailButton c={c} />
                     </div>
                   ))}
                 </div>
@@ -109,6 +111,7 @@ export function CertificatesList({ pieceId }: { pieceId?: string }) {
           <span className="min-w-0 flex-1 truncate">{c.content.label} <span className="font-mono text-[12px] text-muted-foreground">{c.content.ref}</span></span>
           <span className="text-[12.5px] text-muted-foreground">{fmtDate(c.issuedAt)}</span>
           <Button size="icon-sm" variant="ghost" aria-label="Télécharger" onClick={() => downloadCertificate(c)}><Download /></Button>
+          <CertificateMailButton c={c} />
         </div>
       ))}
     </div>

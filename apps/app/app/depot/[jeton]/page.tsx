@@ -5,6 +5,7 @@ import { schema } from '@orfesync/db-server';
 import { addPortalEvent, findLive, getDb } from '@/server/publications';
 import { canCancelOnPortal, portalState, type PortalPayload } from '@/features/consignment/portal-state';
 import { PortalPieceActions, PrintButton } from '@/features/consignment/portal-actions';
+import { codeFor, refLink } from '@/server/referral';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
@@ -55,6 +56,10 @@ export default async function DepotPortal({ params }: { params: Promise<{ jeton:
   const onDeposit = rows.filter((r) => !r.s.sold);
   const sold = rows.filter((r) => r.s.sold);
   const open = payload.status === 'active';
+  // Lien parrainé avec le code du PROPRIÉTAIRE de la publication (docs/9_PROPAGATION.md §6), calculé au rendu.
+  const code = await codeFor(db, pub.userId, payload.workshop).catch(() => null);
+  const shopsUrl = refLink(code, 'portail', '/boutiques');
+  const homeUrl = refLink(code, 'portail');
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-6 sm:py-10 print:max-w-none print:p-0">
@@ -102,7 +107,14 @@ export default async function DepotPortal({ params }: { params: Promise<{ jeton:
           </li>
         ))}
       </ul>
-      <p className="mt-6 text-center text-[11.5px] text-muted-foreground print:hidden">Lien privé, à ne pas diffuser · OrfèSync</p>
+      <aside className="mt-8 border border-dashed bg-surface p-4 text-[13.5px] print:hidden sm:p-5">
+        <p className="font-medium">Vous travaillez avec plusieurs créateurs ?</p>
+        <p className="mt-1 text-muted-foreground">Demandez-leur ce portail : chaque vente se déclare d’un geste, sans tableau à remplir, et les relevés arrivent tout prêts.</p>
+        <a href={shopsUrl} target="_blank" rel="noopener" className="mt-2 inline-flex min-h-10 items-center font-mono text-[12.5px] text-primary-strong hover:underline">Ce que le portail apporte aux boutiques →</a>
+      </aside>
+      <p className="mt-6 text-center text-[11.5px] text-muted-foreground print:hidden">
+        Lien privé, à ne pas diffuser · Portail fourni par <a href={homeUrl} target="_blank" rel="noopener" className="underline hover:text-foreground">OrfèSync</a>
+      </p>
     </main>
   );
 }

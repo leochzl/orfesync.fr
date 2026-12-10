@@ -86,7 +86,10 @@ export default function Welcome() {
       <Card className="space-y-4 p-5">
         {step === 0 && (
           <>
-            <Field label="Nom de l’atelier ou nom commercial"><Input value={w.nomCommercial ?? ''} onChange={(e) => set({ nomCommercial: e.target.value })} placeholder="Atelier des Lices" /></Field>
+            <div className="grid gap-4 sm:grid-cols-[1fr_2fr]">
+              <Field label="Votre prénom" hint="Pour vous saluer le matin."><Input value={w.ownerFirstName ?? ''} onChange={(e) => set({ ownerFirstName: e.target.value })} placeholder="Jeanne" autoComplete="given-name" /></Field>
+              <Field label="Nom de l’atelier ou nom commercial"><Input value={w.nomCommercial ?? ''} onChange={(e) => set({ nomCommercial: e.target.value })} placeholder="Atelier des Lices" /></Field>
+            </div>
             <Field label="Nom et prénom (ou raison sociale)" hint="Apparaît sur vos factures."><Input value={w.raisonSociale ?? ''} onChange={(e) => set({ raisonSociale: e.target.value })} /></Field>
             <Field label="SIRET" hint="Facultatif pour commencer."><Input inputMode="numeric" value={w.siret ?? ''} onChange={(e) => set({ siret: e.target.value.replace(/\s/g, '') })} /></Field>
             <div className="grid gap-4 sm:grid-cols-2">

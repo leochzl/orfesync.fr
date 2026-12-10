@@ -310,3 +310,29 @@ export const emailLog = pgTable('email_log', {
   status: text('status').notNull(), // sent | failed
   at: timestamp('at').notNull().defaultNow(),
 }, (t) => [index('email_log_user_idx').on(t.userId, t.at)]);
+
+// ---------------------------------------------------------------- Parrainage (docs/9_PROPAGATION.md §5)
+/** Code de parrainage d'un compte (créé à la demande). Ambassadrice : code personnalisé posé par l'admin. */
+export const referralCode = pgTable('referral_code', {
+  userId: text('user_id').primaryKey().references(() => user.id, { onDelete: 'cascade' }),
+  /** Code court lisible, en minuscules (ex. `lices-7k2`, `juliette`). */
+  code: text('code').notNull().unique(),
+  ambassador: boolean('ambassador').notNull().default(false),
+  /** Libellé interne (admin) : « Juliette — salon de Lyon »… */
+  label: text('label'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+});
+
+/** Un compte parrainé (un seul parrain par compte). `rewardedAt` : mois offert au parrain déjà attribué (idempotence). */
+export const referral = pgTable('referral', {
+  id: text('id').primaryKey(),
+  referrerId: text('referrer_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  referredId: text('referred_id').notNull().unique().references(() => user.id, { onDelete: 'cascade' }),
+  code: text('code').notNull(),
+  /** utm_source d'arrivée (bon de dépôt, portail, vitrine…), si connu. */
+  source: text('source'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  rewardedAt: timestamp('rewarded_at'),
+  /** credit (crédit Stripe) | trial (essai prolongé) | capped (plafond annuel atteint) */
+  reward: text('reward'),
+}, (t) => [index('referral_referrer_idx').on(t.referrerId, t.createdAt)]);

@@ -1,13 +1,14 @@
 'use client';
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
 import { authClient } from '@/lib/auth-client';
 import { useAccount } from '@/lib/account';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Checkbox, Field, Input } from '@/components/ui/input';
+import { captureReferral, claimPendingReferral } from '@/lib/referral';
 
 const WEB = process.env.NEXT_PUBLIC_WEB_URL ?? 'https://orfesync.fr';
 
@@ -21,6 +22,10 @@ function SignUp() {
   const [cgu, setCgu] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  // Parrainage : ?ref= (lien du site) ou cookie du site ; transmis après la création du compte.
+  const params = useSearchParams();
+  const [referred, setReferred] = useState(false);
+  useEffect(() => setReferred(!!captureReferral(new URLSearchParams(params.toString()))), [params]);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!cgu) return setError('Merci d’accepter les conditions d’utilisation.');
@@ -32,6 +37,7 @@ function SignUp() {
       setBusy(false);
       return;
     }
+    await claimPendingReferral();
     await check();
     router.replace('/bienvenue');
   };
@@ -40,6 +46,7 @@ function SignUp() {
       <div className="text-center">
         <h1 className="display text-[30px] sm:text-[34px]">Créer mon atelier</h1>
         <p className="mt-2 text-[14.5px] text-muted-foreground">Essai gratuit, sans carte bancaire. 9 € par mois ensuite, sans engagement.</p>
+        {referred && <p className="mx-auto mt-3 inline-block border border-primary/20 bg-primary-soft px-3 py-1.5 text-[13px] text-primary-strong">Invitation d’un atelier : 1 mois d’essai offert en plus.</p>}
       </div>
       <Card className="mt-6 p-5 sm:mt-8 sm:p-7">
         <form onSubmit={submit} className="space-y-4">

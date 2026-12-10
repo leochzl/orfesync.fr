@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { Copy, Globe, Link2Off, Mail, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
+import type { consignmentState } from '@orfesync/consignment';
 import type { Client, ConsignmentRecord } from '@orfesync/db-local';
 import { db } from '@/lib/data';
 import { publishPortal, unpublishPortal, PORTAL_GRACE_DAYS } from '@/lib/domain/portal';
@@ -9,10 +10,21 @@ import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { fmtDate, fmtRelative } from '@/lib/utils';
+import { ShopMailDialog } from './shop-mail';
 
-/** Portail boutique : lien secret à partager, mise à jour, retrait d'un clic. */
-export function PortalCard({ c, shop, workshopName }: { c: ConsignmentRecord; shop?: Client; workshopName: string }) {
+/**
+ * Portail boutique : lien secret à partager, mise à jour, retrait d'un clic.
+ * « Envoyer à la boutique » : vrai e-mail au nom de l'atelier (bon de dépôt PDF joint, bouton vers le portail).
+ */
+export function PortalCard({ c, shop, st, pieceCount, depositPdf }: {
+  c: ConsignmentRecord;
+  shop?: Client;
+  st: ReturnType<typeof consignmentState>;
+  pieceCount: number;
+  depositPdf: () => Promise<Blob>;
+}) {
   const [busy, setBusy] = useState(false);
+  const [mailing, setMailing] = useState(false);
   const run = async (fn: () => Promise<unknown>, ok: string) => {
     setBusy(true);
     try {
@@ -25,11 +37,6 @@ export function PortalCard({ c, shop, workshopName }: { c: ConsignmentRecord; sh
     }
   };
   const url = c.portalPublished ? c.portalUrl : undefined;
-  const mailto = url
-    ? `mailto:${encodeURIComponent(shop?.email ?? '')}?subject=${encodeURIComponent(`Dépôt ${c.number} — ${workshopName}`)}&body=${encodeURIComponent(
-        `Bonjour,\n\nVoici le lien privé du dépôt n° ${c.number} : vous y trouverez la liste des pièces et pourrez indiquer chaque vente d’un geste (bouton « Vendue »).\n\n${url}\n\nCe lien est personnel, merci de ne pas le diffuser.\n\n${workshopName}`,
-      )}`
-    : undefined;
   return (
     <Card>
       <CardHeader
@@ -45,7 +52,7 @@ export function PortalCard({ c, shop, workshopName }: { c: ConsignmentRecord; sh
               <Button variant="outline" size="icon" aria-label="Copier le lien" onClick={async () => { await navigator.clipboard.writeText(url); toast.success('Lien copié'); }}><Copy /></Button>
             </div>
             <div className="flex flex-wrap gap-2">
-              {mailto && <Button asChild size="sm" variant="outline"><a href={mailto}><Mail /> Envoyer par e-mail</a></Button>}
+              <Button size="sm" variant="outline" onClick={() => setMailing(true)}><Mail /> Envoyer à la boutique</Button>
               <Button size="sm" variant="ghost" disabled={busy} onClick={() => run(() => publishPortal(db(), c.id), 'Portail mis à jour')}><RefreshCw /> Mettre à jour</Button>
               <Button size="sm" variant="ghost" disabled={busy} onClick={() => confirm('Retirer le lien ? La boutique ne pourra plus l’ouvrir.') && run(() => unpublishPortal(db(), c.id), 'Lien retiré')}><Link2Off /> Retirer</Button>
             </div>
@@ -59,6 +66,7 @@ export function PortalCard({ c, shop, workshopName }: { c: ConsignmentRecord; sh
           </Button>
         )}
       </CardBody>
+      <ShopMailDialog mode="deposit" c={c} shop={shop} st={st} pieceCount={pieceCount} pdf={depositPdf} pdfName={`bon-${c.number}.pdf`} open={mailing} onOpenChange={setMailing} />
     </Card>
   );
 }

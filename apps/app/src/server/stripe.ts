@@ -3,6 +3,7 @@ import Stripe from 'stripe';
 import { eq } from 'drizzle-orm';
 import { createDb, schema } from '@orfesync/db-server';
 import { sendBillingEmail } from './billing-mail';
+import { rewardOnSubscribe } from './referral';
 
 export const PLANS = { monthly: 'orfesync_monthly', yearly: 'orfesync_yearly' } as const;
 export type Plan = keyof typeof PLANS;
@@ -88,6 +89,8 @@ export async function syncCustomer(stripe: Stripe, customerId: string) {
   const status = old?.status === 'suspended' ? 'suspended' : computed; // suspension admin : jamais levée par Stripe
   const values = { status, plan, currentPeriodEnd: periodEnd, stripeSubscriptionId: sub.id, cancelAtPeriodEnd: !!(sub.cancel_at_period_end || sub.cancel_at), updatedAt: new Date() };
   await db.insert(schema.entitlement).values({ userId: u.id, ...values }).onConflictDoUpdate({ target: schema.entitlement.userId, set: values });
+  // Parrainage : le filleul vient de s'abonner → mois offert au parrain (une seule fois, docs/9_PROPAGATION.md §5).
+  if (status === 'active' && sub.status === 'active') await rewardOnSubscribe(stripe, db, u.id);
 
   // E-mails (anti-doublon atomique dans sendBillingEmail)
   const inv = invoiceOf(sub);

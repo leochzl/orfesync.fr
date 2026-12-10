@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
-import { AlertTriangle, ArrowLeft, BarChart3, Package, Plus, Receipt, ShoppingBag, Trash2, Undo2, Wallet } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, BarChart3, FileDown, Loader2, Package, Plus, Receipt, ShoppingBag, Trash2, Undo2, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Fair } from '@orfesync/db-local';
 import { db } from '@/lib/data';
@@ -14,6 +14,7 @@ import { DateInput, Field, Input, Textarea } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogFooter } from '@/components/ui/overlay';
 import { MetalBadge, MoneyInput, StatusPill } from '@/components/metal';
 import { BlobImage } from '@/components/photo-picker';
+import { downloadBlob } from '@/lib/download';
 import { fmtDate, fmtTime, money } from '@/lib/utils';
 import { PiecePicker } from '@/features/consignment/piece-picker';
 import { ScanChecklist, useScanList } from '@/features/consignment/scan-list';
@@ -30,6 +31,7 @@ export function FairView({ id }: { id: string }) {
   const [picker, setPicker] = useState(false);
   const [editing, setEditing] = useState(false);
   const [returning, setReturning] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState(false);
 
   const lotIds = useMemo(() => (f ? fairPieceIds(db(), f) : []), [f, movements]); // eslint-disable-line react-hooks/exhaustive-deps
   const report = useMemo(() => (f ? fairReport(db(), f) : null), [f, sales, pieces]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -39,6 +41,19 @@ export function FairView({ id }: { id: string }) {
   const closed = f.status === 'closed';
   const lot = lotIds.map((pid) => pieces.get(pid)).filter((p) => !!p);
   const feesTotal = f.fees.reduce((n, x) => n + x.amountCents, 0);
+  const downloadReport = async () => {
+    setPdfBusy(true);
+    try {
+      const { renderFairPdf } = await import('./fair-pdf');
+      const modelNames = Object.fromEntries(Object.keys(report.byModel).map((m) => [m, models.get(m)?.name ?? 'Modèle']));
+      const blob = await renderFairPdf({ fair: f, report, modelNames, tickets: [...tickets].reverse(), lotCount: lot.length });
+      downloadBlob(`bilan-${(f.number ?? f.name).toLowerCase().replace(/[^a-z0-9]+/g, '-')}.pdf`, blob);
+    } catch (e) {
+      fail(e);
+    } finally {
+      setPdfBusy(false);
+    }
+  };
 
   return (
     <div className="space-y-5">
@@ -48,6 +63,7 @@ export function FairView({ id }: { id: string }) {
         description={`${fmtDate(f.startDate)}${f.endDate !== f.startDate ? ` → ${fmtDate(f.endDate)}` : ''}${f.place ? ` · ${f.place}` : ''}${f.number ? ` · ${f.number}` : ''}`}
         actions={
           <>
+            <Button variant="outline" onClick={downloadReport} disabled={pdfBusy}>{pdfBusy ? <Loader2 className="animate-spin" /> : <FileDown />} Bilan PDF</Button>
             {!closed && <Button variant="outline" onClick={() => setEditing(true)}>Modifier</Button>}
             {!closed && <Button asChild><Link href={`/salons/caisse?id=${f.id}`}><ShoppingBag /> Ouvrir la caisse</Link></Button>}
           </>

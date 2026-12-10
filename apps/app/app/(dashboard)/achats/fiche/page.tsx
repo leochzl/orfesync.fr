@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { Suspense, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { ArrowLeft, Ban, Printer, ShoppingBag } from 'lucide-react';
+import { ArrowLeft, Ban, FileDown, Loader2, Printer, ShoppingBag } from 'lucide-react';
 import { toast } from 'sonner';
 import { useById, useRecord, useTable, useWorkshop } from '@/lib/hooks';
 import { cancelPurchase, PURCHASE_KIND_LABEL } from '@/lib/domain/purchases';
@@ -12,6 +12,7 @@ import { StatusPill } from '@/components/metal';
 import { BlobImage } from '@/components/photo-picker';
 import { PurchaseReceipt } from '@/features/purchases/receipt';
 import { ReasonDialog } from '@/features/materials/reason-dialog';
+import { downloadBlob } from '@/lib/download';
 import { fmtDate } from '@/lib/utils';
 
 export default function Page() {
@@ -26,6 +27,7 @@ function PurchaseSheet() {
   const registry = useTable('registry');
   const w = useWorkshop();
   const [cancelling, setCancelling] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState(false);
   const entries = useMemo(() => {
     const ids = new Set(purchase?.movementIds ?? []);
     return registry.filter((e) => ids.has(e.movementId) && !e.reverses);
@@ -33,6 +35,17 @@ function PurchaseSheet() {
 
   if (!purchase) return <EmptyState icon={<ShoppingBag />} title="Achat introuvable" action={<Button asChild variant="outline"><Link href="/achats">Retour aux achats</Link></Button>} />;
   const cp = counterparties.get(purchase.counterpartyId);
+  const downloadPdf = async () => {
+    setPdfBusy(true);
+    try {
+      const { renderReceiptPdf } = await import('@/features/purchases/receipt-pdf');
+      downloadBlob(`${purchase.number}.pdf`, await renderReceiptPdf({ purchase, counterparty: cp, workshop: w, materials, entries }));
+    } catch (e) {
+      toast.error(`PDF impossible : ${(e as Error).message}`);
+    } finally {
+      setPdfBusy(false);
+    }
+  };
 
   return (
     <div className="space-y-5">
@@ -42,7 +55,8 @@ function PurchaseSheet() {
           title={<span className="font-mono">{purchase.number}</span>}
           description={<span className="inline-flex items-center gap-2">{PURCHASE_KIND_LABEL[purchase.kind]} · {fmtDate(purchase.at, 'd MMMM yyyy')}{purchase.cancelledAt && <StatusPill tone="danger">Annulé</StatusPill>}</span>}
           actions={<>
-            <Button onClick={() => window.print()}><Printer /> Imprimer le {purchase.kind === 'client_material' ? 'bon' : 'reçu'}</Button>
+            <Button onClick={downloadPdf} disabled={pdfBusy}>{pdfBusy ? <Loader2 className="animate-spin" /> : <FileDown />} Télécharger le PDF</Button>
+            <Button variant="outline" onClick={() => window.print()}><Printer /> Imprimer le {purchase.kind === 'client_material' ? 'bon' : 'reçu'}</Button>
             {!purchase.cancelledAt && <Button variant="outline" className="text-danger" onClick={() => setCancelling(true)}><Ban /> Annuler l’achat</Button>}
           </>}
         />

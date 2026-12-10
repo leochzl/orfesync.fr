@@ -4,6 +4,7 @@ import { GeistSans } from 'geist/font/sans';
 import { GeistMono } from 'geist/font/mono';
 import { Caveat } from 'next/font/google';
 import { SmoothScroll } from '@/components/motion/smooth-scroll';
+import { REFERRAL_SCRIPT } from '@/referral-script';
 import 'lenis/dist/lenis.css';
 import './globals.css';
 
@@ -35,6 +36,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         {/* Largeur réelle (hors barre de défilement) pour aligner les lignes du fond et la grille au pixel près */}
         <script dangerouslySetInnerHTML={{ __html: "(function(){var d=document.documentElement;function s(){d.style.setProperty('--vw',d.clientWidth+'px')}s();addEventListener('resize',s);new ResizeObserver(s).observe(d)})()" }} />
+        {/* Parrainage : garde ?ref= 60 jours et le transmet aux liens d'inscription (src/referral-script.ts) */}
+        <script dangerouslySetInnerHTML={{ __html: REFERRAL_SCRIPT }} />
       </head>
       <body>
         <SmoothScroll />

@@ -105,6 +105,7 @@ export function auditLabel(action: string): string {
     'settings.update': 'Réglages modifiés',
     'admin.promote': 'Accès admin donné',
     'admin.demote': 'Accès admin retiré',
+    'referral.set': 'Code de parrainage modifié',
   };
   if (map[action]) return map[action];
   if (action.startsWith('params_review:')) return `Rappel barèmes envoyé (${action.slice(14)})`;

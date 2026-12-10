@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { and, eq, ne, or } from 'drizzle-orm';
-import { schema, getSettings, setSetting, normalizeTrialDays, trialLabel, TRIAL_CHOICES } from '@orfesync/db-server';
+import { schema, getSettings, setSetting, normalizeTrialDays, trialLabel, TRIAL_CHOICES, setReferralCode } from '@orfesync/db-server';
 import { emailHtml, sendEmail } from '@orfesync/auth/email';
 import { db, requireAdmin } from './auth';
 import { APP_URL } from '@/lib/urls';
@@ -443,4 +443,19 @@ export async function markTicketSeen(ticketId: string) {
   const [t] = await d.select({ status: schema.supportTicket.status, adminUnread: schema.supportTicket.adminUnread }).from(schema.supportTicket).where(eq(schema.supportTicket.id, ticketId));
   if (!t || (!t.adminUnread && t.status !== 'new')) return;
   await d.update(schema.supportTicket).set({ adminUnread: false, ...(t.status === 'new' ? { status: 'open' } : {}) }).where(eq(schema.supportTicket.id, ticketId));
+}
+
+// ---------------------------------------------------------------- Parrainage (docs/9_PROPAGATION.md §5)
+
+/** Code de parrainage d'un compte : code personnalisé, statut « ambassadrice », libellé interne. */
+export async function saveReferral(userId: string, _prev: Result, form: FormData): Promise<Result> {
+  const admin = await requireAdmin();
+  const code = clean(form.get('code'), 40).toLowerCase();
+  const ambassador = form.get('ambassador') === 'on';
+  const label = clean(form.get('label'), 120) || null;
+  const r = await setReferralCode(db(), userId, { code, ambassador, label });
+  if (!r.ok) return { error: r.error };
+  await audit(admin.id, 'referral.set', userId, { code: r.code, ambassador, label });
+  refresh('/parrainage', `/ateliers/${userId}`);
+  return { ok: true };
 }

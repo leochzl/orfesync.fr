@@ -13,3 +13,4 @@ export function createDb(connectionString: string) {
 export { TRIAL_CHOICES, DEFAULT_TRIAL_DAYS, trialLabel, normalizeTrialDays, startPendingTrial } from './trial';
 export { SETTING_DEFAULTS, getSettings, setSetting, getSetting, markCronRun, type SettingKey } from './settings';
 export { SUPPORT_KINDS, SUPPORT_STATUS, SUPPORT_LIMITS, isSupportKind, isSupportStatus, sanitizeSupportContext, nextTicketNumber, type SupportKind, type SupportStatus } from './support';
+export { REFERRAL, REFERRAL_CODE_RE, normalizeReferralCode, isReservedCode, codeStem, getOrCreateReferralCode, findReferralCode, extendTrial, claimReferral, rewardReferrer, referralStats, listReferralCodes, setReferralCode, referralUrl, type ClaimResult } from './referral';

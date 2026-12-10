@@ -1,6 +1,6 @@
 'use client';
 import { useMemo, useState } from 'react';
-import { BookLock, Download, Maximize2, Printer, ShieldAlert, ShieldCheck, Undo2, X } from 'lucide-react';
+import { BookLock, Download, FileDown, Loader2, Maximize2, Printer, ShieldAlert, ShieldCheck, Undo2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { finenessLabel, formatGrams, type Metal } from '@orfesync/metals';
 import { METAL_LABELS, NATURE_LABELS, PAYMENT_LABELS, entryNumber, mergeSeries, paramsAt, reversedIds, toCsv, totalsByMetal, verifyChain, type RegistryEntry } from '@orfesync/registry';
@@ -9,7 +9,7 @@ import { useTable, useWorkshop } from '@/lib/hooks';
 import { registryEntries } from '@/lib/domain/registry';
 import { reverseRegistryEntry } from '@/lib/domain/materials';
 import { workshopName } from '@/lib/domain/workshop';
-import { downloadText } from '@/lib/download';
+import { downloadBlob, downloadText } from '@/lib/download';
 import { Card, CardBody, CardHeader, EmptyState } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { DateInput, Field, Input, NativeSelect } from '@/components/ui/input';
@@ -46,6 +46,25 @@ export function PoliceTab() {
   const totals = useMemo(() => Object.entries(totalsByMetal(filtered)), [filtered]);
   const params = paramsAt(today());
   const metals = useMemo(() => [...new Set(entries.map((e) => e.metal))], [entries]);
+
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const exportPdf = async () => {
+    setPdfBusy(true);
+    try {
+      const { renderPolicePdf } = await import('./police-pdf');
+      const scope = [
+        from || to ? `Période ${from ? `du ${fmtDate(from, 'dd/MM/yyyy')}` : ''}${to ? ` au ${fmtDate(to, 'dd/MM/yyyy')}` : ''}`.trim() : '',
+        direction ? (direction === 'in' ? 'Entrées' : 'Sorties') : '',
+        metal ? METAL_LABELS[metal] : '',
+        q.trim() ? `« ${q.trim()} »` : '',
+      ].filter(Boolean).join(' · ');
+      downloadBlob(`livre-de-police-${today()}.pdf`, await renderPolicePdf({ entries: filtered, all: entries, workshop: w, scope, paramsFrom: params.effectiveFrom }));
+    } catch (e) {
+      toast.error(`PDF impossible : ${(e as Error).message}`);
+    } finally {
+      setPdfBusy(false);
+    }
+  };
 
   const exportCsv = () => {
     downloadText(`livre-de-police-${today()}.csv`, toCsv(filtered));
@@ -147,6 +166,7 @@ export function PoliceTab() {
       <Card>
         <CardHeader title="Écritures" icon={<BookLock />} description="Jamais modifiées : une erreur se corrige par une contre-écriture, les deux restent visibles."
           action={<div className="no-print flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" onClick={exportPdf} disabled={!filtered.length || pdfBusy}>{pdfBusy ? <Loader2 className="animate-spin" /> : <FileDown />} Exporter PDF</Button>
             <Button size="sm" variant="outline" onClick={exportCsv} disabled={!filtered.length}><Download /> CSV</Button>
             <Button size="sm" variant="outline" onClick={() => window.print()} disabled={!filtered.length}><Printer /> Imprimer</Button>
             <Button size="sm" variant="outline" onClick={() => setControl(true)} disabled={!entries.length}><Maximize2 /> Mode contrôle</Button>
