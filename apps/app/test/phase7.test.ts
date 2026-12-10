@@ -2,67 +2,78 @@ import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
 import { LocalStore, type Model, type Variant } from '@orfesync/db-local';
 import { checkShowcase, slugify } from '@orfesync/db-server/showcase';
-import { applyImport, mapHeaders, CATALOG_FIELDS, parseCsv, parseFineness, parseMetal, planCatalog, planClients, undoImport } from '@/lib/domain/csv-import';
+import { autoMap, prepareTable, readCsv, toGrid, type ImportTable } from '@orfesync/import';
+import { materialStock } from '@orfesync/stock';
+import { buildContext, commitImport, existingKeys, exportContext, exportRecords, undoImport } from '@/lib/domain/import';
+import { pieceStates } from '@/lib/domain/pieces';
 import { buildShowcasePayload } from '@/lib/domain/showcase';
 
 const base = { createdAt: '', updatedAt: '', hlc: '', deviceId: 'd' };
 
-describe('lecture CSV', () => {
-  it('détecte le séparateur, gère guillemets, BOM et lignes vides', () => {
-    expect(parseCsv('﻿Nom;Prix\r\n"Bague ""Lune""";45,00\r\n\r\nCollier;80\n')).toEqual([['Nom', 'Prix'], ['Bague "Lune"', '45,00'], ['Collier', '80']]);
-    expect(parseCsv('a,b\n"x, y",2')).toEqual([['a', 'b'], ['x, y', '2']]);
-    expect(parseCsv('a\tb\n1\t2')).toEqual([['a', 'b'], ['1', '2']]);
-  });
-  it('reconnaît les en-têtes usuels', () => {
-    const m = mapHeaders(['Désignation', 'Matière', 'Titre', 'Poids (g)', 'Prix TTC', 'Prix pro'], CATALOG_FIELDS);
-    expect(m).toMatchObject({ name: 0, metal: 1, fineness: 2, weight: 3, pricePublic: 4, pricePro: 5, collection: -1 });
-  });
-  it('lit métal et titre', () => {
-    expect(parseMetal('Argent massif')).toBe('ag');
-    expect(parseMetal('Or jaune')).toBe('au');
-    expect(parseMetal('Laiton doré')).toBe('brass');
-    expect(parseMetal('Résine')).toBe('other');
-    expect(parseFineness('18 carats')).toBe(750);
-    expect(parseFineness('925')).toBe(925);
-    expect(parseFineness('2000')).toBeUndefined();
-  });
-});
-
-describe('plans d’import', () => {
-  it('catalogue : une ligne par déclinaison, prix pro par défaut, lignes sans nom ignorées', () => {
-    const p = planCatalog(parseCsv('Nom;Déclinaison;Matière;Titre;Poids;Prix\nTriple lien;Argent;Argent;925;3,2;69\nTriple lien;Or;Or;18k;3,4;420\n;x;;;;\nBague fine;;Laiton;;;25'));
-    expect(p.rows).toHaveLength(3);
-    expect(p.rows[0]).toMatchObject({ name: 'Triple lien', variant: 'Argent', metal: 'ag', fineness: 925, weightMg: 3200, pricePublicCents: 6900, priceProCents: 3450, category: 'autre' });
-    expect(p.rows[1]).toMatchObject({ fineness: 750 });
-    expect(p.rows[2]).toMatchObject({ variant: 'Unique', category: 'bague', metal: 'brass', fineness: undefined });
-    expect(p.skipped).toEqual([{ line: 4, reason: 'Nom vide' }]);
-    expect(planCatalog([['Prix'], ['3']]).skipped[0]!.reason).toMatch(/Nom/);
-  });
-  it('clients : particuliers et boutiques, e-mails contrôlés', () => {
-    const p = planClients(parseCsv('Nom,Prénom,Email,Ville,Type,SIRET\nMartin,Camille,CAMILLE@exemple.fr,Lyon,,\nLa Boutique,,shop@exemple.fr,Nantes,Boutique,\nDupont,,pas-un-mail,,,'));
-    expect(p.rows).toEqual([
-      { kind: 'b2c', name: 'Martin', firstName: 'Camille', email: 'camille@exemple.fr', address: { line1: undefined, postalCode: undefined, city: 'Lyon' } },
-      { kind: 'b2b', name: 'La Boutique', email: 'shop@exemple.fr', address: { line1: undefined, postalCode: undefined, city: 'Nantes' } },
-    ]);
-    expect(p.skipped[0]!.reason).toMatch(/E-mail invalide/);
-  });
-});
+const csv = (text: string) => readCsv(text, 'test')!;
+const prep = (store: LocalStore, entity: ImportTable, text: string) => {
+  const t = csv(text);
+  return prepareTable(t, entity, autoMap(t, entity), buildContext(store), existingKeys(store, entity));
+};
 
 describe('import puis annulation', () => {
-  it('crée modèles, déclinaisons et clients, sans doublon, puis annule', async () => {
+  it('catalogue : modèles et déclinaisons, doublons ignorés ou complétés, annulation', async () => {
     const store = await LocalStore.open('test-import', 'd1');
-    const catalog = planCatalog(parseCsv('Nom;Déclinaison;Prix\nTriple lien;S;69\nTriple lien;M;72')).rows;
-    const clients = planClients(parseCsv('Nom;Email\nMartin;m@exemple.fr\nMartin bis;m@exemple.fr')).rows;
-    expect(await applyImport(store, 'test.csv', { catalog, clients })).toBe(4);
+    const p = prep(store, 'catalog', 'Modèle;Déclinaison;Métal;Titre;Prix\nTriple lien;S;Argent;925;69\nTriple lien;M;Argent;925;72\nTriple lien;M;Argent;925;72\n;x;;;');
+    const r = await commitImport(store, p, { duplicates: 'skip', source: 'test.csv' });
+    expect(r).toMatchObject({ created: 2, models: 1, skipped: 1, invalid: 1 });
     expect(store.all('models')).toHaveLength(1);
-    expect(store.all('variants')).toHaveLength(2);
-    expect(store.all('clients')).toHaveLength(1);
-    const batch = store.all('importBatches')[0]!;
-    const v = store.all('variants')[0]!;
-    await store.update('variants', v.id, { label: 'S (modifiée)' });
-    expect(await undoImport(store, batch.id)).toEqual({ removed: 3, kept: 1 });
-    expect(store.all('models').filter((m) => !m.deletedAt)).toHaveLength(0);
+    expect(store.all('variants').map((v) => v.priceProCents)).toEqual([3450, 3600]);
+    // Réimport du même fichier : tout est déjà là ; « compléter » remplit les champs vides
+    const again = prep(store, 'catalog', 'Modèle;Déclinaison;Référence\nTriple lien;S;TL-S');
+    expect(again.rows[0]!.duplicateOf).toBeTruthy();
+    expect(await commitImport(store, again, { duplicates: 'fill', source: 'bis.csv' })).toMatchObject({ created: 0, updated: 1 });
+    expect(store.all('variants').find((v) => v.label === 'S')!.sku).toBe('TL-S');
+    const batch = store.all('importBatches').find((b) => b.source === 'test.csv')!;
+    const v = store.all('variants').find((x) => x.label === 'M')!;
+    await store.update('variants', v.id, { label: 'M (modifiée)' });
+    // La déclinaison S a été complétée depuis (hlc changé) : gardée, comme M ; le modèle reste donc aussi
+    expect(await undoImport(store, batch.id)).toEqual({ removed: 0, kept: 3 });
     expect(await undoImport(store, batch.id)).toEqual({ removed: 0, kept: 0 });
+  });
+
+  it('clients : doublon par e-mail', async () => {
+    const store = await LocalStore.open('test-import-clients', 'd1');
+    const r = await commitImport(store, prep(store, 'clients', 'Nom;Email\nMartin;m@exemple.fr\nMartin bis;m@exemple.fr'), { duplicates: 'skip', source: 'c.csv' });
+    expect(r).toMatchObject({ created: 1, skipped: 1 });
+    const batch = store.all('importBatches')[0]!;
+    expect(await undoImport(store, batch.id)).toEqual({ removed: 1, kept: 0 });
+    expect(store.all('clients').filter((c) => !c.deletedAt)).toHaveLength(0);
+  });
+
+  it('matières et pièces : le stock de départ est un mouvement d’inventaire, annulé par contre-mouvement', async () => {
+    const store = await LocalStore.open('test-import-stock', 'd1');
+    await commitImport(store, prep(store, 'materials', 'Nom;Métal;Titre;Stock\nFil argent;Argent;925;42,5\nFermoirs;;;120\nÉcrins;;;'), { duplicates: 'skip', source: 'm.csv' });
+    const fil = store.all('materials').find((m) => m.name === 'Fil argent')!;
+    expect(materialStock(store.all('movements'), fil.id).qty).toBe(42500);
+    expect(store.all('movements')).toHaveLength(2);
+    expect(store.all('movements').every((m) => m.nature === 'adjustment' && m.docType === 'inventory')).toBe(true);
+
+    await commitImport(store, prep(store, 'pieces', 'Désignation;Référence;Métal;Titre;Prix;Quantité\nBague Galet;GAL-01;Argent;925;85;1\nPuces étoile;;Laiton;;25;12\nBague Galet;gal-01;Argent;925;85;1'), { duplicates: 'skip', source: 'p.csv' });
+    const pieces = store.all('pieces');
+    expect(pieces).toHaveLength(2);
+    expect(pieces.find((p) => p.label === 'Puces étoile')).toMatchObject({ seriesQty: 12, ref: expect.stringMatching(/^PE-/) });
+    const states = pieceStates(store.all('movements'), pieces, store.all('locations'));
+    expect([...states.values()].every((s) => s.status === 'workshop')).toBe(true);
+
+    const batch = store.all('importBatches').find((b) => b.source === 'm.csv')!;
+    expect(await undoImport(store, batch.id)).toEqual({ removed: 3, kept: 0 });
+    expect(materialStock(store.all('movements'), fil.id).qty).toBe(0);
+    // Journal immuable : rien n'est effacé, deux contre-mouvements s'ajoutent
+    expect(store.all('movements').filter((m) => m.reverses)).toHaveLength(2);
+  });
+
+  it('export : grille Excel des pièces avec statut et emplacement', async () => {
+    const store = await LocalStore.open('test-import-stock', 'd1');
+    const g = toGrid('pieces', exportRecords(store, 'pieces'), exportContext(store));
+    expect(g.headers).toContain('Statut');
+    expect(g.rows[0]).toEqual(expect.arrayContaining(['À l’atelier', 'Atelier']));
+    expect(toGrid('materials', exportRecords(store, 'materials'), exportContext(store)).headers).toContain('Stock actuel');
   });
 });
 

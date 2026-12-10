@@ -7,6 +7,7 @@ import { formatGrams } from '@orfesync/metals';
 import type { Purchase } from '@orfesync/db-local';
 import { useById, useTable } from '@/lib/hooks';
 import { PURCHASE_KIND_LABEL } from '@/lib/domain/purchases';
+import { DataMenu } from '@/features/import/data-menu';
 import { Card, EmptyState, PageHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -42,6 +43,7 @@ export default function PurchasesPage() {
         title="Achats & récupérations"
         description="Chaque achat entre en stock et, pour l’or, l’argent, le platine et le palladium, au livre de police."
         actions={<>
+          <DataMenu entity="suppliers" />
           <Button asChild><Link href="/achats/nouveau?type=particulier"><Plus /> Achat à un particulier</Link></Button>
           <Button asChild variant="outline"><Link href="/achats/nouveau?type=fournisseur">Fournisseur</Link></Button>
           <Button asChild variant="outline"><Link href="/achats/nouveau?type=cliente">Matière cliente</Link></Button>

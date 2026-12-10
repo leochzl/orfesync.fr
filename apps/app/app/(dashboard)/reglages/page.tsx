@@ -10,7 +10,7 @@ import { WorkshopSettings, ModulesSettings, PricingSettingsCard, NumberingSettin
 import { StorageSettings } from '@/features/settings/storage-settings';
 import { SubscriptionSettings } from '@/features/settings/subscription-settings';
 import { AccountPasswordCard } from '@/features/settings/account-password';
-import { CsvImportCard } from '@/features/import/csv-import-card';
+import { ImportCard } from '@/features/import/import-card';
 import { TestDataCard } from '@/features/settings/test-data-card';
 import { ReferralSettings } from '@/features/settings/referral-settings';
 import { Card, CardBody, CardHeader, PageHeader } from '@/components/ui/card';
@@ -63,7 +63,7 @@ function Settings() {
           <TabsContent value="parrainage"><ReferralSettings /></TabsContent>
           <TabsContent value="securite"><AccountPasswordCard /></TabsContent>
           <TabsContent value="test"><TestDataCard /></TabsContent>
-          <TabsContent value="donnees" className="space-y-6"><CsvImportCard /><DataCard /></TabsContent>
+          <TabsContent value="donnees" className="space-y-6"><ImportCard /><DataCard /></TabsContent>
         </div>
       </Tabs>
     </div>

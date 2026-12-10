@@ -11,7 +11,7 @@ const { version } = JSON.parse(readFileSync(path.resolve(import.meta.dirname, 'p
 const config: NextConfig = {
   // Version jointe aux demandes de support (docs/16_AIDE_SUPPORT.md §4.3).
   env: { NEXT_PUBLIC_APP_VERSION: version },
-  transpilePackages: ['@orfesync/db-local', '@orfesync/finance', '@orfesync/metals', '@orfesync/stock', '@orfesync/registry', '@orfesync/consignment', '@orfesync/sync', '@orfesync/auth', '@orfesync/db-server', '@orfesync/help'],
+  transpilePackages: ['@orfesync/db-local', '@orfesync/finance', '@orfesync/metals', '@orfesync/stock', '@orfesync/registry', '@orfesync/consignment', '@orfesync/sync', '@orfesync/auth', '@orfesync/db-server', '@orfesync/help', '@orfesync/import'],
   turbopack: { root: path.resolve(import.meta.dirname, '../..') },
   outputFileTracingRoot: path.resolve(import.meta.dirname, '../..'),
   reactStrictMode: true,

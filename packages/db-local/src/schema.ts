@@ -411,6 +411,9 @@ export interface ImportBatch extends BaseRecord {
   startedAt: IsoDateTime;
   created: { table: TableName; id: Id; hlc: string }[];
   undoneAt?: IsoDateTime;
+  /** Liste importée (`@orfesync/import`), fiches existantes complétées (non annulables). */
+  entity?: string;
+  updated?: number;
 }
 
 export interface EntityMap {

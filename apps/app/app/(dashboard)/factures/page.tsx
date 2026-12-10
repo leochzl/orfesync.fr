@@ -8,6 +8,7 @@ import { useTable, useWorkshop } from '@/lib/hooks';
 import { KIND_LABEL, STATUS_LABEL, STATUS_TONE, displayStatus, isoDay, netBalance, totalsOf, type DisplayStatus } from '@/lib/domain/invoices';
 import { clientName } from '@/lib/domain/clients';
 import { Button } from '@/components/ui/button';
+import { DataMenu } from '@/features/import/data-menu';
 import { Card, EmptyState, KpiCard, PageHeader } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { StatusPill } from '@/components/metal';
@@ -75,6 +76,7 @@ function Invoices() {
     <div className="min-w-0">
       <PageHeader title="Factures" description="Devis, factures, acomptes et avoirs."
         actions={<>
+          <DataMenu entity="invoices" />
           <Button asChild variant="outline"><Link href="/factures/fiche?nouveau=1&type=quote"><FileText />Nouveau devis</Link></Button>
           <Button asChild><Link href="/factures/fiche?nouveau=1"><Plus />Nouvelle facture</Link></Button>
         </>} />

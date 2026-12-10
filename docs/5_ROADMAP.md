@@ -53,7 +53,7 @@
 | 4 | Cycle d'un dépôt (préparation → réassort → relevés → retour) ; écarts vendus / revenus / manquants ; facture au prix net ; commission |
 | 5 | Numérotation continue par série ; avoir ; mentions selon statut/TVA ; restitution de matière cliente |
 | 6 | Recettes ventes / prestations ; seuils micro-BIC ; montants URSSAF ; export CSV comptable |
-| 7 | Import CSV catalogue / clients ; payload de vitrine minimal |
+| 7 | Import CSV catalogue / clients (remplacé par l’import / export Excel de toutes les listes, docs/10_IMPORT_EXPORT.md) ; payload de vitrine minimal |
 
 ## Hors feuille de route (v1.1)
 Import e-shop (Squarespace, Shopify, Etsy), photos détourées, déclaration annuelle garantie pré-remplie, rappels clientes, multi-utilisateurs.

@@ -8,6 +8,7 @@ import { clientName } from '@/lib/domain/clients';
 import { isoDay } from '@/lib/domain/invoices';
 import { ORDER_STATUS_LABEL, ORDER_STATUS_TONE, ORDER_TYPE_LABEL } from '@/lib/domain/orders';
 import { Button } from '@/components/ui/button';
+import { DataMenu } from '@/features/import/data-menu';
 import { Card, EmptyState, PageHeader } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { StatusPill } from '@/components/metal';
@@ -40,7 +41,7 @@ function Orders() {
 
   return (
     <div className="min-w-0">
-      <PageHeader title="Commandes" description="Créations, sur-mesure, transformations et réparations." actions={<Button asChild><Link href="/commandes/fiche?nouveau=1"><Plus />Nouvelle commande</Link></Button>} />
+      <PageHeader title="Commandes" description="Créations, sur-mesure, transformations et réparations." actions={<><DataMenu entity="orders" /><Button asChild><Link href="/commandes/fiche?nouveau=1"><Plus />Nouvelle commande</Link></Button></>} />
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="flex gap-1 border-b">
           {TABS.map(([t, label, m]) => (

@@ -1,4 +1,5 @@
 'use client';
+import { DataMenu } from '@/features/import/data-menu';
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { AlertTriangle, Download, FileSpreadsheet, Plus, Receipt } from 'lucide-react';
@@ -101,7 +102,7 @@ export function DepensesTab({ year }: { year: number }) {
     <div className="grid gap-4">
       <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
         <Card>
-          <CardHeader title={`Dépenses ${year}`} description="Fournitures, outillage, salons, garantie, envois… avec le justificatif photographié." action={<Button size="sm" onClick={() => setEditing('new')}><Plus />Dépense</Button>} />
+          <CardHeader title={`Dépenses ${year}`} description="Fournitures, outillage, salons, garantie, envois… avec le justificatif photographié." action={<div className="flex gap-2"><DataMenu entity="expenses" label={false} /><Button size="sm" onClick={() => setEditing('new')}><Plus />Dépense</Button></div>} />
           {mine.length === 0 ? (
             <EmptyState title="Aucune dépense saisie" description="Les achats de métal et les rachats à des particuliers (Achats & récupérations) sont déjà repris dans le registre ci-dessous." />
           ) : (

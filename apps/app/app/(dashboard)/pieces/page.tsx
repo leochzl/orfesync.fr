@@ -8,6 +8,7 @@ import { PIECE_STATUS_LABEL, type PieceDisplayStatus } from '@/lib/domain/pieces
 import { PieceStatusPill, useLocationNames, usePieceStates } from '@/features/pieces/piece-status';
 import { BlobImage } from '@/components/photo-picker';
 import { Grams, MetalBadge } from '@/components/metal';
+import { DataMenu } from '@/features/import/data-menu';
 import { Card, EmptyState, PageHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input, NativeSelect } from '@/components/ui/input';
@@ -73,6 +74,7 @@ function Pieces() {
         description="Emplacement et statut se déduisent des mouvements : ils ne se saisissent pas."
         actions={
           <>
+            <DataMenu entity="pieces" />
             <Button asChild variant="outline"><Link href={`/scanner?mode=inventaire${location ? `&emplacement=${location}` : ''}`}><ClipboardCheck /> Inventaire</Link></Button>
             <Button asChild variant="outline"><Link href="/scanner?mode=chercher"><ScanLine /> Scanner</Link></Button>
           </>

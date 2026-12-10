@@ -22,6 +22,7 @@
     "@orfesync/db-server": "workspace:*",
     "@orfesync/finance": "workspace:*",
     "@orfesync/help": "workspace:*",
+    "@orfesync/import": "workspace:*",
     "@orfesync/metals": "workspace:*",
     "@orfesync/registry": "workspace:*",
     "@orfesync/stock": "workspace:*",

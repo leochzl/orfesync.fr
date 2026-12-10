@@ -10,6 +10,7 @@ import { useWorkshop } from '@/lib/hooks';
 import { useSync } from '@/lib/sync/client';
 import { useAccount } from '@/lib/account';
 import { ReadOnlyHost } from '@/features/billing/read-only-host';
+import { ImportHost } from '@/features/import/data-menu';
 
 function Boot({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -29,6 +30,7 @@ function Boot({ children }: { children: React.ReactNode }) {
       {children}
       <ReadOnlyHost />
       <OutboxRunner />
+      <ImportHost />
     </AppShell>
   );
 }

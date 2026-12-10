@@ -8,6 +8,7 @@ import { addressLine, clientName } from '@/lib/domain/clients';
 import { netBalance } from '@/lib/domain/invoices';
 import { NewClientDialog } from '@/features/clients/client-form';
 import { Button } from '@/components/ui/button';
+import { DataMenu } from '@/features/import/data-menu';
 import { Card, EmptyState, PageHeader } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { cn, money } from '@/lib/utils';
@@ -54,7 +55,7 @@ function Clients() {
 
   return (
     <div className="min-w-0">
-      <PageHeader title="Clients" description="Particuliers et boutiques (qui sont aussi vos dépositaires)." actions={<Button onClick={() => setCreating(true)}><Plus />Nouveau client</Button>} />
+      <PageHeader title="Clients" description="Particuliers et boutiques (qui sont aussi vos dépositaires)." actions={<><DataMenu entity="clients" records={shown as never} /><Button onClick={() => setCreating(true)}><Plus />Nouveau client</Button></>} />
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="flex gap-1 border-b">
           {([['b2c', 'Particuliers', ''], ['b2b', 'Boutiques', 'boutiques']] as const).map(([k, label, slug]) => (

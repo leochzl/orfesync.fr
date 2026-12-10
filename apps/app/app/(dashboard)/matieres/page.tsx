@@ -8,6 +8,7 @@ import { WORKSHOP, stockByLocation, stockKey, type StockLine } from '@orfesync/s
 import type { Material } from '@orfesync/db-local';
 import { useTable } from '@/lib/hooks';
 import { useMetalPrices } from '@/lib/prices';
+import { DataMenu } from '@/features/import/data-menu';
 import { Card, EmptyState, PageHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Checkbox, Input } from '@/components/ui/input';
@@ -70,7 +71,7 @@ export default function MaterialsPage() {
       <PageHeader
         title="Matières"
         description="Le stock se calcule à partir du journal : achats, fontes, fabrication, inventaires."
-        actions={<Button onClick={() => setCreating(true)}><Plus /> Nouvelle matière</Button>}
+        actions={<><DataMenu entity="materials" /><Button onClick={() => setCreating(true)}><Plus /> Nouvelle matière</Button></>}
       />
 
       {byMetalTotals.length > 0 && (

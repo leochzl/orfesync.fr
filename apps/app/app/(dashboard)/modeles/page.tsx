@@ -8,6 +8,7 @@ import { CATEGORY_LABEL, MODEL_CATEGORIES, variantPricing } from '@/lib/domain/c
 import { usePieceStates } from '@/features/pieces/piece-status';
 import { NewModelDialog } from '@/features/catalog/model-dialogs';
 import { BlobImage } from '@/components/photo-picker';
+import { DataMenu } from '@/features/import/data-menu';
 import { Card, EmptyState, PageHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Checkbox, Input, NativeSelect } from '@/components/ui/input';
@@ -60,7 +61,7 @@ export default function ModelsPage() {
       <PageHeader
         title="Modèles"
         description="Vos créations, leurs déclinaisons (taille, métal, finition) et leur prix."
-        actions={<Button onClick={() => setCreating(true)}><Plus /> Nouveau modèle</Button>}
+        actions={<><DataMenu entity="catalog" /><Button onClick={() => setCreating(true)}><Plus /> Nouveau modèle</Button></>}
       />
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-56 flex-1">
