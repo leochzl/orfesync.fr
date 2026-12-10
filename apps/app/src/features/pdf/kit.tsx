@@ -1,7 +1,7 @@
 'use client';
 /**
  * Gabarit commun des PDF de l'atelier (docs/9_PROPAGATION.md §3) : polices Geist, filet d'accent, angles droits,
- * en-tête à la marque de l'atelier (logo ou monogramme), pied de page (coordonnées, pagination, « Édité avec OrfèSync »).
+ * en-tête à la marque de l'atelier (logo ou monogramme), pied de page (coordonnées, pagination, « Propulsé par OrfèSync », bandeau pro avec QR parrainé).
  * Ce module importe @react-pdf/renderer : ne le charger que par `import()` (hors paquet initial).
  */
 import type { ComponentProps, ReactNode } from 'react';
@@ -87,6 +87,10 @@ export interface Brand {
   initials: string;
   /** Pied de page libre (réglage « Pied de facture »). */
   footer?: string;
+  /** Destinataire : `pro` (boutique, bijoutier, confrère) → bandeau « Propulsé par OrfèSync » avec QR parrainé. */
+  audience?: 'client' | 'pro';
+  /** QR du bandeau pro (data URL) : lien orfesync.fr parrainé par l'atelier. */
+  proQr?: string;
 }
 
 const STOP = new Set(['de', 'du', 'des', 'la', 'le', 'les', 'et', 'l', 'd', '&']);
@@ -143,6 +147,52 @@ export async function loadBrand(w?: Partial<Workshop>): Promise<Brand> {
   return brandOf(ws, await blobData(ws?.branding?.logoBlobId));
 }
 
+// ------------------------------------------------------------------ OrfèSync (marque produit)
+/** Couleurs OrfèSync, fixes quelle que soit la couleur de l'atelier. */
+export const ORFE = { accent: '#8a2a35', strong: '#5e1a23', soft: '#f8eff0' };
+const REF_KEY = 'ofs-referral-code';
+
+/** Code de parrainage de l'atelier (mis en cache ; rien en démo ni hors ligne). */
+export async function referralCode(): Promise<string | undefined> {
+  if (typeof window === 'undefined') return undefined;
+  try {
+    const { isDemo } = await import('@/lib/demo/mode');
+    if (isDemo()) return undefined;
+    const cached = localStorage.getItem(REF_KEY);
+    if (cached) return cached;
+    if (!navigator.onLine) return undefined;
+    const r = await fetch('/api/referral', { credentials: 'include', cache: 'no-store' });
+    const j = r.ok ? ((await r.json()) as { code?: string }) : {};
+    if (j.code) localStorage.setItem(REF_KEY, j.code);
+    return j.code;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Lien orfesync.fr parrainé (utm_source = type de document). */
+export async function referralLink(source: string): Promise<string> {
+  const web = (process.env.NEXT_PUBLIC_WEB_URL || 'https://orfesync.fr').replace(/\/$/, '');
+  const u = new URL(web + '/');
+  const code = await referralCode();
+  if (code) u.searchParams.set('ref', code);
+  u.searchParams.set('utm_source', source);
+  u.searchParams.set('utm_medium', 'referral');
+  return u.toString();
+}
+
+/** Passe la marque en mode « document pour un pro » : bandeau OrfèSync + QR parrainé. */
+export async function forPro(brand: Brand, source: string): Promise<Brand> {
+  if (!brand.poweredBy) return { ...brand, audience: 'pro' };
+  let proQr: string | undefined;
+  try {
+    proQr = await qrDataUrl(await referralLink(source), ORFE.strong);
+  } catch {
+    /* sans QR, le bandeau reste */
+  }
+  return { ...brand, audience: 'pro', ...(proQr ? { proQr } : {}) };
+}
+
 /** Coordonnées sur une ligne (pied de page). */
 export const contactLine = (b: Brand) =>
   clean(b.footer || [b.legalName ?? b.name, b.address.join(', '), b.siret ? `SIRET ${b.siret}` : '', b.tvaIntra ? `TVA ${b.tvaIntra}` : '', b.email, b.phone].filter(Boolean).join(' · '));
@@ -160,13 +210,53 @@ export function OrfeMark({ size = 7, color = MUTED }: { size?: number; color?: s
   );
 }
 
-/** « Édité avec OrfèSync · orfesync.fr » (si l'atelier le laisse activé). */
+/** Logo OrfèSync complet : marque + nom (couleurs OrfèSync). */
+export function OrfeLogo({ size = 10 }: { size?: number }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: size * 0.4 }}>
+      <OrfeMark size={size * 1.25} color={ORFE.accent} />
+      <Text style={{ fontFamily: SANS, fontWeight: 600, fontSize: size, color: INK, letterSpacing: -0.2 }}>Orfè<Text style={{ color: ORFE.accent }}>Sync</Text></Text>
+    </View>
+  );
+}
+
+/** « Propulsé par OrfèSync · orfesync.fr » (documents pour une cliente ; si l'atelier le laisse activé). */
 export function PoweredBy({ brand, style }: { brand: Brand; style?: Style }) {
   if (!brand.poweredBy) return null;
   return (
-    <View style={[{ flexDirection: 'row', alignItems: 'center', gap: 3 }, style ?? {}]}>
-      <OrfeMark size={6} color="#a39894" />
-      <Text style={{ fontSize: 6.5, color: '#a39894', fontFamily: SANS }}>Édité avec OrfèSync · orfesync.fr</Text>
+    <View style={[{ flexDirection: 'row', alignItems: 'center', gap: 4 }, style ?? {}]}>
+      <Text style={{ fontSize: 7, color: MUTED, fontFamily: SANS }}>Propulsé par</Text>
+      <OrfeLogo size={7.5} />
+      <Text style={{ fontSize: 7, color: MUTED, fontFamily: SANS }}>· orfesync.fr</Text>
+    </View>
+  );
+}
+
+/** Hauteur réservée en bas de page par le bandeau pro. */
+export const PRO_BAND_H = 62;
+
+/** Bandeau « Propulsé par OrfèSync » des documents envoyés à un pro (boutique, bijoutier) : logo, promesse, QR parrainé. */
+export function ProBand({ brand }: { brand: Brand }) {
+  if (!brand.poweredBy) return null;
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: ORFE.soft, borderLeftWidth: 3, borderLeftColor: ORFE.accent, paddingVertical: 7, paddingHorizontal: 10, marginBottom: 6 }}>
+      <View style={{ flex: 1 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+          <Text style={{ fontSize: 7, letterSpacing: 0.8, textTransform: 'uppercase', color: ORFE.strong }}>Propulsé par</Text>
+          <OrfeLogo size={11} />
+        </View>
+        <Text style={{ marginTop: 3, fontSize: 7.5, color: INK, lineHeight: 1.35 }}>
+          {clean(`${brand.name} gère ses pièces, ses dépôts et ses factures avec OrfèSync, le logiciel des créatrices et créateurs de bijoux. Vous êtes boutique ? Les ventes se déclarent d’un geste sur le portail du dépôt.`)}
+        </Text>
+      </View>
+      {brand.proQr ? (
+        <View style={{ alignItems: 'center', width: 74 }}>
+          <Image src={brand.proQr} style={{ width: 38, height: 38 }} />
+          <Text style={{ marginTop: 2, fontSize: 6, color: ORFE.strong, textAlign: 'center', lineHeight: 1.2 }}>Créatrice, créateur ? 1 mois offert</Text>
+        </View>
+      ) : (
+        <Text style={{ fontSize: 8, color: ORFE.strong, fontFamily: MONO }}>orfesync.fr</Text>
+      )}
     </View>
   );
 }
@@ -227,11 +317,12 @@ export function Letterhead({ brand, identityExtra, compact, children }: { brand:
 export function Footer({ brand, left, reference }: { brand: Brand; left?: string; reference?: string }) {
   return (
     <View fixed style={{ position: 'absolute', left: PAGE_PAD, right: PAGE_PAD, bottom: 22 }}>
+      {brand.audience === 'pro' ? <ProBand brand={brand} /> : null}
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', borderTopWidth: 0.5, borderTopColor: LINE, paddingTop: 6, fontSize: 7, color: MUTED, gap: 12 }}>
         <View style={{ flex: 1 }}><Text>{clean(left ?? contactLine(brand))}</Text></View>
         <Text style={{ fontFamily: MONO }} render={({ pageNumber, totalPages }) => `${reference ? `${clean(reference)} · ` : ''}${pageNumber}/${totalPages}`} />
       </View>
-      <PoweredBy brand={brand} style={{ marginTop: 4 }} />
+      {brand.audience === 'pro' ? null : <PoweredBy brand={brand} style={{ marginTop: 4 }} />}
     </View>
   );
 }
@@ -240,7 +331,7 @@ export function Footer({ brand, left, reference }: { brand: Brand; left?: string
 export function BrandPage({ brand, size = 'A4', orientation, footer, children, style }: { brand: Brand; size?: 'A4' | 'A5' | 'A6'; orientation?: 'portrait' | 'landscape'; footer?: ReactNode; children: ReactNode; style?: Style }) {
   const fontSize = typeof style?.fontSize === 'number' ? style.fontSize : 9;
   return (
-    <Page size={size} orientation={orientation} style={[{ paddingTop: PAGE_PAD, paddingBottom: 70, paddingHorizontal: PAGE_PAD, fontFamily: SANS, fontSize: 9, color: INK }, style ?? {}]}>
+    <Page size={size} orientation={orientation} style={[{ paddingTop: PAGE_PAD, paddingBottom: brand.audience === 'pro' && brand.poweredBy ? 70 + PRO_BAND_H : 70, paddingHorizontal: PAGE_PAD, fontFamily: SANS, fontSize: 9, color: INK }, style ?? {}]}>
       <View fixed style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 4, backgroundColor: brand.accent }} />
       {/* Interlignage sur le contenu seulement : un `lineHeight` hérité au niveau de la page fait disparaître les textes dynamiques (pagination) de react-pdf 4.9. */}
       <View style={{ fontSize, lineHeight: 1.4 }}>{children}</View>

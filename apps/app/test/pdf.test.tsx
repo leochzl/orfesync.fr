@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { renderToBuffer } from '@react-pdf/renderer';
 import { appendEntry, type RegistryEntry } from '@orfesync/registry';
 import type { Certificate, ConsignmentRecord, Fair, PosSale, Purchase, Workshop } from '@orfesync/db-local';
-import { brandOf, clean, initialsOf, isHexColor, registerPdfFonts, tint } from '@/features/pdf/kit';
+import { brandOf, clean, forPro, initialsOf, isHexColor, registerPdfFonts, tint } from '@/features/pdf/kit';
 import { InvoiceDocument } from '@/features/invoices/invoice-pdf';
 import { DepositDocument, StatementDocument } from '@/features/consignment/pdf';
 import { CertificateDocument } from '@/features/certificates/certificate-pdf';
@@ -78,6 +78,7 @@ describe('rendu des PDF', () => {
       branding: { accent: '#2f5d62' },
     };
     await render('facture', <InvoiceDocument d={d} />);
+    await render('facture-pro', <InvoiceDocument d={{ ...d, pro: true }} brand={await forPro(brand, 'test')} />);
     await render('devis-brouillon', <InvoiceDocument d={{ ...d, kind: 'quote', title: 'Devis', draft: true, dueLabel: 'Valable jusqu’au', branding: { poweredBy: false } }} />);
   });
 
@@ -93,11 +94,14 @@ describe('rendu des PDF', () => {
       piece: { ...base, id: `p${i}`, ref: `LUN-26-${i}`, label: `Boucles Marée n° ${i + 1}`, metal: 'ag', fineness: 925, realWeightMg: 3_120 + i * 10, pricePublicCents: 0, priceProCents: 0, hallmarked: true, photoBlobIds: [] },
     }));
     const shop = { ...base, id: 's', kind: 'b2b' as const, name: 'Boutique Les Galets', address: { line1: '12 quai du Port', postalCode: '13002', city: 'Marseille' } };
-    await render('bon-de-depot', <DepositDocument c={c} shop={shop as never} rows={rows} photos={{}} brand={brand} qr={undefined} />);
+    const pro = await forPro(brand, 'test');
+    expect(pro.audience).toBe('pro');
+    expect(pro.proQr).toMatch(/^data:image\/png/);
+    await render('bon-de-depot', <DepositDocument c={c} shop={shop as never} rows={rows} photos={{}} brand={pro} qr={undefined} />);
     const QR = await import('qrcode');
     const qr = await QR.toDataURL(c.portalUrl!, { margin: 0, width: 200 });
     await render('avenant', <DepositDocument c={c} shop={shop as never} rows={rows} photos={{}} addendum={1} brand={brand} qr={qr} />);
-    await render('releve', <StatementDocument c={c} shop={shop as never} rows={rows} photos={{}} brand={brand} qr={qr} />);
+    await render('releve', <StatementDocument c={c} shop={shop as never} rows={rows} photos={{}} brand={pro} qr={qr} />);
   });
 
   it('certificat A6', async () => {

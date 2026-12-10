@@ -6,10 +6,10 @@
 ## 1. Principe : la propagation par l'usage, jamais par la pub
 
 OrfèSync ne démarche personne à la place de l'atelier. Il se fait connaître **quand l'atelier envoie quelque chose d'utile** à quelqu'un : un bon de dépôt à une boutique, un lien de portail, une facture, un certificat, une vitrine.
-Chaque envoi porte, discrètement, la mention « Édité avec OrfèSync » et un lien **parrainé** (code de l'atelier). Règles :
+Chaque envoi porte, discrètement, la mention « Propulsé par OrfèSync » et un lien **parrainé** (code de l'atelier). Règles :
 
 - La mention ne prend jamais le pas sur l'atelier : son nom, son logo et sa couleur d'abord ; OrfèSync en pied de page, petit, gris.
-- Ton différent selon le destinataire : une **cliente** voit une simple signature (« Édité avec OrfèSync ») ; une **boutique** ou un **pro** voit en plus une invitation (« Vous travaillez avec des créateurs ? »), parce que c'est là que se trouvent les futurs utilisateurs.
+- Ton différent selon le destinataire : une **cliente** voit une simple signature (« Propulsé par OrfèSync ») ; une **boutique** ou un **pro** voit en plus une invitation (« Vous travaillez avec des créateurs ? »), parce que c'est là que se trouvent les futurs utilisateurs.
 - Réglable : Réglages → Atelier → « Mentionner OrfèSync sur mes documents » (activé par défaut). Le parrainage donne envie de le laisser : chaque atelier inscrit par ce lien rapporte un mois.
 - Aucune adresse de destinataire n'est gardée par OrfèSync pour le marketing (le journal `email_log` ne garde qu'une empreinte, comme aujourd'hui).
 
@@ -36,7 +36,7 @@ Constats sur l'atelier d'exemple (bureau et téléphone) :
 Un **gabarit commun** (`apps/app/src/features/pdf/`) pour tous les PDF :
 - Polices Geist / Geist Mono (déjà servies dans `/fonts/pdf`), filet d'accent en tête, angles droits (charte OrfèSync).
 - **Logo de l'atelier** (Réglages → Atelier : import PNG/JPEG, stocké en blob local) et **couleur d'accent** (défaut grenat OrfèSync). Sans logo : monogramme (initiales) + nom.
-- Pied de page : coordonnées / mentions de l'atelier, pagination, et « Édité avec OrfèSync · orfesync.fr » (si activé).
+- Pied de page : coordonnées / mentions de l'atelier, pagination, et « Propulsé par OrfèSync · orfesync.fr » (si activé).
 - Mentions juridiques inchangées (toujours « à faire valider »).
 
 | Document | État avant | Après |
@@ -50,7 +50,7 @@ Un **gabarit commun** (`apps/app/src/features/pdf/`) pour tous les PDF :
 
 ## 4. E-mails envoyés par l'atelier (designés, au nom de l'atelier)
 
-Expéditeur : « {Atelier} via OrfèSync <atelier@orfesync.fr> », réponse vers l'e-mail de l'atelier. Charte e-mail existante (`packages/auth/src/email.ts`), en-tête au nom de l'atelier (initiales ou nom en couleur d'accent), pied « Édité avec OrfèSync ».
+Expéditeur : « {Atelier} via OrfèSync <atelier@orfesync.fr> », réponse vers l'e-mail de l'atelier. Charte e-mail existante (`packages/auth/src/email.ts`), en-tête au nom de l'atelier (initiales ou nom en couleur d'accent), pied « Propulsé par OrfèSync ».
 
 | E-mail | Destinataire | Contenu | Pied |
 |---|---|---|---|
@@ -86,3 +86,10 @@ Expéditeur : « {Atelier} via OrfèSync <atelier@orfesync.fr> », réponse vers
 4. **Suivi de commande public** : page « où en est mon bijou ? » (photos d'étapes) partageable par la cliente.
 5. **Annuaire** des créateurs (vitrines publiées) et des boutiques dépositaires, par ville.
 6. Bordereau d'envoi au bureau de garantie et récapitulatif URSSAF en PDF.
+
+## 8. Décision Léo (2026-12-10) : OrfèSync plus visible vers les pros
+
+- Libellé « Propulsé par OrfèSync » (logo OrfèSync, couleurs OrfèSync quelle que soit la couleur de l'atelier), au lieu d'une ligne grise.
+- Documents envoyés à un **pro** (bon de dépôt, avenant, relevé ; facture, devis, avoir dont le client est une entreprise ou qui règle un dépôt) : **bandeau** en bas de chaque page : logo OrfèSync, phrase « {Atelier} gère ses pièces, ses dépôts et ses factures avec OrfèSync », QR parrainé « Créatrice, créateur ? 1 mois offert ».
+- E-mails aux pros : même bandeau sous la carte de l'atelier, bouton « Découvrir OrfèSync ». Documents pour une cliente : simple « Propulsé par OrfèSync » en pied.
+- Le logo de l'atelier reste en tête du document ; la case « Mentionner OrfèSync » reste proposée.

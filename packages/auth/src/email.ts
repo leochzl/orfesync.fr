@@ -220,7 +220,7 @@ export interface WorkshopEmail {
   cta?: { label: string; url: string };
   /** client : simple signature ; pro (boutique) : encadré d'invitation en plus. */
   audience: 'client' | 'pro';
-  /** « Édité avec OrfèSync » (réglage de l'atelier, défaut : oui). L'invitation pro suit le même réglage. */
+  /** « Propulsé par OrfèSync » (réglage de l'atelier, défaut : oui). L'invitation pro suit le même réglage. */
   poweredBy: boolean;
   /** Lien parrainé (ajouté par le serveur, jamais fourni par l'app). */
   referralUrl?: string;
@@ -286,16 +286,19 @@ ${rows}
 ${o.attachmentName ? `<p style="margin:12px 0 0;font-family:${T.mono};font-size:12px;color:${T.muted}">&#128206; ${esc(o.attachmentName)}</p>` : ''}
 ${btn}`;
 
-  // Invitation pro (boutiques) : sous la carte, discrète, grise ; jamais au-dessus du contenu de l'atelier.
+  // Invitation pro (boutiques, bijoutiers) : bandeau « Propulsé par OrfèSync » aux couleurs OrfèSync, sous la carte de l'atelier.
   const invite = o.poweredBy && o.audience === 'pro' && o.referralUrl
-    ? `<tr><td style="padding:16px 0 0"><table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%"><tr><td class="band" style="border:1px dashed ${T.line};padding:18px 22px;font-size:13px;line-height:1.6;color:${T.muted}">
-<strong style="color:${T.ink};font-weight:600">${esc(name)} gère ses dépôts avec OrfèSync.</strong><br>
-Vous êtes créatrice ou créateur ? Essayez-le 30 jours, + 1 mois offert avec <a href="${safeUrl(o.referralUrl)}" style="color:${T.accent}">ce lien</a>.<br>
-Vous êtes boutique ? Demandez à vos créateurs leur portail : toutes leurs ventes déclarées d’un geste.${o.shopsUrl ? ` <a href="${safeUrl(o.shopsUrl)}" style="color:${T.accent}">En savoir plus</a>` : ''}
+    ? `<tr><td style="padding:16px 0 0"><table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%"><tr><td class="band" style="background:${T.soft};border-left:3px solid ${T.accent};padding:20px 22px">
+<p style="margin:0 0 10px;font-family:${T.mono};font-size:10.5px;letter-spacing:0.6px;text-transform:uppercase;color:${T.strong}">Propulsé par</p>
+${mark}
+<p style="margin:12px 0 0;font-size:13.5px;line-height:1.6;color:${T.ink}"><strong style="font-weight:600">${esc(name)} gère ses pièces, ses dépôts et ses factures avec OrfèSync</strong>, le logiciel des créatrices et créateurs de bijoux.</p>
+<p style="margin:8px 0 0;font-size:13px;line-height:1.6;color:${T.muted}">Vous êtes créatrice ou créateur ? 30 jours d’essai, + 1 mois offert avec ce lien. Vous êtes boutique ? Demandez à vos créateurs leur portail : toutes leurs ventes déclarées d’un geste.</p>
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:14px;border-collapse:collapse"><tr><td style="background:${T.accent};border:1px solid ${T.strong}"><a href="${safeUrl(o.referralUrl)}" style="display:inline-block;padding:9px 16px;font-family:${T.mono};font-size:13px;font-weight:500;color:#ffffff;text-decoration:none">Découvrir OrfèSync &rarr;</a></td>${o.shopsUrl ? `<td style="padding-left:14px;font-size:13px"><a href="${safeUrl(o.shopsUrl)}" style="color:${T.accent}">Pour les boutiques</a></td>` : ''}</tr></table>
 </td></tr></table></td></tr>`
     : '';
+  const markSmall = `<span style="display:inline-block;width:9px;height:9px;border:1.5px solid ${T.accent};border-radius:50%;vertical-align:-1px"></span>`;
   const foot = o.poweredBy
-    ? `<span style="font-family:${T.mono};font-size:11px;letter-spacing:0.3px;color:${T.muted}">Édité avec ${o.referralUrl ? `<a href="${safeUrl(o.referralUrl)}" style="color:${T.muted};text-decoration:underline">OrfèSync</a>` : 'OrfèSync'}</span>`
+    ? `<span style="font-size:12px;color:${T.muted}">Propulsé par ${markSmall} ${o.referralUrl ? `<a href="${safeUrl(o.referralUrl)}" style="font-family:${T.mono};font-weight:500;color:${T.accent};text-decoration:none">OrfèSync</a>` : `<span style="font-family:${T.mono};font-weight:500;color:${T.accent}">OrfèSync</span>`}</span>`
     : '';
   const html = `<!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light">
@@ -323,7 +326,7 @@ ${invite}
     o.poweredBy && o.audience === 'pro' && o.referralUrl
       ? `—\n${name} gère ses dépôts avec OrfèSync. Vous êtes créatrice ou créateur ? Essayez-le 30 jours, + 1 mois offert avec ce lien : ${o.referralUrl}\nVous êtes boutique ? Demandez à vos créateurs leur portail : toutes leurs ventes déclarées d’un geste.`
       : '',
-    o.poweredBy ? `Édité avec OrfèSync${o.referralUrl && o.audience === 'client' ? ` — ${o.referralUrl}` : ''}` : '',
+    o.poweredBy ? `Propulsé par OrfèSync${o.referralUrl && o.audience === 'client' ? ` — ${o.referralUrl}` : ''}` : '',
   ].filter(Boolean).join('\n\n');
   return { subject: o.subject, text, html };
 }

@@ -500,6 +500,8 @@ export interface DocPrintData {
   note?: string;
   /** Identité visuelle des documents (logo, accent, mention OrfèSync) : réglages actuels de l'atelier. */
   branding?: Workshop['branding'];
+  /** Destinataire professionnel (boutique, bijoutier) ou règlement de dépôt : bandeau « Propulsé par OrfèSync ». */
+  pro?: boolean;
 }
 
 export function printData(store: LocalStore, rec: InvoiceRecord): DocPrintData {
@@ -555,5 +557,6 @@ export function printData(store: LocalStore, rec: InvoiceRecord): DocPrintData {
     ...(rec.creditFor ? { creditForNumber: store.get('invoices', rec.creditFor)?.number } : {}),
     ...(rec.note ? { note: rec.note } : {}),
     ...(w.branding ? { branding: w.branding } : {}),
+    ...(snap?.b2b || rec.consignmentId || client?.kind === 'b2b' ? { pro: true } : {}),
   };
 }

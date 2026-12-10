@@ -180,7 +180,7 @@ export function BrandingSettings() {
 
         <div className="space-y-1.5">
           <Checkbox checked={b.poweredBy !== false} onChange={(e) => void save({ poweredBy: e.target.checked })} label="Mentionner OrfèSync sur mes documents et e-mails" />
-          <p className="pl-7 text-[12.5px] text-muted-foreground">Une ligne discrète « Édité avec OrfèSync » en bas de page. C’est ce qui fait connaître l’app auprès d’autres créatrices et créateurs, et vous rapporte des mois offerts grâce au parrainage.</p>
+          <p className="pl-7 text-[12.5px] text-muted-foreground">« Propulsé par OrfèSync » en bas de vos documents et e-mails, et un bandeau avec QR sur ceux envoyés aux boutiques et bijoutiers (bons de dépôt, relevés, factures pro). C’est ce qui fait connaître l’app auprès d’autres créatrices et créateurs, et vous rapporte des mois offerts grâce au parrainage.</p>
         </div>
 
         <Button type="button" variant="outline" onClick={() => void preview()} disabled={busy === 'preview'}>

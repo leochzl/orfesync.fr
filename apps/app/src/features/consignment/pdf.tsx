@@ -4,7 +4,7 @@ import { STATUS_LABELS } from '@orfesync/consignment';
 import { finenessLabel, formatGrams } from '@orfesync/metals';
 import type { Client, ConsignmentRecord, Workshop } from '@orfesync/db-local';
 import { termsLabel, type DepositRow } from '@/lib/domain/consignments';
-import { BrandPage, Box, DocTitle, Footer, KeyFigure, LINE, Label, Letterhead, MONO, MUTED, Notice, Table, addressLines, clean, dateFr, eur, loadBrand, qrDataUrl, registerPdfFonts, tint, type Brand, type Col } from '@/features/pdf/kit';
+import { BrandPage, Box, DocTitle, Footer, KeyFigure, LINE, Label, Letterhead, MONO, MUTED, Notice, Table, addressLines, clean, dateFr, eur, forPro, loadBrand, qrDataUrl, registerPdfFonts, tint, type Brand, type Col } from '@/features/pdf/kit';
 
 /** Documents PDF des confiés (docs/7_CONFIES.md §6) : bon de dépôt, avenant de réassort, relevé de retour. Gabarit commun. */
 
@@ -118,7 +118,7 @@ function Signatures({ c, signature }: { c: ConsignmentRecord; signature?: string
 
 async function prepare(input: Common) {
   registerPdfFonts();
-  const brand = await loadBrand(input.workshop);
+  const brand = await forPro(await loadBrand(input.workshop), 'bon-de-depot');
   const qr = input.c.portalUrl ? await qrDataUrl(input.c.portalUrl).catch(() => undefined) : undefined;
   return { brand, qr };
 }

@@ -116,7 +116,7 @@ export function ReferralSettings() {
       <Card>
         <CardHeader title="Comment ça marche" />
         <CardBody className="space-y-2 text-[13.5px] text-muted-foreground">
-          <p>Vos envois font le travail : bons de dépôt, relevés, portail boutique, vitrine et certificats portent une petite mention « Édité avec OrfèSync » avec votre lien. Vous pouvez la retirer dans Réglages › Atelier.</p>
+          <p>Vos envois font le travail : bons de dépôt, relevés, portail boutique, vitrine et certificats portent la mention « Propulsé par OrfèSync » avec votre lien (et un QR sur les documents pour les boutiques). Vous pouvez la retirer dans Réglages › Atelier.</p>
           <p>L’atelier invité a {info?.rules.referredBonusDays ?? 30} jours d’essai en plus. Quand il s’abonne, vous gagnez un mois : {money(info?.rules.referrerRewardCents ?? 900)} déduits de votre prochaine facture si vous êtes abonné(e), sinon 30 jours d’essai en plus.</p>
           <p>Le parrainage ne s’applique qu’aux nouveaux comptes et jamais à votre propre compte. Conditions susceptibles d’évoluer.</p>
         </CardBody>

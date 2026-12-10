@@ -5,7 +5,7 @@
  */
 import { Document, Text, View, pdf } from '@react-pdf/renderer';
 import type { DocPrintData } from '@/lib/domain/invoices';
-import { BrandPage, Box, DEFAULT_ACCENT, Footer, INK, KeyFigure, LINE, Label, Letterhead, DocTitle, MONO, MUTED, Notice, blobData, clean, dateFr, eur, initialsOf, isHexColor, registerPdfFonts, type Brand } from '@/features/pdf/kit';
+import { BrandPage, Box, DEFAULT_ACCENT, Footer, INK, KeyFigure, LINE, Label, Letterhead, DocTitle, MONO, MUTED, Notice, blobData, clean, dateFr, eur, initialsOf, isHexColor, forPro, registerPdfFonts, type Brand } from '@/features/pdf/kit';
 
 /** Nettoyage des textes pour le PDF (espaces fines absentes de la police). Conservé pour les autres modules. */
 export const pdfText = clean;
@@ -147,6 +147,7 @@ function Line({ label, value, muted, strong }: { label: string; value: string; m
 
 export async function renderInvoicePdf(d: DocPrintData): Promise<Blob> {
   registerPdfFonts();
-  const brand = brandOfDoc(d, await blobData(d.branding?.logoBlobId));
+  const base = brandOfDoc(d, await blobData(d.branding?.logoBlobId));
+  const brand = d.pro ? await forPro(base, d.kind === 'quote' ? 'devis-pro' : 'facture-pro') : base;
   return pdf(<InvoiceDocument d={d} brand={brand} />).toBlob();
 }
