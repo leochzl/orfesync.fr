@@ -74,6 +74,8 @@ export interface Workshop extends BaseRecord {
   branding?: { logoBlobId?: Id; accent?: string; /** « Édité avec OrfèSync » en pied de document et d'e-mail. Défaut : affiché. */ poweredBy?: boolean };
   /** Prénom de la personne qui tient l'atelier (accueil « Bonjour, Jeanne »). */
   ownerFirstName?: string;
+  /** Boutique en ligne de l'atelier (lecture du catalogue public, exports). */
+  eshop?: { platform: EshopPlatform; url: string };
   onboardedAt?: IsoDateTime;
 }
 
@@ -182,6 +184,17 @@ export interface Variant extends BaseRecord {
   priceMode: 'manual' | 'computed';
   sku?: string;
   archived?: boolean;
+  /** Fiche correspondante sur la boutique en ligne (docs/11_ESHOP.md) : identifiants repris à l'import, renvoyés à l'export. */
+  eshop?: EshopLink;
+}
+
+export type EshopPlatform = 'squarespace' | 'shopify';
+export interface EshopLink {
+  platform: EshopPlatform;
+  productId?: string;
+  variantId?: string;
+  /** Shopify : « URL handle » ; Squarespace : fin de l'adresse du produit. */
+  handle?: string;
 }
 
 export interface ProductionBatch extends BaseRecord {
@@ -345,6 +358,12 @@ export interface PosSale extends BaseRecord {
   receiptEmail?: string;
   invoiceId?: Id;
   movementIds: Id[];
+  /** Vente en ligne importée (commande de la boutique en ligne) : canal, n° de commande, acheteur. */
+  channel?: 'pos' | 'eshop';
+  externalRef?: string;
+  buyerName?: string;
+  /** Clés des lignes de commande importées (doublons d'un réimport). */
+  externalKeys?: string[];
 }
 
 // ---------------------------------------------------------------- Registres, compta

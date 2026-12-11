@@ -2,7 +2,7 @@
 import { create } from 'zustand';
 import type { ImportTable, RawTable } from '@orfesync/import';
 
-export type StartMode = 'file' | 'paste';
+export type StartMode = 'file' | 'paste' | 'shop';
 
 interface WizardState {
   open: boolean;
@@ -31,6 +31,7 @@ export const ENTITY_ROUTE: Record<ImportTable, string> = {
   clients: '/clients',
   expenses: '/compta?onglet=depenses',
   suppliers: '/achats',
+  eshopOrders: '/compta',
   orders: '/commandes',
   invoices: '/factures',
 };

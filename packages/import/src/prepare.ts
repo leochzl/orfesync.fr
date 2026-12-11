@@ -1,7 +1,9 @@
 /** Transformation des lignes brutes en enregistrements validés, prêts à écrire. */
 import { ENTITIES, setPath } from './entities';
+import { matchOption } from './match';
 import { isBlank, norm, parseBool, parseDate, parseEmail, parseFineness, parseList, parseMoney, parseNumber, parsePhone, parseWeightMg } from './normalize';
 import type { RawTable } from './read';
+import { detectEshop } from './eshop';
 import type { ColumnMapping } from './mapping';
 import type { BuildContext, EnumOption, FieldSpec, ImportTable, Values } from './types';
 
@@ -27,21 +29,7 @@ export interface PreparedTable {
   fields: FieldSpec[];
 }
 
-// ------------------------------------------------------------------ valeurs d'énumération
-export function matchOption(raw: unknown, options: EnumOption[]): string | undefined {
-  const n = norm(raw);
-  if (!n) return undefined;
-  const exact = options.find((o) => norm(o.value) === n || norm(o.label) === n || o.synonyms?.some((s) => norm(s) === n));
-  if (exact) return exact.value;
-  // « Argent massif 925 » → argent ; « Boucles d'oreilles pendantes » → boucles
-  const contains = options.filter((o) => [o.label, ...(o.synonyms ?? [])].some((s) => norm(s).length > 2 && (n.includes(norm(s)) || norm(s).includes(n))));
-  if (contains.length === 1) return contains[0]!.value;
-  if (contains.length > 1) {
-    const longest = contains.map((o) => ({ o, len: Math.max(...[o.label, ...(o.synonyms ?? [])].map((s) => (n.includes(norm(s)) ? norm(s).length : 0))) })).sort((a, b) => b.len - a.len);
-    if (longest[0]!.len > (longest[1]?.len ?? 0)) return longest[0]!.o.value;
-  }
-  return undefined;
-}
+export { matchOption } from './match';
 
 // ------------------------------------------------------------------ conversion d'une cellule
 type Parsed = { ok: true; value: unknown } | { ok: false; message: string };
@@ -83,6 +71,8 @@ export function prepareTable(
   const usedKeys = new Set(cols.map(([, k]) => k));
   const fields = spec.fields.filter((f) => usedKeys.has(f.key));
   const seen = new Map<string, number>();
+  const c: BuildContext = { ...ctx, platform: ctx.platform ?? detectEshop(table.headers) };
+  let prev: Values | undefined;
   const rows: PreparedRow[] = table.rows.map((cells, index) => {
     const values: Values = {};
     const errors: string[] = [];
@@ -104,10 +94,15 @@ export function prepareTable(
       // Deux colonnes vers le même champ texte (« Adresse 1 », « Adresse 2 ») : concaténées
       else if ((field.type === 'longtext' || field.type === 'text') && typeof prev === 'string') values[key] = `${prev}${field.type === 'text' ? ' ' : '\n\n'}${String(parsed.value)}`;
     }
-    const id = ctx.newId();
-    const record: Record<string, unknown> & { id: string } = { ...spec.defaults(ctx, values), id };
+    if (spec.inherit && prev) {
+      const { by, keys } = spec.inherit;
+      if (values[by] === undefined || values[by] === prev[by]) for (const k of [by, ...keys]) if (values[k] === undefined && prev[k] !== undefined) values[k] = prev[k];
+    }
+    prev = values;
+    const id = c.newId();
+    const record: Record<string, unknown> & { id: string } = { ...spec.defaults(c, values), id };
     for (const [key, value] of Object.entries(values)) if (!key.startsWith('_')) setPath(record, key, value);
-    const fin = spec.finalize?.(record, values, ctx) ?? {};
+    const fin = spec.finalize?.(record, values, c) ?? {};
     errors.push(...(fin.errors ?? []));
     warnings.push(...(fin.warnings ?? []));
     for (const f of spec.fields) {

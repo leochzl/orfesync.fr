@@ -3,7 +3,7 @@ import * as XLSX from 'xlsx';
 import {
   ENTITIES, autoMap, decodeText, detectEntity, exportFields, formatValue, headerHash, importFields, isBlank, looksTabular, matchOption, parseBool, parseDate,
   parseEmail, parseFineness, parseList, parseMoney, parseNumber, parsePhone, parseWeightMg, prepareTable, readCsv, readFile, readPaste, readWorkbook, splitFullName,
-  capitalizeName, templateGrid, toCsv, toGrid, toTable, toXlsx, fillEmpty, getPath, setPath, type BuildContext, type ExportContext, type RawTable,
+  capitalizeName, templateGrid, detectEshop, fromSquarespaceJson, fromShopifyJson, squarespaceProductsGrid, shopifyProductsGrid, htmlToText, slugify, toCsv, toGrid, toTable, toXlsx, fillEmpty, getPath, setPath, type BuildContext, type ExportContext, type RawTable,
 } from '../src';
 
 let n = 0;
@@ -165,7 +165,9 @@ describe('préparation', () => {
     expect(a!.meta).toMatchObject({ model: 'Créoles Lune', category: 'boucles' });
     expect(b!.errors[0]).toMatch(/Titre/);
     expect(c!.duplicateOf).toBe('file');
-    expect(d!.errors).toContain('Modèle manquant');
+    // Ligne sans modèle : déclinaison du modèle au-dessus (export Squarespace / Shopify, tableaux « à la main »)
+    expect(d!.meta.model).toBe('Créoles Lune');
+    expect(prep('catalog', table(['Modèle', 'Prix'], [['', '25']])).rows[0]!.errors).toContain('Modèle manquant');
     expect(e!.record.fineness).toBeUndefined();
     expect(e!.record.label).toBe('Unique');
     expect(e!.warnings.join()).toMatch(/Catégorie.*valeur par défaut|Prix public vide/);
@@ -269,5 +271,107 @@ describe('export', () => {
     expect(formatValue({ key: 'x', label: 'x', type: 'bool' }, false)).toBe('Non');
     const x = await toXlsx([{ name: 'Clients / pros', ...g }]);
     expect(XLSX.read(x).SheetNames).toEqual(['Clients   pros']);
+  });
+});
+
+describe('boutiques en ligne', () => {
+  it('reconnaît les exports et ignore les colonnes sans équivalent', () => {
+    expect(detectEshop(['Product ID [Non Editable]', 'Title'])).toBe('squarespace');
+    expect(detectEshop(['URL handle', 'Title'])).toBe('shopify');
+    expect(detectEshop(['Name', 'Lineitem name'])).toBe('shopify');
+    expect(detectEshop(['Nom', 'Prix'])).toBeUndefined();
+    const t = table(['Product ID [Non Editable]', 'Variant ID [Non Editable]', 'Product Type [Non Editable]', 'Product Page', 'Product URL', 'Title', 'Description', 'SKU', 'Option Name 1', 'Option Value 1', 'Price', 'Stock', 'Categories', 'Weight', 'Visible'], []);
+    const m = autoMap(t, 'catalog');
+    expect(m).toMatchObject({ Title: '_model', 'Option Value 1': 'label', Price: 'pricePublicCents', SKU: 'sku', Stock: '_stock', Categories: '_category', 'Product ID [Non Editable]': '_eshopProduct', 'Variant ID [Non Editable]': '_eshopVariant', 'Product URL': '_eshopHandle', 'Product Type [Non Editable]': '', Weight: '', Visible: '' });
+  });
+
+  it('export produits Squarespace : variantes, stock, identifiants, collection entre guillemets', () => {
+    const t = table(['Product ID [Non Editable]', 'Variant ID [Non Editable]', 'Product URL', 'Title', 'Description', 'SKU', 'Option Value 1', 'Price', 'Stock'], [
+      ['p1', 'v1', 'bague-galet', 'Bague Galet "Collection Rivage" Hiver 2026', '<p>Bague <b>martelée</b>&nbsp;main</p>', 'SQ001', '52', '75.00', '1'],
+      ['', 'v2', '', '', '', 'SQ002', '56', '75.00', '2'],
+      ['p2', 'v3', 'mono-boucle-ecume', 'Mono-boucle Écume', '', 'SQ003', '', '65.00', 'Unlimited'],
+      ['p3', 'v4', 'porte-cle-03', 'Porte clé INOX 03', '', 'SQ004', '', '48.00', 'beaucoup'],
+    ]);
+    const p = prepareTable(t, 'catalog', autoMap(t, 'catalog'), ctx);
+    const [a, b, c, d] = p.rows;
+    expect(a!.record).toMatchObject({ label: '52', sku: 'SQ001', pricePublicCents: 7500, eshop: { platform: 'squarespace', productId: 'p1', variantId: 'v1', handle: 'bague-galet' } });
+    expect(a!.meta).toMatchObject({ model: 'Bague Galet "Collection Rivage" Hiver 2026', collection: 'Rivage', category: 'bague', stock: 1, description: 'Bague martelée main' });
+    expect(b!.meta).toMatchObject({ model: 'Bague Galet "Collection Rivage" Hiver 2026', stock: 2 });
+    expect(b!.record.eshop).toMatchObject({ productId: 'p1', variantId: 'v2' });
+    expect(c!.meta).toMatchObject({ category: 'boucles' });
+    expect(c!.meta.stock).toBeUndefined();
+    expect(c!.record.label).toBe('Unique');
+    expect(d!.errors[0]).toMatch(/Stock illisible/);
+    expect(htmlToText('a<br>b<li>c</li>&amp;&lt;&gt;&quot;&#39;')).toBe('a\nbc\n&<>"’');
+  });
+
+  it('catalogue public Squarespace et Shopify (JSON)', () => {
+    const sq = fromSquarespaceJson([{ items: [
+      { id: 'p1', title: ' Bague Galet ', urlId: 'bague-galet', body: '<p>x</p>', categories: ['Bagues'], tags: ['hiver'], structuredContent: { variants: [{ id: 'v1', sku: 'SQ1', priceMoney: { value: '75.00' }, qtyInStock: 1, attributes: { Taille: '52' } }, { id: 'v2', sku: 'SQ2', price: 7500, unlimited: true, attributes: {} }] } },
+      { id: 'p2', title: 'Vide' },
+    ] }]);
+    expect(sq.platform).toBe('squarespace');
+    expect(sq.rows).toEqual([
+      ['p1', 'v1', 'bague-galet', 'Bague Galet', '<p>x</p>', 'SQ1', '52', '', '75.00', 1, 'Bagues', 'hiver'],
+      ['p1', 'v2', 'bague-galet', 'Bague Galet', '<p>x</p>', 'SQ2', '', '', '75.00', 'Unlimited', 'Bagues', 'hiver'],
+      ['p2', '', '', 'Vide', '', '', '', '', '', '', '', ''],
+    ]);
+    const prepared = prepareTable(sq, 'catalog', autoMap(sq, 'catalog'), ctx);
+    expect(prepared.rows[0]!.record.eshop).toMatchObject({ platform: 'squarespace', productId: 'p1', variantId: 'v1' });
+    const sh = fromShopifyJson([{ products: [{ id: 9, title: 'Jonc', handle: 'jonc', body_html: '', product_type: 'Bracelet', tags: ['a', 'b'], variants: [{ id: 91, sku: 'J1', price: '45.00', option1: 'Default Title' }] }, { title: 'Sans variante', tags: 'x' }] }]);
+    expect(sh.rows[0]).toEqual(['jonc', 'Jonc', '', 'Bracelet', 'a, b', 'J1', '', '', '45.00', '', '9', '91']);
+    expect(sh.rows[1]![4]).toBe('x');
+    const sp = prepareTable(sh, 'catalog', autoMap(sh, 'catalog'), ctx);
+    expect(sp.rows[0]!.record.eshop).toMatchObject({ platform: 'shopify', handle: 'jonc', productId: '9', variantId: '91' });
+    expect(sp.rows[0]!.meta.category).toBe('bracelet');
+  });
+
+  it('commandes : articles d’une même commande, remboursements, doublons', () => {
+    const t = table(['Name', 'Email', 'Financial Status', 'Paid at', 'Lineitem quantity', 'Lineitem name', 'Lineitem price', 'Lineitem sku', 'Billing Name', 'Payment Method', 'Cancelled at'], [
+      ['#1001', 'c@example.fr', 'paid', '2026-12-05 10:12:00 +0100', '1', 'Bague Galet - 52', '75.00', 'SQ1', 'Camille Durand', 'Stripe', ''],
+      ['#1001', '', '', '', '2', 'Mono-boucle Écume', '65.00', 'SQ3', '', '', ''],
+      ['#1002', 'd@example.fr', 'refunded', '2026-12-06', '1', 'Jonc', '45.00', 'J1', 'Inès L.', '', ''],
+      ['#1003', 'e@example.fr', 'paid', '2026-12-07', '1', 'Jonc', '45.00', 'J1', 'Léa M.', 'PayPal', '2026-12-08'],
+      ['#1004', 'f@example.fr', 'pending', '2026-12-07', '0', 'Jonc', '45.00', 'J1', 'Léa M.', 'Bitcoin', ''],
+    ]);
+    const m = autoMap(t, 'eshopOrders');
+    expect(m).toMatchObject({ Name: 'externalRef', 'Lineitem name': '_item', 'Lineitem sku': '_sku', 'Billing Name': 'buyerName' });
+    const p = prepareTable(t, 'eshopOrders', m, ctx, new Map([['o:1004|j1|', 'x']]));
+    const [a, b, c, d, e] = p.rows;
+    expect(a!.record).toMatchObject({ externalRef: '1001', buyerName: 'Camille Durand', method: 'card' });
+    expect(a!.meta).toMatchObject({ date: '2026-12-05', sku: 'SQ1', qty: 1, priceCents: 7500, email: 'c@example.fr' });
+    expect(b!.record).toMatchObject({ externalRef: '1001', buyerName: 'Camille Durand' });
+    expect(b!.meta).toMatchObject({ qty: 2, date: '2026-12-05' });
+    expect(b!.duplicateOf).toBeUndefined();
+    expect(c!.errors[0]).toMatch(/remboursée/);
+    expect(d!.errors[0]).toMatch(/annulée/);
+    expect(e!.errors.join()).toMatch(/non reçu.*Quantité nulle/);
+    expect(e!.duplicateOf).toBe('x');
+    expect(ENTITIES.eshopOrders.title(a!.record, a!.meta)).toBe('#1001 · Bague Galet - 52');
+  });
+
+  it('fichiers d’import produits pour Squarespace et Shopify', () => {
+    const rows = [
+      { model: { id: 'm1', name: 'Bague Galet', collection: 'Rivage', categoryLabel: 'Bague', description: 'Martelée' }, variant: { label: '52', sku: 'SQ1', pricePublicCents: 7500, eshop: { platform: 'squarespace' as const, productId: 'p1', variantId: 'v1', handle: 'bague-galet' } }, stock: 1 },
+      { model: { id: 'm1', name: 'Bague Galet' }, variant: { label: '56', pricePublicCents: 7500 }, stock: -1 },
+      { model: { id: 'm2', name: 'Jonc Écume' }, variant: { label: 'Unique', pricePublicCents: 4500 }, stock: 3 },
+      { model: { id: 'm3', name: 'Puces' }, variant: { label: 'Argent poli', pricePublicCents: 3000 }, stock: 1 },
+    ];
+    const sq = squarespaceProductsGrid(rows);
+    expect(sq.headers).toHaveLength(26);
+    expect(sq.rows[0]!.slice(0, 11)).toEqual(['p1', 'v1', 'Physical', '', 'bague-galet', 'Bague Galet', 'Martelée', 'SQ1', 'Taille', '52', '']);
+    expect(sq.rows[0]!.slice(18, 20)).toEqual(['', 'Bague, Rivage']);
+    expect(squarespaceProductsGrid(rows, { productPage: 'shop' }).rows[0]![3]).toBe('shop');
+    expect(sq.rows[1]!.slice(0, 6)).toEqual(['p1', '', 'Physical', '', '', '']);
+    expect(sq.rows[1]![17]).toBe('0');
+    expect(sq.rows[2]!.slice(3, 10)).toEqual(['', 'jonc-ecume', 'Jonc Écume', '', '', '', '']);
+    expect(sq.rows[2]![24]).toBe('No');
+    const sh = shopifyProductsGrid(rows, { vendor: 'Atelier des Lices' });
+    expect(sh.rows[0]!.slice(0, 11)).toEqual(['Bague Galet', 'bague-galet', 'Martelée', 'Atelier des Lices', 'Bague', 'Rivage', 'false', 'draft', 'SQ1', 'Taille', '52']);
+    expect(sh.rows[2]!.slice(0, 2)).toEqual(['Jonc Écume', 'jonc-ecume']);
+    expect(sh.rows[2]!.slice(9, 11)).toEqual(['Title', 'Default Title']);
+    expect(sq.rows[3]![8]).toBe('Variante');
+    expect(sh.rows[3]![9]).toBe('Variante');
+    expect(slugify('Créoles « Lune » été')).toBe('creoles-lune-ete');
   });
 });

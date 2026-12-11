@@ -4,7 +4,7 @@ import { LocalStore, type Model, type Variant } from '@orfesync/db-local';
 import { checkShowcase, slugify } from '@orfesync/db-server/showcase';
 import { autoMap, prepareTable, readCsv, toGrid, type ImportTable } from '@orfesync/import';
 import { materialStock } from '@orfesync/stock';
-import { buildContext, commitImport, existingKeys, exportContext, exportRecords, undoImport } from '@/lib/domain/import';
+import { buildContext, checkAgainstStore, commitImport, eshopExportRows, existingKeys, exportContext, exportRecords, undoImport } from '@/lib/domain/import';
 import { pieceStates } from '@/lib/domain/pieces';
 import { buildShowcasePayload } from '@/lib/domain/showcase';
 
@@ -19,7 +19,7 @@ const prep = (store: LocalStore, entity: ImportTable, text: string) => {
 describe('import puis annulation', () => {
   it('catalogue : modèles et déclinaisons, doublons ignorés ou complétés, annulation', async () => {
     const store = await LocalStore.open('test-import', 'd1');
-    const p = prep(store, 'catalog', 'Modèle;Déclinaison;Métal;Titre;Prix\nTriple lien;S;Argent;925;69\nTriple lien;M;Argent;925;72\nTriple lien;M;Argent;925;72\n;x;;;');
+    const p = prep(store, 'catalog', 'Modèle;Déclinaison;Métal;Titre;Prix\n;x;;;\nTriple lien;S;Argent;925;69\nTriple lien;M;Argent;925;72\nTriple lien;M;Argent;925;72');
     const r = await commitImport(store, p, { duplicates: 'skip', source: 'test.csv' });
     expect(r).toMatchObject({ created: 2, models: 1, skipped: 1, invalid: 1 });
     expect(store.all('models')).toHaveLength(1);
@@ -106,5 +106,50 @@ describe('vitrine', () => {
     expect(slugify('Atelier des Lices — Rennes')).toBe('atelier-des-lices-rennes');
     expect(checkShowcase(null)).toEqual(['Contenu illisible.']);
     expect(checkShowcase({ version: 2, name: '', collections: [], outlets: [] })).toHaveLength(2);
+  });
+});
+
+describe('boutique en ligne', () => {
+  it('catalogue Squarespace avec stock, commandes importées puis annulées, fichier de retour', async () => {
+    const store = await LocalStore.open('test-eshop', 'd1');
+    const cat = prep(store, 'catalog', [
+      'Product ID [Non Editable];Variant ID [Non Editable];Product URL;Title;SKU;Option Value 1;Price;Stock;Weight',
+      'p1;v1;bague-galet;Bague Galet "Collection Rivage";SQ1;52;75.00;2;0.1',
+      ';v2;;;SQ2;56;75.00;0;',
+      'p2;v3;mono-ecume;Mono-boucle Écume;SQ3;;65.00;Unlimited;',
+    ].join('\n'));
+    const r = await commitImport(store, cat, { duplicates: 'skip', source: 'squarespace.csv' });
+    expect(r).toMatchObject({ created: 3, models: 2, pieces: 2 });
+    const galet = store.all('models').find((m) => m.name.startsWith('Bague Galet'))!;
+    expect(galet).toMatchObject({ collection: 'Rivage', category: 'bague' });
+    expect(store.all('variants').find((v) => v.sku === 'SQ1')!.eshop).toEqual({ platform: 'squarespace', productId: 'p1', variantId: 'v1', handle: 'bague-galet' });
+    expect(store.all('pieces')).toHaveLength(2);
+    expect(store.all('movements').every((m) => m.docType === 'inventory')).toBe(true);
+
+    let rows = eshopExportRows(store);
+    expect(rows.map((x) => [x.variant.sku, x.stock])).toEqual([['SQ1', 2], ['SQ2', 0], ['SQ3', 0]]);
+
+    const orders = (text: string) => checkAgainstStore(store, prep(store, 'eshopOrders', text));
+    const today = new Date().toLocaleDateString('sv-SE');
+    const head = 'Order ID;Paid at;Billing Name;Lineitem name;Lineitem sku;Lineitem quantity;Lineitem price;Financial Status';
+    // Commande antérieure au stock importé : déjà décomptée par la boutique
+    expect(orders(`${head}\n999;2020-01-10;Ancienne;Bague Galet - 52;SQ1;1;75.00;paid`).rows[0]!.errors[0]).toMatch(/après cette commande/);
+    const csvOrders = `${head}\n1001;${today};Camille D.;Bague Galet - 52;SQ1;1;75.00;paid\n1002;${today};Inès L.;Mono-boucle Écume;SQ3;1;65.00;paid`;
+    const o = orders(csvOrders);
+    expect(o.rows[0]!.meta.pieceIds).toHaveLength(1);
+    expect(o.rows[1]!.errors[0]).toMatch(/Pas assez de pièces/);
+    const res = await commitImport(store, o, { duplicates: 'skip', source: 'commandes.csv' });
+    expect(res).toMatchObject({ created: 1, invalid: 1 });
+    const sale = store.all('posSales')[0]!;
+    expect(sale).toMatchObject({ channel: 'eshop', externalRef: '1001', buyerName: 'Camille D.', totalCents: 7500 });
+    expect(new Date(sale.at).toLocaleDateString('sv-SE')).toBe(today);
+    rows = eshopExportRows(store);
+    expect(rows.find((x) => x.variant.sku === 'SQ1')!.stock).toBe(1);
+    // Réimport : commande reconnue
+    expect(orders(csvOrders).rows[0]!.duplicateOf).toBe(sale.id);
+    // Annulation : contre-mouvement, la pièce revient à l'atelier
+    const batch = store.all('importBatches').find((b) => b.source === 'commandes.csv')!;
+    expect(await undoImport(store, batch.id)).toEqual({ removed: 1, kept: 0 });
+    expect(eshopExportRows(store).find((x) => x.variant.sku === 'SQ1')!.stock).toBe(2);
   });
 });

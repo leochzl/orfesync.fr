@@ -42,7 +42,11 @@ export interface CartLine {
  */
 export async function recordPosSale(
   store: LocalStore,
-  input: { fairId?: string; lines: CartLine[]; discountCents: number; method: PaymentMethod; receiptEmail?: string },
+  input: {
+    fairId?: string; lines: CartLine[]; discountCents: number; method: PaymentMethod; receiptEmail?: string;
+    /** Vente en ligne importée (docs/11_ESHOP.md) : date de la commande, n° de commande, acheteur. */
+    eshop?: { at: string; ref: string; buyerName?: string; keys?: string[] };
+  },
 ): Promise<PosSale> {
   if (!input.lines.length) throw new Error('Panier vide.');
   const fair = input.fairId ? store.get('fairs', input.fairId) : undefined;
@@ -56,9 +60,9 @@ export async function recordPosSale(
   const discount = Math.max(0, Math.min(subtotal, Math.round(input.discountCents)));
   const total = subtotal - discount;
   const shares = splitTotal(input.lines.map((l) => l.priceCents), total);
-  const now = new Date().toISOString();
+  const now = input.eshop?.at ?? new Date().toISOString();
   const all = journal(store);
-  const number = nextDocNumber(store, 'TIC');
+  const number = nextDocNumber(store, 'TIC', new Date(now));
   let sale!: PosSale;
   await store.batch((b) => {
     const id = b.newId();
@@ -70,12 +74,12 @@ export async function recordPosSale(
           payment: { method: input.method },
           docType: 'pos',
           docId: id,
-          note: fair ? `Ticket ${number} — salon ${fair.name}` : `Ticket ${number}`,
+          note: input.eshop ? `Commande en ligne n° ${input.eshop.ref} (ticket ${number})` : fair ? `Ticket ${number} — salon ${fair.name}` : `Ticket ${number}`,
         }),
       ),
       now,
     );
-    recordRegistry(b, store, moves.map((m, i) => ({ movement: m, ctx: pieceCtx(pieces[i]!, { kind: 'anonymous', name: 'Client de passage' }, number) })));
+    recordRegistry(b, store, moves.map((m, i) => ({ movement: m, ctx: pieceCtx(pieces[i]!, { kind: 'anonymous', name: input.eshop?.buyerName || (input.eshop ? 'Client en ligne' : 'Client de passage') }, input.eshop ? `${number} (commande ${input.eshop.ref})` : number) })));
     sale = b.insert('posSales', {
       id,
       ...(fair ? { fairId: fair.id } : {}),
@@ -87,6 +91,7 @@ export async function recordPosSale(
       method: input.method,
       ...(input.receiptEmail ? { receiptEmail: input.receiptEmail.trim() } : {}),
       movementIds: moves.map((m) => m.id),
+      ...(input.eshop ? { channel: 'eshop', externalRef: input.eshop.ref, ...(input.eshop.buyerName ? { buyerName: input.eshop.buyerName } : {}), ...(input.eshop.keys ? { externalKeys: input.eshop.keys } : {}) } : {}),
     } as never);
     if (fair && fair.status !== 'running' && fair.status !== 'closed') b.update('fairs', fair.id, { status: 'running' });
   });

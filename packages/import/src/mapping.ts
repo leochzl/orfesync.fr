@@ -2,6 +2,7 @@
 import { ENTITIES } from './entities';
 import { norm } from './normalize';
 import type { RawTable } from './read';
+import { ESHOP_IGNORED, detectEshop } from './eshop';
 import type { EntitySpec, ImportTable } from './types';
 
 /** Colonne source → clé de champ (ou '' = ignorée). */
@@ -42,8 +43,11 @@ export function autoMap(table: RawTable, entity: ImportTable, remembered?: Colum
   const spec = ENTITIES[entity];
   const mapping: ColumnMapping = {};
   const candidates: { header: string; key: string; score: number }[] = [];
+  const eshop = detectEshop(table.headers);
   for (const header of table.headers) {
     if (remembered && header in remembered) continue;
+    // Colonnes d'une boutique en ligne sans équivalent (type, poids d'expédition en kg, images…) : jamais devinées
+    if (eshop && ESHOP_IGNORED.test(norm(header))) continue;
     for (const f of importFields(entity)) {
       const score = fieldScore(header, spec, f.key);
       if (score >= 0.6) candidates.push({ header, key: f.key, score });

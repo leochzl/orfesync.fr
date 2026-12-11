@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { AlertTriangle, ArrowLeft, ArrowRight, Check, CheckCircle2, ClipboardPaste, Download, FileSpreadsheet, FileUp, Loader2, Sparkles, Undo2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ArrowRight, Check, CheckCircle2, ClipboardPaste, Download, FileSpreadsheet, FileUp, Globe, Loader2, Sparkles, Undo2 } from 'lucide-react';
 import {
   ENTITIES, IMPORTABLE, autoMap, detectEntity, headerHash, importFields, readFile, readPaste, prepareTable,
   type ColumnMapping, type ImportTable, type PreparedRow, type PreparedTable, type RawTable,
@@ -13,10 +13,13 @@ import { Badge } from '@/components/ui/card';
 import { Select, type SelectOption } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/input';
 import { db } from '@/lib/data';
-import { buildContext, commitImport, existingKeys, undoImport, type DuplicateMode, type ImportResult } from '@/lib/domain/import';
+import { buildContext, checkAgainstStore, commitImport, existingKeys, undoImport, type DuplicateMode, type ImportResult } from '@/lib/domain/import';
+import { useWorkshop } from '@/lib/hooks';
+import { Input } from '@/components/ui/input';
+import { readEshopCatalog } from './eshop';
 import { cn } from '@/lib/utils';
 import { downloadGrid, downloadTemplate } from './export';
-import { ENTITY_ROUTE, useImportWizard } from './store';
+import { ENTITY_ROUTE, useImportWizard, type StartMode } from './store';
 
 type Step = 'source' | 'sheet' | 'mapping' | 'preview' | 'done';
 const STEPS: { id: Step; label: string }[] = [
@@ -116,7 +119,7 @@ function Wizard() {
     try {
       localStorage.setItem(MAP_KEY + headerHash(entity, table.headers), JSON.stringify(mapping));
     } catch {}
-    setPrepared(prepareTable(table, entity, mapping, buildContext(store), existingKeys(store, entity)));
+    setPrepared(checkAgainstStore(store, prepareTable(table, entity, mapping, buildContext(store), existingKeys(store, entity))));
     setStep('preview');
   };
 
@@ -151,6 +154,20 @@ function Wizard() {
       <div className="flex-1 px-4 py-5 sm:px-6">
         {step === 'source' && (
           <SourceStep entity={entity} setEntity={setEntity} fixed={!!hint} startMode={startMode} reading={reading} error={error} onFile={onFile}
+            onShop={async (url) => {
+              setReading(true);
+              setError(undefined);
+              try {
+                const t = await readEshopCatalog(url);
+                setEntity('catalog');
+                setTables([t]);
+                setFileName(t.name);
+                chooseTable(t, 'catalog');
+              } catch (e) {
+                setError((e as Error).message);
+              }
+              setReading(false);
+            }}
             onPaste={(text, html) => {
               const t = readPaste(text, html);
               if (!t || !t.rows.length) return setError('Ce contenu ne ressemble pas à un tableau. Copiez des cellules depuis Excel, Numbers ou Google Sheets (en-têtes compris).');
@@ -208,12 +225,16 @@ function Wizard() {
 }
 
 // =================================================================== 1. source
-function SourceStep({ entity, setEntity, fixed, startMode, reading, error, onFile, onPaste }: {
-  entity?: ImportTable; setEntity(e: ImportTable): void; fixed: boolean; startMode: 'file' | 'paste'; reading: boolean; error?: string;
-  onFile(f: File): void; onPaste(text: string, html?: string): void;
+function SourceStep({ entity, setEntity, fixed, startMode, reading, error, onFile, onPaste, onShop }: {
+  entity?: ImportTable; setEntity(e: ImportTable): void; fixed: boolean; startMode: StartMode; reading: boolean; error?: string;
+  onFile(f: File): void; onPaste(text: string, html?: string): void; onShop(url: string): Promise<void>;
 }) {
   const [drag, setDrag] = useState(false);
-  const [paste, setPaste] = useState(startMode === 'paste');
+  const [mode, setMode] = useState<StartMode>(startMode);
+  const paste = mode === 'paste';
+  const w = useWorkshop();
+  const [shopUrl, setShopUrl] = useState(w.eshop?.url ?? '');
+  const shopOk = !entity || entity === 'catalog';
   const [text, setText] = useState('');
   const html = useRef<string | undefined>(undefined);
   const input = useRef<HTMLInputElement>(null);
@@ -238,15 +259,24 @@ function SourceStep({ entity, setEntity, fixed, startMode, reading, error, onFil
       {fixed && spec && <p className="text-[14px]"><span className="font-medium">{spec.plural}</span> — {spec.description}</p>}
 
       <div className="flex gap-1 border-b text-[13.5px]">
-        {([['file', 'Fichier Excel ou CSV', FileUp], ['paste', 'Coller un tableau', ClipboardPaste]] as const).map(([k, label, Icon]) => (
-          <button key={k} type="button" onClick={() => setPaste(k === 'paste')}
-            className={cn('-mb-px flex items-center gap-1.5 border-b-2 px-3 py-2', (k === 'paste') === paste ? 'border-primary font-medium' : 'border-transparent text-muted-foreground hover:text-foreground')}>
+        {([['file', 'Fichier Excel ou CSV', FileUp], ['paste', 'Coller un tableau', ClipboardPaste], ...(shopOk ? [['shop', 'Ma boutique en ligne', Globe]] : [])] as [StartMode, string, typeof FileUp][]).map(([k, label, Icon]) => (
+          <button key={k} type="button" onClick={() => setMode(k)}
+            className={cn('-mb-px flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2', k === mode ? 'border-primary font-medium' : 'border-transparent text-muted-foreground hover:text-foreground')}>
             <Icon className="size-4" /> {label}
           </button>
         ))}
       </div>
 
-      {!paste ? (
+      {mode === 'shop' ? (
+        <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void onShop(shopUrl); }}>
+          <p className="text-[13.5px]">Adresse de la page boutique de votre site (Squarespace) ou de votre boutique (Shopify). OrfèSync lit ce que tout visiteur voit : produits, déclinaisons, prix, stock affiché. Aucun mot de passe n’est demandé.</p>
+          <div className="flex flex-wrap gap-2">
+            <Input className="min-w-64 flex-1" type="url" inputMode="url" placeholder="https://votre-boutique.fr/shop" value={shopUrl} onChange={(e) => setShopUrl(e.target.value)} />
+            <Button type="submit" disabled={!shopUrl.trim() || reading}>{reading ? <Loader2 className="animate-spin" /> : <Globe />} Lire le catalogue</Button>
+          </div>
+          <p className="text-[12.5px] text-muted-foreground">Le métal, le titre et le poids n’apparaissent pas sur une boutique en ligne : vous les compléterez ensuite sur les modèles. Les références et identifiants de la boutique sont gardés pour lui renvoyer prix et stock.</p>
+        </form>
+      ) : !paste ? (
         <div
           onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
           onDragLeave={() => setDrag(false)}
@@ -405,7 +435,9 @@ function PreviewStep({ prepared, duplicates, setDuplicates }: { prepared: Prepar
   // Première colonne : le libellé de la ligne (nom, modèle · déclinaison…), puis les champs importés
   const titleKeys: string[] = ({ clients: ['name', 'firstName'], catalog: ['label', 'size'], pieces: ['ref', 'label'], materials: ['name'], expenses: ['label'], suppliers: ['name'], orders: [], invoices: [] } as Record<string, string[]>)[prepared.entity] ?? [];
   const cols = prepared.fields.filter((f) => !f.key.startsWith('_') && !titleKeys.includes(f.key)).slice(0, 5);
-  const stock = prepared.entity === 'materials' ? prepared.rows.filter((r) => !r.errors.length && r.meta.initialQty).length : prepared.entity === 'pieces' ? counts.ok : 0;
+  const ready = prepared.rows.filter((r) => !r.errors.length && !r.duplicateOf);
+  const stock = prepared.entity === 'materials' ? ready.filter((r) => r.meta.initialQty).length : prepared.entity === 'pieces' ? counts.ok : prepared.entity === 'catalog' ? ready.reduce((n, r) => n + Number(r.meta.stock ?? 0), 0) : 0;
+  const orders = prepared.entity === 'eshopOrders' ? new Set(ready.map((r) => r.record.externalRef)).size : 0;
   const cell = (r: PreparedRow, key: string) => {
     const v = key.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], r.record);
     const f = spec.fields.find((x) => x.key === key)!;
@@ -441,9 +473,15 @@ function PreviewStep({ prepared, duplicates, setDuplicates }: { prepared: Prepar
           ))}
         </fieldset>
       )}
+      {orders > 0 && (
+        <p className="border border-info/25 bg-muted px-3 py-2 text-[13px]">
+          {plural(orders, 'commande deviendra une vente', 'commandes deviendront des ventes')} (ticket daté du jour de la commande) : les pièces sortent du stock de l’atelier, et du livre de police pour l’or, l’argent, le platine et le palladium. Elles comptent dans vos recettes.
+        </p>
+      )}
       {stock > 0 && (
         <p className="border border-info/25 bg-muted px-3 py-2 text-[13px]">
           {prepared.entity === 'materials' ? `${plural(stock, 'stock de départ sera écrit', 'stocks de départ seront écrits')}` : `${plural(stock, 'pièce entrera', 'pièces entreront')} à l’atelier`} au journal des mouvements, comme un inventaire. Annuler l’import écrira le mouvement inverse.
+          {prepared.entity === 'catalog' && ' Les déclinaisons déjà présentes (ignorées ou complétées) ne créent pas de pièces.'}
           {prepared.entity === 'pieces' && ' Les références vides sont attribuées automatiquement.'}
         </p>
       )}
@@ -522,6 +560,7 @@ function DoneStep({ result, entity, prepared, table, fileName, onOpen, onUndo }:
           {[
             result.created && plural(result.created, 'ligne importée', 'lignes importées'),
             result.models && plural(result.models, 'modèle créé', 'modèles créés'),
+            result.pieces && plural(result.pieces, 'pièce entrée à l’atelier', 'pièces entrées à l’atelier'),
             result.updated && plural(result.updated, 'fiche complétée', 'fiches complétées'),
             result.skipped && plural(result.skipped, 'ligne ignorée (déjà présente)', 'lignes ignorées (déjà présentes)'),
             result.invalid && plural(result.invalid, 'ligne en erreur', 'lignes en erreur'),

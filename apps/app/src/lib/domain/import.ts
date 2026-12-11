@@ -4,13 +4,16 @@
  * Le stock ne s'importe jamais comme une valeur : un « stock de départ » (matière, pièce) devient un mouvement
  * d'inventaire hors stock → atelier ; annuler l'import écrit le contre-mouvement, rien n'est effacé du journal.
  */
-import { ENTITIES, fillEmpty, norm, type AnyRecord, type BuildContext, type ExportContext, type ImportTable, type PreparedRow, type PreparedTable } from '@orfesync/import';
+import { ENTITIES, fillEmpty, norm, type AnyRecord, type BuildContext, type EshopExportRow, type ExportContext, type ImportTable, type PreparedRow, type PreparedTable } from '@orfesync/import';
 import { OUTSIDE, WORKSHOP, materialStock } from '@orfesync/stock';
-import type { LocalStore, Model, TableName, Workshop } from '@orfesync/db-local';
+import type { LocalStore, Model, Piece, TableName, Variant, Workshop } from '@orfesync/db-local';
 import { ensureBaseLocations, writeMovements, type NewMovement } from './journal';
 import { reverseInBatch } from './materials';
 import { PIECE_STATUS_LABEL, movementMetal, pieceRefs, pieceStates, refPrefixFor } from './pieces';
 import { paidOf, totalsOf } from './invoices';
+import { isAvailable } from './consignments';
+import { recordPosSale } from './pos';
+import { CATEGORY_LABEL, variantTitle } from './catalog';
 import { WORKSHOP_ID } from '@orfesync/db-local';
 
 export type DuplicateMode = 'skip' | 'fill' | 'import';
@@ -19,6 +22,8 @@ export interface ImportResult {
   created: number;
   /** Modèles créés pour accueillir les déclinaisons (catalogue). */
   models: number;
+  /** Pièces créées depuis le stock d'un catalogue. */
+  pieces?: number;
   updated: number;
   skipped: number;
   invalid: number;
@@ -27,7 +32,7 @@ export interface ImportResult {
 
 /** Table de l'app où s'écrit chaque liste importée. */
 export const TARGET: Partial<Record<ImportTable, TableName>> = {
-  clients: 'clients', catalog: 'variants', materials: 'materials', pieces: 'pieces', expenses: 'expenses', suppliers: 'counterparties', orders: 'orders', invoices: 'invoices',
+  clients: 'clients', catalog: 'variants', materials: 'materials', pieces: 'pieces', expenses: 'expenses', suppliers: 'counterparties', eshopOrders: 'posSales', orders: 'orders', invoices: 'invoices',
 };
 
 const live = <T extends { deletedAt?: string }>(rows: T[]) => rows.filter((r) => !r.deletedAt);
@@ -62,6 +67,8 @@ export function existingKeys(store: LocalStore, entity: ImportTable): Map<string
   if (entity === 'catalog') {
     const models = new Map(store.all('models').map((m) => [m.id, m]));
     for (const v of live(store.all('variants'))) add(v as never, { model: models.get(v.modelId)?.name });
+  } else if (entity === 'eshopOrders') {
+    for (const p of live(store.all('posSales'))) for (const k of p.externalKeys ?? []) if (!out.has(k)) out.set(k, p.id);
   } else if (entity === 'suppliers') {
     for (const c of live(store.all('counterparties'))) if (c.kind === 'supplier') add(c as never);
   } else {
@@ -82,6 +89,7 @@ const strip = (rec: PreparedRow['record']) => {
  * ou importés quand même.
  */
 export async function commitImport(store: LocalStore, prepared: PreparedTable, opts: { duplicates: DuplicateMode; source: string }): Promise<ImportResult> {
+  if (prepared.entity === 'eshopOrders') return commitEshopOrders(store, prepared, opts);
   const { entity } = prepared;
   const res: ImportResult = { created: 0, models: 0, updated: 0, skipped: 0, invalid: 0 };
   const rows = prepared.rows.filter((r) => {
@@ -94,7 +102,7 @@ export async function commitImport(store: LocalStore, prepared: PreparedTable, o
   const created: { table: TableName; id: string; hlc: string }[] = [];
   const now = new Date().toISOString();
   await store.batch((b) => {
-    const track = <T extends { id: string; hlc: string }>(table: TableName, r: T) => (created.push({ table, id: r.id, hlc: r.hlc }), table === 'models' ? res.models++ : res.created++, r);
+    const track = <T extends { id: string; hlc: string }>(table: TableName, r: T) => (created.push({ table, id: r.id, hlc: r.hlc }), table === 'models' ? res.models++ : entity === 'catalog' && table === 'pieces' ? (res.pieces = (res.pieces ?? 0) + 1) : res.created++, r);
     const fill = (table: TableName, id: string, rec: Record<string, unknown>) => {
       const cur = store.get(table, id) as Record<string, unknown> | undefined;
       if (!cur) return;
@@ -104,6 +112,7 @@ export async function commitImport(store: LocalStore, prepared: PreparedTable, o
     };
     const filling = (r: PreparedRow) => opts.duplicates === 'fill' && r.duplicateOf && r.duplicateOf !== 'file';
     const movements: NewMovement[] = [];
+    const stockPieces: { model: Model; variant: Variant; n: number }[] = [];
 
     switch (entity) {
       case 'clients':
@@ -129,8 +138,12 @@ export async function commitImport(store: LocalStore, prepared: PreparedTable, o
             }));
             models.set(norm(name), model);
           }
-          track('variants', b.insert('variants', { ...strip(r.record), modelId: model.id } as never));
+          const v = track('variants', b.insert('variants', { ...strip(r.record), modelId: model.id } as never));
+          // Stock de la boutique en ligne / du tableau : autant de pièces à l'atelier (inventaire)
+          const n = Number(r.meta.stock ?? 0);
+          if (n > 0) stockPieces.push({ model, variant: v, n });
         }
+        writeStockPieces(b, store, stockPieces, movements, track);
         break;
       }
       case 'materials': {
@@ -187,6 +200,138 @@ export async function commitImport(store: LocalStore, prepared: PreparedTable, o
   return res;
 }
 
+/** Pièces créées depuis le stock d'une déclinaison : une par exemplaire (≤ 10), au-delà une série. */
+function writeStockPieces(
+  b: Parameters<Parameters<LocalStore['batch']>[0]>[0], store: LocalStore, list: { model: Model; variant: Variant; n: number }[], movements: NewMovement[],
+  track: <T extends { id: string; hlc: string }>(table: TableName, r: T) => T,
+) {
+  const byPrefix = new Map<string, number>();
+  for (const x of list) byPrefix.set(refPrefixFor(x.model), (byPrefix.get(refPrefixFor(x.model)) ?? 0) + (x.n > 10 ? 1 : x.n));
+  const refs = new Map([...byPrefix].map(([p, n]) => [p, pieceRefs(store, p, n)]));
+  for (const { model, variant: v, n } of list) {
+    const series = n > 10;
+    for (let k = 0; k < (series ? 1 : n); k++) {
+      const qty = series ? n : 1;
+      const p = track('pieces', b.insert('pieces', {
+        ref: refs.get(refPrefixFor(model))!.shift()!, variantId: v.id, modelId: model.id, label: variantTitle(model, v), metal: v.metal, fineness: v.fineness,
+        pricePublicCents: v.pricePublicCents, priceProCents: v.priceProCents, hallmarked: false, photoBlobIds: [], ...(series ? { seriesQty: n } : {}),
+      } as never) as Piece);
+      movements.push({
+        nature: 'adjustment', pieceId: p.id, qty, ...movementMetal(v.metal, v.fineness), weightMg: v.refWeightMg !== undefined ? v.refWeightMg * qty : undefined,
+        fromLocationId: OUTSIDE, toLocationId: WORKSHOP, docType: 'inventory', note: 'Stock de départ (import du catalogue)',
+      });
+    }
+  }
+}
+
+// ------------------------------------------------------------------ ventes en ligne
+/** Déclinaison d'une ligne de commande : SKU, identifiant de variante, puis nom du modèle (+ déclinaison). */
+function findVariant(store: LocalStore, meta: Record<string, unknown>): Variant | undefined {
+  const variants = live(store.all('variants'));
+  const sku = norm(meta.sku);
+  if (sku) {
+    const v = variants.find((x) => norm(x.sku) === sku || norm(x.eshop?.variantId) === sku);
+    if (v) return v;
+  }
+  const models = new Map(live(store.all('models')).map((m) => [m.id, m]));
+  const item = norm(meta.item);
+  const variant = norm(meta.variant);
+  const cands = variants.filter((v) => {
+    const m = models.get(v.modelId);
+    if (!m) return false;
+    const full = norm(`${m.name} ${v.label}`);
+    return norm(m.name) === item || full === item || (item.startsWith(norm(m.name)) && (!variant || norm(v.label) === variant || item.endsWith(norm(v.label))));
+  });
+  if (cands.length === 1) return cands[0];
+  return cands.find((v) => variant && norm(v.label) === variant) ?? cands.find((v) => item.endsWith(norm(v.label)));
+}
+
+/**
+ * Vérifie les lignes de commandes contre le stock : déclinaison retrouvée et pièces disponibles à l'atelier
+ * (ni en dépôt, ni au salon, ni réservées). Les pièces choisies vont dans `meta.pieceIds`.
+ */
+export function checkAgainstStore(store: LocalStore, prepared: PreparedTable): PreparedTable {
+  if (prepared.entity !== 'eshopOrders') return prepared;
+  const taken = new Set<string>();
+  const pieces = live(store.all('pieces'));
+  // Dernier mouvement de chaque pièce : une pièce entrée à l'atelier après la commande n'est pas celle vendue
+  // (le stock lu sur la boutique tenait déjà compte de la vente).
+  const lastAt = new Map<string, string>();
+  for (const m of store.all('movements')) if (m.pieceId && (lastAt.get(m.pieceId) ?? '') < m.at) lastAt.set(m.pieceId, m.at);
+  const today = new Date().toLocaleDateString('sv-SE');
+  for (const r of prepared.rows) {
+    if (r.errors.length || (r.duplicateOf && r.duplicateOf !== 'file')) continue;
+    const v = findVariant(store, r.meta);
+    if (!v) { r.errors.push('Article introuvable dans le catalogue (importez d’abord votre catalogue, avec les mêmes références)'); continue; }
+    const qty = Number(r.meta.qty ?? 1);
+    const date = String(r.meta.date ?? today);
+    const at = date >= today ? new Date().toISOString() : new Date(`${date}T12:00:00`).toISOString();
+    const avail = pieces.filter((p) => p.variantId === v.id && !p.seriesQty && !taken.has(p.id) && isAvailable(store, p));
+    const free = avail.filter((p) => (lastAt.get(p.id) ?? '') < at).slice(0, qty);
+    if (free.length < qty) {
+      r.errors.push(avail.length >= qty
+        ? 'Pièces entrées au stock après cette commande : déjà décomptée de votre stock, rien à faire'
+        : `Pas assez de pièces à l’atelier pour « ${r.meta.item} » (${free.length}/${qty})`);
+      continue;
+    }
+    r.meta.at = at;
+    free.forEach((p) => taken.add(p.id));
+    r.meta.pieceIds = free.map((p) => p.id);
+    r.meta.variantId = v.id;
+  }
+  return prepared;
+}
+
+/** Enregistre chaque commande comme une vente (ticket, sortie de stock, livre de police), puis journalise l'import. */
+export async function commitEshopOrders(store: LocalStore, prepared: PreparedTable, opts: { duplicates: DuplicateMode; source: string }): Promise<ImportResult> {
+  const res: ImportResult = { created: 0, models: 0, updated: 0, skipped: 0, invalid: 0 };
+  const byOrder = new Map<string, PreparedRow[]>();
+  for (const r of prepared.rows) {
+    if (r.errors.length || !Array.isArray(r.meta.pieceIds)) { res.invalid++; continue; }
+    if (r.duplicateOf && opts.duplicates !== 'import') { res.skipped++; continue; }
+    const ref = String(r.record.externalRef);
+    (byOrder.get(ref) ?? byOrder.set(ref, []).get(ref)!).push(r);
+  }
+  const created: { table: TableName; id: string; hlc: string }[] = [];
+  for (const [ref, rows] of byOrder) {
+    const first = rows[0]!;
+    const lines = rows.flatMap((r) => (r.meta.pieceIds as string[]).map((pieceId) => ({ pieceId, priceCents: Number(r.meta.priceCents ?? store.get('pieces', pieceId)?.pricePublicCents ?? 0) })));
+    const sale = await recordPosSale(store, {
+      lines, discountCents: 0, method: (first.record.method as never) ?? 'card',
+      eshop: { at: String(first.meta.at), ref, buyerName: first.record.buyerName as string | undefined, keys: rows.map((r) => r.dedupeKey!).filter(Boolean) },
+    });
+    created.push({ table: 'posSales', id: sale.id, hlc: store.get('posSales', sale.id)!.hlc });
+    res.created += rows.length;
+  }
+  if (created.length) {
+    const batch = await store.insert('importBatches', { source: opts.source, startedAt: new Date().toISOString(), created, entity: 'eshopOrders', updated: 0 } as never);
+    res.batchId = (batch as { id: string }).id;
+  }
+  return res;
+}
+
+// ------------------------------------------------------------------ export vers la boutique en ligne
+/** Lignes du fichier produits à envoyer à la boutique : prix public et pièces disponibles à l'atelier. */
+export function eshopExportRows(store: LocalStore): EshopExportRow[] {
+  const models = new Map(live(store.all('models')).filter((m) => !m.archived).map((m) => [m.id, m]));
+  const stock = new Map<string, number>();
+  for (const p of live(store.all('pieces'))) {
+    if (!p.variantId || p.reservedAt || !isAvailable(store, p)) continue;
+    stock.set(p.variantId, (stock.get(p.variantId) ?? 0) + (p.seriesQty ? pieceStates(store.all('movements'), [p], store.all('locations')).get(p.id)?.qty ?? 0 : 1));
+  }
+  return live(store.all('variants'))
+    .filter((v) => !v.archived && models.has(v.modelId))
+    .sort((a, b) => models.get(a.modelId)!.name.localeCompare(models.get(b.modelId)!.name, 'fr'))
+    .map((v) => {
+      const m = models.get(v.modelId)!;
+      return {
+        model: { id: m.id, name: m.name, description: m.description, collection: m.collection, categoryLabel: CATEGORY_LABEL[m.category] },
+        variant: { label: v.label, size: v.size, sku: v.sku, pricePublicCents: v.pricePublicCents, eshop: v.eshop },
+        stock: stock.get(v.id) ?? 0,
+      };
+    });
+}
+
 /**
  * Annule un import : retire ce qu'il a créé et qui n'a pas servi depuis (fiche modifiée, pièce vendue ou déplacée,
  * matière consommée → gardée). Le stock de départ reçoit un contre-mouvement ; le journal n'est jamais effacé.
@@ -213,7 +358,9 @@ export async function undoImport(store: LocalStore, batchId: string): Promise<{ 
   const final = remove.filter((r) => !(r.table === 'models' && keepModels.has(r.id)));
   kept += remove.length - final.length;
   const subjects = new Set(final.map((r) => r.id));
-  const toReverse = allMoves.filter((m) => batchMoves.has(m.id) && ((m.pieceId && subjects.has(m.pieceId)) || (m.materialId && subjects.has(m.materialId)))).map((m) => m.id);
+  // Ventes en ligne retirées : leurs sorties de stock reçoivent un contre-mouvement (et contre-écriture au livre)
+  const saleMoves = final.filter((r) => r.table === 'posSales').flatMap((r) => store.get('posSales', r.id)?.movementIds ?? []);
+  const toReverse = [...saleMoves, ...allMoves.filter((m) => batchMoves.has(m.id) && ((m.pieceId && subjects.has(m.pieceId)) || (m.materialId && subjects.has(m.materialId)))).map((m) => m.id)];
   const now = new Date().toISOString();
   await store.batch((b) => {
     if (toReverse.length) reverseInBatch(b, store, toReverse, 'Annulation de l’import', now);

@@ -5,7 +5,9 @@
  * Le stock ne s'importe jamais comme une valeur : un « stock de départ » devient un mouvement d'inventaire (côté app).
  */
 import { isPrecious, METAL_LABEL, type Metal } from '@orfesync/metals';
-import { norm, splitFullName } from './normalize';
+import { htmlToText } from './eshop';
+import { matchOption } from './match';
+import { isBlank, norm, parseNumber, splitFullName } from './normalize';
 import type { AnyRecord, EntitySpec, EnumOption, ExportContext, FieldSpec, FieldType, ImportTable, Values } from './types';
 
 const f = (key: string, label: string, type: FieldType, synonyms: string[] = [], extra: Partial<FieldSpec> = {}): FieldSpec => ({ key, label, type, synonyms, ...extra });
@@ -39,7 +41,7 @@ const MODEL_CATEGORIES: EnumOption[] = [
   o('cheville', 'Chaîne de cheville', 'cheville', 'bracelet de cheville'),
   o('pendentif', 'Pendentif', 'pendentifs', 'medaille', 'medailles', 'charm', 'breloque'),
   o('broche', 'Broche', 'broches', 'epingle'),
-  o('porte_cles', 'Porte-clés', 'porte cles', 'porte clef', 'bijou de sac'),
+  o('porte_cles', 'Porte-clés', 'porte cles', 'porte cle', 'porte clef', 'bijou de sac'),
   o('autre', 'Autre', 'divers', 'accessoire'),
 ];
 
@@ -131,10 +133,10 @@ const catalog: EntitySpec = {
   description: 'Une ligne par déclinaison (taille, métal, finition) ; les lignes d’un même modèle forment le modèle.',
   detect: ['catalogue', 'catalog', 'produits', 'articles', 'modeles', 'collection', 'collections', 'tarifs', 'prix', 'products'],
   fields: [
-    f('_model', 'Modèle', 'text', ['modele', 'nom', 'nom du modele', 'produit', 'nom du produit', 'article', 'designation', 'title', 'product', 'bijou', 'piece'], { required: true, example: 'Créoles Lune' }),
+    f('_model', 'Modèle', 'text', ['modele', 'nom', 'nom du modele', 'produit', 'nom du produit', 'article', 'designation', 'title', 'product', 'bijou', 'piece'], { required: true, hint: 'Lignes sans modèle = déclinaisons du modèle au-dessus', example: 'Créoles Lune' }),
     f('_collection', 'Collection', 'text', ['collection', 'gamme', 'ligne'], { example: 'Marée' }),
-    f('_category', 'Catégorie', 'enum', ['categorie', 'type de bijou', 'type', 'famille', 'category', 'product type'], { options: MODEL_CATEGORIES, example: "Boucles d'oreilles" }),
-    f('label', 'Déclinaison', 'text', ['declinaison', 'variante', 'variant', 'option', 'option1 value', 'option 1', 'version', 'coloris', 'couleur'], { hint: 'Vide = « Unique »', example: 'Argent' }),
+    f('_category', 'Catégorie', 'enum', ['categorie', 'type de bijou', 'type', 'famille', 'category', 'categories', 'product category'], { options: MODEL_CATEGORIES, hint: 'Vide = devinée d’après le nom (« Bague… », « Collier… »)', example: "Boucles d'oreilles" }),
+    f('label', 'Déclinaison', 'text', ['declinaison', 'variante', 'variant', 'option', 'option1 value', 'option value 1', 'option 1', 'option2 value', 'option value 2', 'version', 'coloris', 'couleur'], { hint: 'Vide = « Unique »', example: 'Argent' }),
     f('size', 'Taille', 'text', ['taille', 'tour de doigt', 'longueur', 'diametre', 'size'], { example: '' }),
     metal({ example: 'Argent' }),
     fineness({ example: 925 }),
@@ -143,19 +145,37 @@ const catalog: EntitySpec = {
     f('pricePublicCents', 'Prix public TTC', 'money', ['prix', 'prix public', 'prix ttc', 'prix de vente', 'prix public ttc', 'pvp', 'price', 'variant price', 'prix client', 'tarif'], { example: '69' }),
     f('priceProCents', 'Prix pro', 'money', ['prix pro', 'prix revendeur', 'prix de gros', 'prix boutique', 'wholesale', 'prix ht revendeur', 'prix depot', 'prix pro ht'], { hint: 'Vide = calculé avec vos coefficients', example: '34,50' }),
     f('sku', 'Référence', 'text', ['reference', 'ref', 'sku', 'code', 'code article', 'variant sku'], { example: 'CRL-AG' }),
+    f('_stock', 'Stock (pièces)', 'text', ['stock', 'quantite en stock', 'inventory quantity', 'variant inventory qty', 'en stock', 'stock actuel', 'qte en stock'], { importOnly: true, hint: 'Crée ces pièces à l’atelier (inventaire) ; « illimité » = aucune', example: 1 }),
+    f('_eshopProduct', 'ID produit (boutique en ligne)', 'text', ['product id non editable', 'product id'], { importOnly: true, hint: 'Gardé pour mettre à jour la boutique ensuite' }),
+    f('_eshopVariant', 'ID variante (boutique en ligne)', 'text', ['variant id non editable', 'variant id'], { importOnly: true }),
+    f('_eshopHandle', 'Adresse produit (boutique en ligne)', 'text', ['url handle', 'handle', 'product url'], { importOnly: true }),
     f('laborMinutes', 'Temps de travail (min)', 'int', ['temps', 'temps de travail', 'minutes', 'main d oeuvre', 'mo', 'duree'], { example: 45 }),
     f('_description', 'Description', 'longtext', ['description', 'descriptif', 'body', 'texte', 'body html'], { example: 'Créoles martelées à la main.' }),
   ],
+  inherit: { by: '_model', keys: ['_collection', '_category', '_description', '_eshopProduct', '_eshopHandle'] },
   defaults: () => ({ label: 'Unique', priceMode: 'manual', pricePublicCents: 0 }),
   finalize(rec, v, ctx) {
-    const model = s(v._model).trim();
+    const model = s(v._model).replace(/\s+/g, ' ').trim();
+    // Collection entre guillemets dans le nom (« Bague Galet "Collection Rivage" Hiver 2026 »)
+    const quoted = model.match(/["“«]\s*([^"”»]{2,60}?)\s*["”»]/)?.[1]?.replace(/^collection\s+/i, '');
+    const category = v._category ?? matchOption(model.split(/["“«,(]/)[0], MODEL_CATEGORIES);
+    const stockRaw = v._stock;
+    const unlimited = typeof stockRaw === 'string' && /illimit|unlimited|infini/i.test(stockRaw);
+    const stockN = isBlank(stockRaw) || unlimited ? 0 : parseNumber(stockRaw);
+    const eshop = ctx.platform && (v._eshopProduct || v._eshopVariant || v._eshopHandle)
+      ? clean({ platform: ctx.platform, productId: s(v._eshopProduct) || undefined, variantId: s(v._eshopVariant) || undefined, handle: s(v._eshopHandle).replace(/^.*\//, '') || undefined })
+      : undefined;
+    if (eshop) rec.eshop = eshop;
     if (!rec.label) rec.label = rec.size ? String(rec.size) : 'Unique';
     if (rec.priceProCents === undefined) rec.priceProCents = Math.round(Number(rec.pricePublicCents ?? 0) * ctx.proRatio);
     const warnings = rec.pricePublicCents ? [] : ['Prix public vide : 0 €'];
     return {
-      errors: [...(model ? [] : ['Modèle manquant']), ...needFineness(rec)],
+      errors: [...(model ? [] : ['Modèle manquant']), ...needFineness(rec), ...(stockN === null || (stockN ?? 0) < 0 ? [`Stock illisible « ${String(stockRaw).slice(0, 20)} »`] : [])],
       warnings,
-      meta: clean({ model, collection: s(v._collection).trim() || undefined, category: v._category, description: s(v._description).trim() || undefined }),
+      meta: clean({
+        model, collection: s(v._collection).trim() || quoted || undefined, category, stock: stockN ? Math.round(stockN) : undefined,
+        description: (/<[a-z]/i.test(s(v._description)) ? htmlToText(s(v._description)) : s(v._description).trim()) || undefined,
+      }),
     };
   },
   dedupeKey: (r, meta) => (meta?.model ? `${norm(meta.model)}|${norm(r.label)}|${norm(r.size)}` : undefined),
@@ -318,6 +338,50 @@ const suppliers: EntitySpec = {
   title: (r) => s(r.name),
 };
 
+// ------------------------------------------------------------------ ventes en ligne
+const eshopOrders: EntitySpec = {
+  table: 'eshopOrders',
+  label: 'Article vendu',
+  plural: 'Ventes en ligne',
+  description: 'Commandes de votre boutique en ligne (export Squarespace, Shopify…) : les pièces vendues sortent du stock.',
+  detect: ['commandes', 'orders', 'ventes', 'ventes en ligne', 'e shop', 'eshop'],
+  fields: [
+    f('externalRef', 'N° de commande', 'text', ['n de commande', 'numero de commande', 'commande', 'order id', 'order number', 'order', 'name', 'order no'], { required: true, example: '1042' }),
+    f('_date', 'Date', 'date', ['date', 'date de commande', 'created at', 'paid at', 'order date', 'date de paiement'], { example: '05/12/2026' }),
+    f('buyerName', 'Client', 'text', ['client', 'cliente', 'billing name', 'shipping name', 'nom', 'customer', 'acheteur'], { example: 'Camille Durand' }),
+    f('_email', 'E-mail', 'email', ['email', 'e mail', 'mail', 'courriel'], { example: 'camille.durand@example.fr' }),
+    f('_item', 'Article', 'text', ['article', 'lineitem name', 'product name', 'produit', 'item', 'designation', 'line item name'], { required: true, example: 'Créoles Lune' }),
+    f('_variant', 'Déclinaison', 'text', ['declinaison', 'lineitem variant', 'variant', 'variante', 'taille', 'lineitem options'], { example: 'Argent' }),
+    f('_sku', 'Référence (SKU)', 'text', ['sku', 'lineitem sku', 'reference', 'ref'], { hint: 'Retrouve la déclinaison du catalogue', example: 'CRL-AG' }),
+    f('_qty', 'Quantité', 'int', ['quantite', 'lineitem quantity', 'quantity', 'qte', 'qty'], { example: 1 }),
+    f('_price', 'Prix unitaire TTC', 'money', ['prix', 'lineitem price', 'prix unitaire', 'unit price', 'price'], { example: '69' }),
+    f('method', 'Paiement', 'enum', ['paiement', 'payment method', 'moyen de paiement', 'gateway', 'mode de paiement'], {
+      options: [...PAYMENT.map((x) => (x.value === 'card' ? { ...x, synonyms: [...(x.synonyms ?? []), 'stripe', 'shopify payments', 'square', 'apple pay', 'google pay', 'credit card'] } : x))],
+      hint: 'Vide = carte',
+    }),
+    f('_status', 'Statut du paiement', 'text', ['financial status', 'payment status', 'statut', 'statut du paiement', 'etat'], { hint: 'Remboursée, annulée : ignorée' }),
+    f('_canceled', 'Annulée le', 'text', ['canceled at', 'cancelled at', 'annulee le', 'annulation']),
+  ],
+  inherit: { by: 'externalRef', keys: ['_date', 'buyerName', '_email', 'method', '_status', '_canceled'] },
+  defaults: () => ({ method: 'card' }),
+  finalize(rec, v) {
+    const errors: string[] = [];
+    const status = norm(v._status);
+    if (/refunded|rembours|voided|annul|cancel|failed|echou/.test(status) && !/partial|partiel/.test(status)) errors.push('Commande remboursée ou annulée : ignorée');
+    else if (!isBlank(v._canceled)) errors.push('Commande annulée : ignorée');
+    if (/pending|attente|unpaid|impaye/.test(status)) errors.push('Paiement non reçu : ignorée');
+    const qty = typeof v._qty === 'number' ? v._qty : 1;
+    if (qty < 1) errors.push('Quantité nulle');
+    if (typeof rec.externalRef === 'string') rec.externalRef = rec.externalRef.replace(/^#/, '').trim();
+    return {
+      errors,
+      meta: clean({ date: v._date, email: v._email, item: s(v._item).trim(), variant: s(v._variant).trim() || undefined, sku: s(v._sku).trim() || undefined, qty, priceCents: v._price }),
+    };
+  },
+  dedupeKey: (r, meta) => (r.externalRef ? `o:${norm(r.externalRef)}|${norm(meta?.sku ?? meta?.item)}|${norm(meta?.variant)}` : undefined),
+  title: (r, meta) => `#${s(r.externalRef)} · ${[s(meta?.item), s(meta?.variant)].filter(Boolean).join(' — ')}`,
+};
+
 // ------------------------------------------------------------------ export seulement
 const ORDER_TYPES: EnumOption[] = [o('creation', 'Création'), o('custom', 'Sur mesure'), o('transformation', 'Transformation'), o('repair', 'Réparation')];
 const ORDER_STATUS: EnumOption[] = [o('open', 'En cours'), o('ready', 'Prête'), o('delivered', 'Livrée'), o('cancelled', 'Annulée')];
@@ -373,10 +437,12 @@ const invoices: EntitySpec = {
   title: (r) => s(r.number) || 'Brouillon',
 };
 
-export const ENTITIES: Record<ImportTable, EntitySpec> = { clients, catalog, materials, pieces, expenses, suppliers, orders, invoices };
+export const ENTITIES: Record<ImportTable, EntitySpec> = { clients, catalog, materials, pieces, expenses, suppliers, eshopOrders, orders, invoices };
 
 /** Listes importables, dans l'ordre d'affichage. */
-export const IMPORTABLE: ImportTable[] = ['catalog', 'pieces', 'materials', 'clients', 'expenses', 'suppliers'];
+export const IMPORTABLE: ImportTable[] = ['catalog', 'pieces', 'materials', 'clients', 'expenses', 'suppliers', 'eshopOrders'];
+
+export { MODEL_CATEGORIES };
 
 // ------------------------------------------------------------------ chemins
 export function getPath(rec: Record<string, unknown>, path: string): unknown {

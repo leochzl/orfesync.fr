@@ -6,7 +6,7 @@ Projet de référence (code repris) : `/Applications/MAMP/htdocs/_SOBO/orthosync
 
 ## Règles de travail
 - **Specs d'abord** : toute fonctionnalité est décrite dans `/docs` et validée par Léo avant le code.
-- Docs : `docs/1_PRD.md` → `docs/10_IMPORT_EXPORT.md` ; ordre de travail dans `docs/5_ROADMAP.md` (une phase = un test avec Juliette = un commit).
+- Docs : `docs/1_PRD.md` → `docs/11_ESHOP.md` ; ordre de travail dans `docs/5_ROADMAP.md` (une phase = un test avec Juliette = un commit).
 - **Aucun nom de concurrent** dans l'app, le site ou le code livré.
 - **Pas de conseil juridique ou fiscal présenté comme certain** : livre de police, seuils, taux = paramètres datés, à faire valider (bureau de garantie, experte-comptable). Jamais « conforme » sans validation.
 - **Le stock ne se saisit jamais** : il se calcule à partir du journal des mouvements (immuable ; correction = contre-mouvement). Idem livre de police (contre-écriture).

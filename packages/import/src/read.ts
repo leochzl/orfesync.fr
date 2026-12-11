@@ -6,6 +6,7 @@ import Papa from 'papaparse';
 import { isBlank } from './normalize';
 
 export type ImportSource = 'csv' | 'xlsx' | 'paste';
+import type { EshopPlatform } from './types';
 export type Cell = string | number | boolean | Date;
 
 export interface RawTable {
@@ -14,6 +15,8 @@ export interface RawTable {
   headers: string[];
   rows: Cell[][];
   source: ImportSource;
+  /** Catalogue lu sur une boutique en ligne (ou fichier qui en vient). */
+  platform?: EshopPlatform;
 }
 
 // ------------------------------------------------------------------ décodage

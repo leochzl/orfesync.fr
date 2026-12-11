@@ -11,6 +11,7 @@ import { StorageSettings } from '@/features/settings/storage-settings';
 import { SubscriptionSettings } from '@/features/settings/subscription-settings';
 import { AccountPasswordCard } from '@/features/settings/account-password';
 import { ImportCard } from '@/features/import/import-card';
+import { EshopCard } from '@/features/import/eshop-card';
 import { TestDataCard } from '@/features/settings/test-data-card';
 import { ReferralSettings } from '@/features/settings/referral-settings';
 import { Card, CardBody, CardHeader, PageHeader } from '@/components/ui/card';
@@ -63,7 +64,7 @@ function Settings() {
           <TabsContent value="parrainage"><ReferralSettings /></TabsContent>
           <TabsContent value="securite"><AccountPasswordCard /></TabsContent>
           <TabsContent value="test"><TestDataCard /></TabsContent>
-          <TabsContent value="donnees" className="space-y-6"><ImportCard /><DataCard /></TabsContent>
+          <TabsContent value="donnees" className="space-y-6"><EshopCard /><ImportCard /><DataCard /></TabsContent>
         </div>
       </Tabs>
     </div>

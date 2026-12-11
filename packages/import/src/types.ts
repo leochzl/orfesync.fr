@@ -4,7 +4,10 @@ import type { Id } from '@orfesync/db-local';
  * Listes importables / exportables. `catalog` = une ligne par déclinaison (les lignes d'un même modèle
  * forment le modèle) ; `suppliers` = contreparties de type fournisseur.
  */
-export type ImportTable = 'clients' | 'catalog' | 'materials' | 'pieces' | 'expenses' | 'suppliers' | 'orders' | 'invoices';
+export type ImportTable = 'clients' | 'catalog' | 'materials' | 'pieces' | 'expenses' | 'suppliers' | 'eshopOrders' | 'orders' | 'invoices';
+
+/** Boutique en ligne reconnue d'après les en-têtes (docs/11_ESHOP.md). */
+export type EshopPlatform = 'squarespace' | 'shopify';
 
 export type FieldType =
   | 'text' | 'longtext' | 'date' | 'int' | 'number' | 'money' | 'bool' | 'enum' | 'list' | 'phone' | 'email'
@@ -50,6 +53,8 @@ export interface BuildContext {
   resolve(kind: RefKind, name: string): Id | undefined;
   /** Prix pro par défaut = prix public × ce ratio (réglages de l'atelier). */
   proRatio: number;
+  /** Fichier exporté d'une boutique en ligne (identifiants à conserver). */
+  platform?: EshopPlatform;
 }
 
 export interface ExportContext {
@@ -76,6 +81,11 @@ export interface EntitySpec {
   /** Mots qui, dans le nom d'une feuille, désignent cette entité. */
   detect: string[];
   fields: FieldSpec[];
+  /**
+   * Lignes rattachées à la précédente (variantes d'un produit Squarespace / Shopify, articles d'une commande) :
+   * quand le champ `by` est vide ou identique à celui de la ligne précédente, les champs `keys` vides en sont repris.
+   */
+  inherit?: { by: string; keys: string[] };
   defaults(ctx: BuildContext, v: Values): Record<string, unknown>;
   finalize?(rec: Record<string, unknown>, v: Values, ctx: BuildContext): Built | void;
   /** Clé de doublon (enregistrements existants et lignes importées). */

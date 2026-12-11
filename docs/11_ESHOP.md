@@ -1,0 +1,74 @@
+# 11 — Boutique en ligne (Squarespace, Shopify)
+
+> Statut : niveaux 1 et 2 codés (2026-12-11), **à valider par Léo et à tester avec l'atelier pilote**. Niveau 3 (synchro par API) : spec seulement, **écarté pour l'atelier pilote** (pas de formule Commerce Advanced) ; le pilotage passe par les fichiers.
+
+## 1. Constat
+
+Les créatrices vendent aussi en ligne, le plus souvent sur un site **Squarespace** (formule Commerce) ou une boutique **Shopify**. L'atelier pilote vend sur Squarespace (modèle 7.1, euros). Ce qu'on y observe, et qui vaut pour la plupart des petits ateliers :
+
+- quelques dizaines de produits, **presque tous des pièces uniques** (stock 0 à 3) ;
+- une option « Taille » (tour de doigt, longueur), parfois mal nommée (« Couleur » pour une longueur) ;
+- SKU générés automatiquement par la plateforme (`SQ…`), jamais réutilisés ailleurs ;
+- **pas de catégories** : la collection et la saison sont dans le titre (« Bague X "Collection Y" Hiver 2026 ») ;
+- le métal, le titre et le poids n'apparaissent pas (ou seulement dans la description libre).
+
+Le stock est donc tenu deux fois : dans la boutique et dans la tête (ou le carnet) de la créatrice. OrfèSync devient la référence : la pièce existe une fois, elle est à l'atelier, en dépôt, au salon ou vendue — y compris en ligne.
+
+## 2. Niveaux d'intégration
+
+| Niveau | Quoi | Prérequis côté boutique | État |
+|---|---|---|---|
+| 1. Fichiers | Export produits → OrfèSync ; export commandes → OrfèSync ; fichier produits OrfèSync → boutique | aucun | codé |
+| 2. Catalogue public | OrfèSync lit la page boutique par son adresse | aucun (boutique publique) | codé |
+| 3. Synchro API | stock poussé à chaque mouvement, commandes reçues en direct | Squarespace : Commerce Advanced + clé API (webhooks : extension OAuth) ; Shopify : application personnalisée (jeton Admin API) | spec §6 |
+
+## 3. Catalogue → OrfèSync (niveaux 1 et 2)
+
+Entrée : assistant d'import, liste « Catalogue » (docs/10_IMPORT_EXPORT.md), onglet **Ma boutique en ligne** (adresse) ou fichier exporté (Squarespace : Commerce → Produits → Exporter ; Shopify : Produits → Exporter).
+
+- **Reconnaissance** du format d'après les en-têtes (`Product ID [Non Editable]` → Squarespace, `URL handle` / `Handle` → Shopify).
+- **Lignes de variantes** : sans nom de produit, elles reprennent le modèle de la ligne au-dessus (vaut aussi pour un tableau « à la main »).
+- Colonnes **jamais devinées** : type de produit, poids/dimensions d'expédition (kg, pas le poids de métal), visibilité, promotions, images, SEO.
+- **Collection** : colonne dédiée, sinon le texte entre guillemets du titre (« "Collection Y" » → Y).
+- **Catégorie** : colonne, sinon devinée sur le début du nom (« Bague… », « Mono-boucle… », « Porte clé… »).
+- **Description** HTML → texte.
+- **Stock** : chaque exemplaire devient une pièce à l'atelier (mouvement d'inventaire, docType `inventory`) ; au-delà de 10, une pièce série. « Unlimited » = aucune pièce (fabrication à la demande).
+- **Identifiants** de la boutique (produit, variante, adresse) gardés sur la déclinaison (`variant.eshop`) pour le retour §5.
+- Lecture du catalogue public : route serveur `GET /api/eshop/catalog?url=` (session requise). Squarespace : `{page}?format=json` (pages suivies, 20 max) ; Shopify : `/products.json` (sans stock, non public). https seulement, nom de domaine obligatoire (pas d'IP, pas de réseau local), 15 s et 8 Mo par page. Rien n'est conservé côté serveur ; l'adresse est mémorisée dans les réglages de l'atelier (`workshop.eshop`).
+- Après import : métal, titre, poids de référence à compléter sur les modèles (message dans l'assistant).
+
+## 4. Ventes en ligne → OrfèSync
+
+Liste importable **Ventes en ligne** (`eshopOrders`), depuis l'export des commandes (Squarespace : Commerce → Commandes → Télécharger CSV ; Shopify : Commandes → Exporter).
+
+- Une ligne par article ; les champs de la commande (date, client, paiement, statut) sont repris des lignes au-dessus.
+- Ignorées : commandes remboursées, annulées, non payées ; quantité nulle.
+- Article retrouvé par **SKU** (ou identifiant de variante), sinon par nom de modèle (+ déclinaison).
+- Pièces prises parmi celles **disponibles à l'atelier** (ni en dépôt, ni au salon, ni réservées) et **entrées avant la commande** : une pièce entrée après (import du catalogue postérieur) n'est pas celle vendue — la boutique avait déjà décompté la vente ; la ligne est alors signalée « rien à faire ».
+- Chaque commande devient un **ticket** (`posSales`, `channel: 'eshop'`, `externalRef`, acheteur) daté du jour de la commande (midi ; maintenant si la commande est du jour), avec mouvements `sale` et inscription au livre de police (contrepartie = nom de l'acheteur, référence = ticket + n° de commande). Recettes : comme une vente au comptoir.
+- **Doublons** : clé n° de commande + article + déclinaison, gardée sur le ticket (`externalKeys`) ; un réimport ne revend rien.
+- **Annulation** de l'import : contre-mouvements (pièces de retour à l'atelier) et contre-écritures au livre ; tickets retirés.
+
+À faire valider (experte-comptable, bureau de garantie) : ventes à distance au livre de police (identité de l'acheteur, adresse), date retenue (commande ou paiement), frais de port et commissions de la plateforme (non importés).
+
+## 5. OrfèSync → boutique (fichier)
+
+Menu Données du catalogue et Réglages → Boutique en ligne : **Fichier produits Squarespace** / **Shopify** (CSV virgule, UTF-8).
+
+- Une ligne par déclinaison active ; prix public TTC ; **stock = pièces disponibles à l'atelier** (pas celles en dépôt, au salon, réservées ou vendues).
+- Déclinaisons liées (identifiants repris §3) : mises à jour par la plateforme (Squarespace : ID produit/variante ; Shopify : handle + « Remplacer les produits ayant le même identifiant »).
+- Nouveaux modèles : créés **masqués / brouillon**, à compléter (photos, texte) avant publication. Les photos ne sont pas exportées.
+- Format vérifié sur l'aide officielle (2026-12-11), à confirmer par un vrai import :
+  - **Squarespace** : `Product Type` = `Physical` ; prix avec point, 2 décimales ; `Product URL` 3-200 caractères (tirets) ; titre ≤ 200 ; SKU ≤ 60 ; `Product Page` = slug d'une page boutique **existante** (déduit de l'adresse mémorisée, sinon vide = page non liée) ; `Categories` laissé vide (slugs de catégories existantes seulement) : catégorie et collection partent en `Tags` ; `Visible` Yes/No ; `Stock` entier. Même site + identifiants gardés = mise à jour ; identifiants vides = création. 10 000 produits max (7.1).
+  - **Shopify** : en-têtes du modèle actuel (sensibles à la casse) ; `Option1 name` = `Title` / `Option1 value` = `Default Title` pour un produit sans déclinaison (sinon les variantes existantes sont supprimées) ; `Status` active/draft ; `Published on online store` true/false ; `Inventory tracker` = `shopify` ; `Inventory quantity` ne vaut que pour une boutique à **un seul emplacement** ; UTF-8, fins de ligne LF, 15 Mo max.
+
+## 6. Synchro par API (niveau 3, non codé)
+
+- **Shopify** : application personnalisée créée par la créatrice (jeton Admin API, droits `read_products`, `write_inventory`, `read_orders`) ; webhooks `orders/create`, `orders/cancelled` → `/api/eshop/webhook/shopify` (HMAC) ; à chaque mouvement de pièce liée, `inventorySetQuantities` sur l'emplacement de la boutique.
+- **Squarespace** : clé API (Commerce Advanced) : `POST /1.0/commerce/inventory/adjustments` (`setFiniteOperations`, en-tête `Idempotency-Key`), `GET /1.0/commerce/orders?modifiedAfter=` en relève périodique ; webhooks `order.create` seulement via une extension OAuth (inscription Squarespace Extensions).
+- Jeton chiffré côté serveur (jamais dans la base locale), relève par le serveur, ventes déposées comme au §4 via la synchro.
+- Questions ouvertes pour Léo : prix (inclus dans les 9 € ?), formule Squarespace de l'atelier pilote, priorité Shopify vs Squarespace.
+
+## 7. Hors périmètre
+
+Photos, textes SEO, promotions, codes de réduction, frais de port, retours partiels, multi-devises, autres plateformes (fichier générique via l'import du catalogue).
