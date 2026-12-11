@@ -34,7 +34,7 @@ export function EshopCard() {
           <Button size="sm" variant="outline" onClick={() => exp('shopify')}>Fichier Shopify</Button>
         </Step>
         <p className="text-[12.5px] text-muted-foreground lg:col-span-3">
-          Synchronisation automatique (stock mis à jour à chaque vente, commandes reçues en direct) : en préparation. Elle demandera l’accès à l’API de la boutique (Squarespace : formule Commerce Advanced ; Shopify : toutes formules).
+          Tout passe par des fichiers : aucune formule particulière n’est nécessaire. Rythme conseillé : chaque semaine ou après un salon, importez les commandes (2) puis renvoyez le fichier produits (3) ; entre deux échanges, une pièce vendue ailleurs peut rester affichée en stock sur la boutique.
         </p>
       </CardBody>
     </Card>
