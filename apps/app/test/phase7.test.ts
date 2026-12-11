@@ -158,6 +158,18 @@ describe('boutique en ligne', () => {
     expect(eshopModels(store).find((r) => r.model.name.startsWith('Bague'))!.state).toBe('changed');
     // Réimport : commande reconnue
     expect(orders(csvOrders).rows[0]!.duplicateOf).toBe(sale.id);
+    // Même forcé (« importer quand même »), rien n'est vendu deux fois
+    expect(await commitImport(store, orders(csvOrders), { duplicates: 'import', source: 'bis.csv' })).toMatchObject({ created: 0, skipped: 1 });
+    expect(store.all('posSales')).toHaveLength(1);
+    // Remboursée après import : signalée (retour à enregistrer), pas ignorée en silence
+    const refunded = orders(csvOrders.replace(';paid\n1002', ';refunded\n1002'));
+    expect(refunded.rows[0]!.errors[0]).toMatch(/après son import.*retour/);
+    // Catalogue relu : chaque déclinaison est reconnue (même renommée côté boutique), aucune pièce en plus
+    const reread = prep(store, 'catalog', 'Product ID [Non Editable];Variant ID [Non Editable];Title;SKU;Option Value 1;Price;Stock\np1;v1;Bague Galet renommée;SQ1;52;75.00;2');
+    expect(reread.rows[0]!.duplicateOf).toBe(store.all('variants').find((v) => v.sku === 'SQ1')!.id);
+    const before = store.all('pieces').length;
+    await commitImport(store, reread, { duplicates: 'fill', source: 'relu.csv' });
+    expect(store.all('pieces')).toHaveLength(before);
     // Annulation : contre-mouvement, la pièce revient à l'atelier
     const batch = store.all('importBatches').find((b) => b.source === 'commandes.csv')!;
     expect(await undoImport(store, batch.id)).toEqual({ removed: 1, kept: 0 });

@@ -47,6 +47,7 @@ Entrée : assistant d'import, liste « Catalogue » (docs/10_IMPORT_EXPORT.md), 
 - **Description** HTML → texte.
 - **Stock** : chaque exemplaire devient une pièce à l'atelier (mouvement d'inventaire, docType `inventory`) ; au-delà de 10, une pièce série. « Unlimited » = aucune pièce (fabrication à la demande).
 - **Identifiants** de la boutique (produit, variante, adresse) gardés sur la déclinaison (`variant.eshop`) pour le retour §5.
+- **Doublons** : une déclinaison déjà présente est reconnue par modèle + déclinaison, **ou** par l'identifiant de variante de la boutique, **ou** par la référence (SKU) — une fiche renommée d'un côté est donc retrouvée. Catalogue lu sur une boutique : « compléter les fiches existantes » proposé par défaut ; aucune pièce n'est créée pour une déclinaison déjà présente.
 - Lecture du catalogue public : route serveur `GET /api/eshop/catalog?url=` (session requise). Squarespace : `{page}?format=json` (pages suivies, 20 max) ; Shopify : `/products.json` (sans stock, non public). https seulement, nom de domaine obligatoire (pas d'IP, pas de réseau local), 15 s et 8 Mo par page. Rien n'est conservé côté serveur ; l'adresse est mémorisée dans les réglages de l'atelier (`workshop.eshop`).
 - Après import : métal, titre, poids de référence à compléter sur les modèles (message dans l'assistant).
 
@@ -67,7 +68,8 @@ Liste importable **Ventes en ligne** (`eshopOrders`), depuis l'export des comman
 - Article retrouvé par **SKU** (ou identifiant de variante), sinon par nom de modèle (+ déclinaison).
 - Pièces prises parmi celles **disponibles à l'atelier** (ni en dépôt, ni au salon, ni réservées) et **entrées avant la commande** : une pièce entrée après (import du catalogue postérieur) n'est pas celle vendue — la boutique avait déjà décompté la vente ; la ligne est alors signalée « rien à faire ».
 - Chaque commande devient un **ticket** (`posSales`, `channel: 'eshop'`, `externalRef`, acheteur) daté du jour de la commande (midi ; maintenant si la commande est du jour), avec mouvements `sale` et inscription au livre de police (contrepartie = nom de l'acheteur, référence = ticket + n° de commande). Recettes : comme une vente au comptoir.
-- **Doublons** : clé n° de commande + article + déclinaison, gardée sur le ticket (`externalKeys`) ; un réimport ne revend rien.
+- **Doublons** : clé n° de commande + article + déclinaison (+ « #2 » si le même article figure deux fois dans la commande), gardée sur le ticket (`externalKeys`). Une ligne déjà importée n'est **jamais** revendue, même si « importer quand même » est choisi (l'option n'est pas proposée pour les ventes en ligne).
+- Commande **remboursée ou annulée après son import** : signalée (« enregistrez le retour de la pièce, ticket … »), la vente n'est pas modifiée automatiquement.
 - **Annulation** de l'import : contre-mouvements (pièces de retour à l'atelier) et contre-écritures au livre ; tickets retirés.
 
 À faire valider (experte-comptable, bureau de garantie) : ventes à distance au livre de police (identité de l'acheteur, adresse), date retenue (commande ou paiement), frais de port et commissions de la plateforme (non importés).

@@ -71,6 +71,7 @@ export function prepareTable(
   const usedKeys = new Set(cols.map(([, k]) => k));
   const fields = spec.fields.filter((f) => usedKeys.has(f.key));
   const seen = new Map<string, number>();
+  const repeats = new Map<string, number>();
   const c: BuildContext = { ...ctx, platform: ctx.platform ?? table.platform ?? detectEshop(table.headers) };
   let prev: Values | undefined;
   const rows: PreparedRow[] = table.rows.map((cells, index) => {
@@ -112,12 +113,20 @@ export function prepareTable(
       }
     }
     const meta = fin.meta ?? {};
-    const dedupeKey = spec.dedupeKey?.(record, meta);
+    let dedupeKey = spec.dedupeKey?.(record, meta);
     let duplicateOf: string | undefined;
+    if (dedupeKey && spec.repeatable) {
+      // Même article deux fois dans une commande : 2e ligne = « …#2 » (stable d'un import à l'autre)
+      const n = (repeats.get(dedupeKey) ?? 0) + 1;
+      repeats.set(dedupeKey, n);
+      if (n > 1) dedupeKey = `${dedupeKey}#${n}`;
+    }
     if (dedupeKey) {
       duplicateOf = existingKeys.get(dedupeKey) ?? (seen.has(dedupeKey) ? 'file' : undefined);
       if (!seen.has(dedupeKey)) seen.set(dedupeKey, index);
     }
+    // Autres identités (identifiant de la boutique, référence) : retrouvent une fiche renommée depuis
+    if (!duplicateOf) for (const k of spec.altKeys?.(record, meta) ?? []) if ((duplicateOf = existingKeys.get(k))) break;
     return { index, record, meta, errors, warnings, badFields, dedupeKey, duplicateOf };
   });
   return { entity, rows, fields };

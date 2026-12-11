@@ -63,6 +63,7 @@ export function existingKeys(store: LocalStore, entity: ImportTable): Map<string
   const add = (rec: Record<string, unknown> & { id: string }, meta?: Record<string, unknown>) => {
     const k = spec.dedupeKey?.(rec, meta);
     if (k && !out.has(k)) out.set(k, rec.id);
+    for (const a of spec.altKeys?.(rec, meta) ?? []) if (!out.has(a)) out.set(a, rec.id);
   };
   if (entity === 'catalog') {
     const models = new Map(store.all('models').map((m) => [m.id, m]));
@@ -275,6 +276,12 @@ export function checkAgainstStore(store: LocalStore, prepared: PreparedTable): P
   for (const m of store.all('movements')) if (m.pieceId && (lastAt.get(m.pieceId) ?? '') < m.at) lastAt.set(m.pieceId, m.at);
   const today = new Date().toLocaleDateString('sv-SE');
   for (const r of prepared.rows) {
+    // Déjà importée, remboursée ou annulée depuis : la vente reste, la pièce doit revenir par un retour
+    if (r.duplicateOf && r.duplicateOf !== 'file' && r.errors.some((e) => /remboursée|annulée/.test(e))) {
+      const sale = store.get('posSales', r.duplicateOf);
+      r.errors = [`Remboursée ou annulée après son import : enregistrez le retour de la pièce (ticket ${sale?.number ?? ''})`];
+      continue;
+    }
     if (r.errors.length || (r.duplicateOf && r.duplicateOf !== 'file')) continue;
     const v = findVariant(store, r.meta);
     if (!v) { r.errors.push('Article introuvable dans le catalogue (importez d’abord votre catalogue, avec les mêmes références)'); continue; }
@@ -302,8 +309,9 @@ export async function commitEshopOrders(store: LocalStore, prepared: PreparedTab
   const res: ImportResult = { created: 0, models: 0, updated: 0, skipped: 0, invalid: 0 };
   const byOrder = new Map<string, PreparedRow[]>();
   for (const r of prepared.rows) {
+    // Une vente en ligne n'est jamais enregistrée deux fois, quel que soit le choix fait pour les doublons
+    if (r.duplicateOf) { res.skipped++; continue; }
     if (r.errors.length || !Array.isArray(r.meta.pieceIds)) { res.invalid++; continue; }
-    if (r.duplicateOf && opts.duplicates !== 'import') { res.skipped++; continue; }
     const ref = String(r.record.externalRef);
     (byOrder.get(ref) ?? byOrder.set(ref, []).get(ref)!).push(r);
   }

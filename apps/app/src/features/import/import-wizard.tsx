@@ -461,9 +461,12 @@ function PreviewStep({ prepared, duplicates, setDuplicates }: { prepared: Prepar
         <Stat tone="warning" n={counts.duplicates} label={`déjà présente${counts.duplicates > 1 ? 's' : ''}`} />
         <Stat tone="danger" n={counts.errors} label={`en erreur (ignorée${counts.errors > 1 ? 's' : ''})`} />
       </div>
-      {counts.duplicates > 0 && (
+      {counts.duplicates > 0 && prepared.entity === 'eshopOrders' && (
+        <p className="border border-warning/30 bg-warning-soft/50 px-3 py-2 text-[13px]">{plural(counts.duplicates, 'ligne déjà importée', 'lignes déjà importées')} (même n° de commande et même article) : ignorée{counts.duplicates > 1 ? 's' : ''}, aucune vente n’est enregistrée deux fois.</p>
+      )}
+      {counts.duplicates > 0 && prepared.entity !== 'eshopOrders' && (
         <fieldset className="space-y-1.5 border p-3">
-          <legend className="px-1 text-[13px] font-medium">Lignes déjà présentes ({spec.plural.toLowerCase()} de même {prepared.entity === 'clients' ? 'e-mail ou nom' : prepared.entity === 'pieces' ? 'référence' : prepared.entity === 'expenses' ? 'date, montant et libellé' : 'nom'})</legend>
+          <legend className="px-1 text-[13px] font-medium">Lignes déjà présentes ({spec.plural.toLowerCase()} de même {prepared.entity === 'clients' ? 'e-mail ou nom' : prepared.entity === 'pieces' ? 'référence' : prepared.entity === 'expenses' ? 'date, montant et libellé' : prepared.entity === 'catalog' ? 'modèle et déclinaison, référence ou identifiant de la boutique' : 'nom'})</legend>
           {([
             ['skip', 'Les ignorer', 'Recommandé : rien n’est modifié.'],
             ['fill', 'Compléter les fiches existantes', 'Seuls les champs vides sont remplis ; rien n’est écrasé.'],
@@ -493,14 +496,15 @@ function PreviewStep({ prepared, duplicates, setDuplicates }: { prepared: Prepar
           <button key={k} type="button" onClick={() => setFilter(k)} className={cn('border px-2.5 py-1', filter === k ? 'border-primary bg-primary-soft font-medium' : 'hover:bg-muted')}>{label} <span className="text-muted-foreground">{n}</span></button>
         ))}
       </div>
-      <div className="max-h-[46dvh] overflow-auto border">
-        <table className="w-full text-[13px]">
-          <thead className="sticky top-0 bg-surface">
+      {/* Un seul défilement (celui de la fenêtre) ; l'en-tête du tableau reste visible */}
+      <div className="border">
+        <table className="w-full table-fixed text-[13px]">
+          <thead className="sticky -top-4 z-10 bg-surface sm:-top-5 shadow-[0_1px_0_var(--color-border)]">
             <tr className="border-b text-left text-[12px] text-muted-foreground">
               <th className="w-12 px-2 py-2 font-medium">Ligne</th>
-              <th className="px-2 font-medium">{spec.label}</th>
-              {cols.map((f) => <th key={f.key} className="px-2 font-medium">{f.label}</th>)}
-              <th className="px-2 font-medium">État</th>
+              <th className="w-[38%] px-2 font-medium">{spec.label}</th>
+              {cols.map((f, i) => <th key={f.key} className={cn('truncate px-2 font-medium', i > 1 && 'hidden md:table-cell', i > 0 && 'hidden sm:table-cell')}>{f.label}</th>)}
+              <th className="w-[22%] px-2 font-medium">État</th>
             </tr>
           </thead>
           <tbody className="divide-y">
@@ -509,8 +513,8 @@ function PreviewStep({ prepared, duplicates, setDuplicates }: { prepared: Prepar
               return (
                 <tr key={r.index} className={cn(s === 'error' && 'bg-danger-soft/40', s === 'duplicate' && 'bg-warning-soft/40')}>
                   <td className="px-2 py-1.5 font-mono text-[12px] text-muted-foreground">{r.index + 2}</td>
-                  <td className="max-w-56 truncate px-2 font-medium">{spec.title(r.record, r.meta)}</td>
-                  {cols.map((f) => <td key={f.key} className={cn('max-w-48 truncate px-2', r.badFields.includes(f.key) && 'font-medium text-danger')}>{cell(r, f.key)}</td>)}
+                  <td className="truncate px-2 font-medium" title={spec.title(r.record, r.meta)}>{spec.title(r.record, r.meta)}</td>
+                  {cols.map((f, i) => <td key={f.key} className={cn('truncate px-2', i > 1 && 'hidden md:table-cell', i > 0 && 'hidden sm:table-cell', r.badFields.includes(f.key) && 'font-medium text-danger')}>{cell(r, f.key)}</td>)}
                   <td className="px-2 text-[12.5px]">
                     {s === 'error' && <span className="text-danger">{r.errors.join(' · ')}</span>}
                     {s === 'duplicate' && <span>{r.duplicateOf === 'file' ? 'Répétée dans le fichier' : 'Déjà dans OrfèSync'}</span>}

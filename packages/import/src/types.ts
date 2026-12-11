@@ -90,6 +90,10 @@ export interface EntitySpec {
   finalize?(rec: Record<string, unknown>, v: Values, ctx: BuildContext): Built | void;
   /** Clé de doublon (enregistrements existants et lignes importées). */
   dedupeKey?(rec: Record<string, unknown>, meta?: Record<string, unknown>): string | undefined;
+  /** Clés secondaires comparées aux fiches existantes seulement (identifiant de boutique, référence). */
+  altKeys?(rec: Record<string, unknown>, meta?: Record<string, unknown>): string[];
+  /** Lignes identiques légitimes (même article deux fois dans une commande) : numérotées au lieu d'être des doublons. */
+  repeatable?: boolean;
   /** Valeur exportée d'un champ virtuel (`_…`). */
   exportValue?(rec: AnyRecord, key: string, ctx: ExportContext): unknown;
   /** Libellé court d'un enregistrement (aperçu, doublons). */

@@ -180,6 +180,10 @@ const catalog: EntitySpec = {
     };
   },
   dedupeKey: (r, meta) => (meta?.model ? `${norm(meta.model)}|${norm(r.label)}|${norm(r.size)}` : undefined),
+  altKeys: (r) => {
+    const e = r.eshop as { platform?: string; variantId?: string } | undefined;
+    return [...(e?.platform && e.variantId ? [`sv:${e.platform}:${norm(e.variantId)}`] : []), ...(r.sku ? [`sku:${norm(r.sku)}`] : [])];
+  },
   exportValue(rec, key, ctx) {
     const m = ctx.get('models', rec.modelId as string);
     if (key === '_model') return m?.name;
@@ -389,6 +393,7 @@ const eshopOrders: EntitySpec = {
       meta: clean({ date: date ?? undefined, email: v._email, item: s(v._item).trim(), variant: variantText(v._variant) || undefined, sku: s(v._sku).trim() || undefined, qty, priceCents: v._price }),
     };
   },
+  repeatable: true,
   dedupeKey: (r, meta) => (r.externalRef ? `o:${norm(r.externalRef)}|${norm(meta?.sku ?? meta?.item)}|${norm(meta?.variant)}` : undefined),
   title: (r, meta) => `#${s(r.externalRef)} · ${[s(meta?.item), s(meta?.variant)].filter(Boolean).join(' — ')}`,
 };

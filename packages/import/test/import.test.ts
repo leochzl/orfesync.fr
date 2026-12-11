@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as XLSX from 'xlsx';
 import {
-  ENTITIES, autoMap, decodeText, detectEntity, exportFields, formatValue, headerHash, importFields, isBlank, looksTabular, matchOption, parseBool, parseDate,
+  ENTITIES, norm, autoMap, decodeText, detectEntity, exportFields, formatValue, headerHash, importFields, isBlank, looksTabular, matchOption, parseBool, parseDate,
   parseEmail, parseFineness, parseList, parseMoney, parseNumber, parsePhone, parseWeightMg, prepareTable, readCsv, readFile, readPaste, readWorkbook, splitFullName,
   capitalizeName, templateGrid, detectEshop, fromSquarespaceJson, fromShopifyJson, squarespaceProductsGrid, shopifyProductsGrid, htmlToText, slugify, normalizeEshopTable, etsyStockGrid, toCsv, toGrid, toTable, toXlsx, fillEmpty, getPath, setPath, type BuildContext, type ExportContext, type RawTable,
 } from '../src';
@@ -419,5 +419,20 @@ describe('boutiques en ligne', () => {
 
     const g = etsyStockGrid([{ model: { id: 'm', name: 'Bague Galet' }, variant: { label: '52', sku: 'BG', pricePublicCents: 7500 }, stock: 2 }, { model: { id: 'n', name: 'Puces' }, variant: { label: 'Unique', pricePublicCents: 3000 }, stock: -1 }]);
     expect(g.rows).toEqual([['Bague Galet', '52', 'BG', '75,00', '2'], ['Puces', '', '', '30,00', '0']]);
+  });
+
+  it('doublons : identifiant de boutique ou référence d’une fiche renommée, même article deux fois dans une commande', () => {
+    const t = table(['Product ID [Non Editable]', 'Variant ID [Non Editable]', 'Title', 'SKU', 'Option Value 1', 'Price'], [
+      ['p1', 'v1', 'Bague Galet (nouveau nom)', 'X1', '52', '75'],
+      ['p2', 'v9', 'Jonc', 'J-1', '', '45'],
+      ['p3', 'v3', 'Neuf', '', '', '10'],
+    ]);
+    const p = prepareTable(t, 'catalog', autoMap(t, 'catalog'), ctx, new Map([['sv:squarespace:v1', 'var1'], [`sku:${norm('J-1')}`, 'var2']]));
+    expect(p.rows.map((r) => r.duplicateOf)).toEqual(['var1', 'var2', undefined]);
+
+    const o = table(['Order ID', 'Lineitem name', 'Lineitem sku', 'Lineitem quantity'], [['7', 'Puces', 'P', '1'], ['', 'Puces', 'P', '1'], ['', 'Puces', 'P', '1']]);
+    const po = prepareTable(o, 'eshopOrders', autoMap(o, 'eshopOrders'), ctx, new Map([['o:7|p|#2', 'sale']]));
+    expect(po.rows.map((r) => r.dedupeKey)).toEqual(['o:7|p|', 'o:7|p|#2', 'o:7|p|#3']);
+    expect(po.rows.map((r) => r.duplicateOf)).toEqual([undefined, 'sale', undefined]);
   });
 });
