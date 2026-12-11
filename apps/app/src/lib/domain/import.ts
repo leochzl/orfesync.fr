@@ -110,9 +110,19 @@ export async function commitImport(store: LocalStore, prepared: PreparedTable, o
       if (Object.keys(patch).length) (b.update(table, id, patch as never), res.updated++);
       else res.skipped++;
     };
+    const onlineDone = new Set<string>();
+    const markOnline = (id?: string) => {
+      const m = id ? store.get('models', id) : undefined;
+      if (!m || m.online || onlineDone.has(m.id)) return;
+      onlineDone.add(m.id);
+      b.update('models', m.id, { online: true });
+    };
     const filling = (r: PreparedRow) => opts.duplicates === 'fill' && r.duplicateOf && r.duplicateOf !== 'file';
     const movements: NewMovement[] = [];
     const stockPieces: { model: Model; variant: Variant; n: number }[] = [];
+    /** Ce que la boutique affiche (catalogue lu sur la boutique) : point de départ du « à mettre à jour ». */
+    const onShop: Record<string, { stock: number; priceCents: number }> = {};
+    const shopSnap = (r: PreparedRow, variantId?: string) => { if (r.meta.online && variantId) onShop[variantId] = { stock: Number(r.meta.stock ?? 0), priceCents: Number(r.record.pricePublicCents ?? 0) }; };
 
     switch (entity) {
       case 'clients':
@@ -128,17 +138,20 @@ export async function commitImport(store: LocalStore, prepared: PreparedTable, o
       case 'catalog': {
         const models = new Map<string, Model>(live(store.all('models')).map((m) => [norm(m.name), m]));
         for (const r of rows) {
+          if (r.meta.online && r.duplicateOf && r.duplicateOf !== 'file') { markOnline(store.get('variants', r.duplicateOf)?.modelId); shopSnap(r, r.duplicateOf); }
           if (filling(r)) { fill('variants', r.duplicateOf!, r.record); continue; }
           const name = String(r.meta.model);
           let model = models.get(norm(name));
+          if (model && r.meta.online) markOnline(model.id);
           if (!model) {
             model = track('models', b.insert('models', {
               name, collection: r.meta.collection as string | undefined, category: (r.meta.category as Model['category']) ?? 'autre', description: r.meta.description as string | undefined,
-              photoBlobIds: [], published: false, bom: [], laborMinutes: 0,
+              photoBlobIds: [], published: false, bom: [], laborMinutes: 0, ...(r.meta.online ? { online: true } : {}),
             }));
             models.set(norm(name), model);
           }
           const v = track('variants', b.insert('variants', { ...strip(r.record), modelId: model.id } as never));
+          shopSnap(r, v.id);
           // Stock de la boutique en ligne / du tableau : autant de pièces à l'atelier (inventaire)
           const n = Number(r.meta.stock ?? 0);
           if (n > 0) stockPieces.push({ model, variant: v, n });
@@ -196,6 +209,8 @@ export async function commitImport(store: LocalStore, prepared: PreparedTable, o
       const batch = b.insert('importBatches', { source: opts.source, startedAt: now, created, entity, updated: res.updated });
       res.batchId = batch.id;
     }
+    const w = store.get('workshop', WORKSHOP_ID);
+    if (Object.keys(onShop).length && w) b.update('workshop', WORKSHOP_ID, { eshop: { ...w.eshop, sent: { ...(w.eshop?.sent ?? {}), ...onShop } } });
   });
   return res;
 }
@@ -303,6 +318,8 @@ export async function commitEshopOrders(store: LocalStore, prepared: PreparedTab
     created.push({ table: 'posSales', id: sale.id, hlc: store.get('posSales', sale.id)!.hlc });
     res.created += rows.length;
   }
+  const w = store.get('workshop', WORKSHOP_ID);
+  if (w && !store.isReadOnly?.()) await store.update('workshop', WORKSHOP_ID, { eshop: { ...w.eshop, ordersImportedAt: new Date().toISOString() } });
   if (created.length) {
     const batch = await store.insert('importBatches', { source: opts.source, startedAt: new Date().toISOString(), created, entity: 'eshopOrders', updated: 0 } as never);
     res.batchId = (batch as { id: string }).id;
@@ -311,26 +328,7 @@ export async function commitEshopOrders(store: LocalStore, prepared: PreparedTab
 }
 
 // ------------------------------------------------------------------ export vers la boutique en ligne
-/** Lignes du fichier produits à envoyer à la boutique : prix public et pièces disponibles à l'atelier. */
-export function eshopExportRows(store: LocalStore): EshopExportRow[] {
-  const models = new Map(live(store.all('models')).filter((m) => !m.archived).map((m) => [m.id, m]));
-  const stock = new Map<string, number>();
-  for (const p of live(store.all('pieces'))) {
-    if (!p.variantId || p.reservedAt || !isAvailable(store, p)) continue;
-    stock.set(p.variantId, (stock.get(p.variantId) ?? 0) + (p.seriesQty ? pieceStates(store.all('movements'), [p], store.all('locations')).get(p.id)?.qty ?? 0 : 1));
-  }
-  return live(store.all('variants'))
-    .filter((v) => !v.archived && models.has(v.modelId))
-    .sort((a, b) => models.get(a.modelId)!.name.localeCompare(models.get(b.modelId)!.name, 'fr'))
-    .map((v) => {
-      const m = models.get(v.modelId)!;
-      return {
-        model: { id: m.id, name: m.name, description: m.description, collection: m.collection, categoryLabel: CATEGORY_LABEL[m.category] },
-        variant: { label: v.label, size: v.size, sku: v.sku, pricePublicCents: v.pricePublicCents, eshop: v.eshop },
-        stock: stock.get(v.id) ?? 0,
-      };
-    });
-}
+export { eshopExportRows } from './eshop';
 
 /**
  * Annule un import : retire ce qu'il a créé et qui n'a pas servi depuis (fiche modifiée, pièce vendue ou déplacée,

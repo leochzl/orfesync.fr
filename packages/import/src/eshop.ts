@@ -6,18 +6,23 @@
 import { norm } from './normalize';
 import type { RawTable } from './read';
 import type { EshopPlatform } from './types';
+import { matchOption } from './match';
+import { METALS } from './entities';
 
 const has = (headers: string[], ...names: string[]) => names.every((n) => headers.some((h) => norm(h) === norm(n)));
 
 /** Plateforme d'un fichier exporté, d'après ses en-têtes. */
 export function detectEshop(headers: string[]): EshopPlatform | undefined {
   if (has(headers, 'Product ID [Non Editable]') || has(headers, 'Product Page', 'Option Value 1')) return 'squarespace';
+  // Commandes Squarespace : « Order ID » + colonnes « Lineitem … » (Shopify : « Name » + « Id »)
+  if (has(headers, 'Order ID', 'Lineitem name') || has(headers, 'Channel Order Number')) return 'squarespace';
+  if (has(headers, 'TITLE', 'CURRENCY_CODE') || has(headers, 'Sale Date', 'Item Name') || has(headers, 'Sale Date', 'Buyer')) return 'etsy';
   if (has(headers, 'Handle') || has(headers, 'URL handle') || has(headers, 'Lineitem name')) return 'shopify';
   return undefined;
 }
 
 /** En-têtes d'export sans équivalent OrfèSync : poids d'expédition (kg), images, visibilité, promotions… */
-export const ESHOP_IGNORED = /^(product type( non editable)?|visible|hosted image urls?|on sale|sale price|compare at price|weight|length|width|height|product page|option(1|2|3)? name( \d)?|option name \d|image .*|variant image.*|seo .*|google shopping .*|gift card|charge tax|tax code|requires shipping|fulfillment service|inventory tracker|continue selling when out of stock|weight unit for display|weight value grams|variant grams|status|published.*|vendor|cost per item)$/;
+export const ESHOP_IGNORED = /^(currency code|materials|image\d+|variation \d (type|name|values)|product type( non editable)?|visible|hosted image urls?|on sale|sale price|compare at price|weight|length|width|height|product page|option(1|2|3)? name( \d)?|option name \d|image .*|variant image.*|seo .*|google shopping .*|gift card|charge tax|tax code|requires shipping|fulfillment service|inventory tracker|continue selling when out of stock|weight unit for display|weight value grams|variant grams|status|published.*|vendor|cost per item)$/;
 
 const money = (cents: unknown) => (typeof cents === 'number' ? (cents / 100).toFixed(2) : String(cents ?? ''));
 
@@ -65,7 +70,7 @@ export function fromShopifyJson(pages: { products?: ShProduct[] }[], name = 'Bou
 // ------------------------------------------------------------------ export vers la boutique
 export interface EshopExportRow {
   model: { id: string; name: string; description?: string; collection?: string; categoryLabel?: string };
-  variant: { label: string; size?: string; sku?: string; pricePublicCents: number; eshop?: { platform: EshopPlatform; productId?: string; variantId?: string; handle?: string } };
+  variant: { id?: string; label: string; size?: string; sku?: string; pricePublicCents: number; eshop?: { platform: EshopPlatform; productId?: string; variantId?: string; handle?: string } };
   /** Pièces disponibles à la vente en ligne (à l'atelier, non réservées). */
   stock: number;
 }
@@ -148,4 +153,37 @@ export function htmlToText(html: string): string {
     .replace(/<[^>]+>/g, '')
     .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&rsquo;/g, '’')
     .replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n\n').trim();
+}
+
+// ------------------------------------------------------------------ Etsy
+/**
+ * Annonces Etsy (Gérer ma boutique → Paramètres → Options → Télécharger les données → Annonces) : une ligne par annonce,
+ * déclinaisons listées dans « VARIATION n VALUES ». Mis au format de l'export produits : une ligne par déclinaison.
+ * Le stock d'une annonce à déclinaisons n'est pas détaillé : il n'est repris que pour les annonces sans déclinaison.
+ */
+export function normalizeEshopTable(t: RawTable): RawTable {
+  if (detectEshop(t.headers) !== 'etsy' || !has(t.headers, 'TITLE')) return t;
+  const col = (row: unknown[], name: string) => { const i = t.headers.findIndex((h) => norm(h) === norm(name)); return i < 0 ? '' : String(row[i] ?? '').trim(); };
+  const headers = ['Title', 'Description', 'Option Value 1', 'Price', 'Stock', 'SKU', 'Métal', 'Tags'];
+  const rows: RawTable['rows'] = [];
+  for (const r of t.rows) {
+    const title = col(r, 'TITLE');
+    if (!title) continue;
+    const values = [1, 2].flatMap((n) => col(r, `VARIATION ${n} VALUES`).split(',').map((x) => x.trim()).filter(Boolean));
+    const metal = col(r, 'MATERIALS').split(',').map((x) => matchOption(x, METALS)).find((x) => x && x !== 'other');
+    const metalLabel = METALS.find((m) => m.value === metal)?.label ?? '';
+    const base = [title, col(r, 'DESCRIPTION')];
+    if (!values.length) rows.push([...base, '', col(r, 'PRICE'), col(r, 'QUANTITY'), col(r, 'SKU'), metalLabel, col(r, 'TAGS')]);
+    else values.forEach((v, i) => rows.push([i ? '' : title, i ? '' : col(r, 'DESCRIPTION'), v, col(r, 'PRICE'), '', i ? '' : col(r, 'SKU'), metalLabel, i ? '' : col(r, 'TAGS')]));
+  }
+  return { ...t, headers, rows, platform: 'etsy' };
+}
+
+/**
+ * Etsy n'importe pas de fichier : liste des quantités à reporter à la main (Gérer ma boutique → Annonces),
+ * dans l'ordre alphabétique, avec la référence pour s'y retrouver.
+ */
+export function etsyStockGrid(rows: EshopExportRow[]) {
+  const headers = ['Annonce', 'Déclinaison', 'Référence (SKU)', 'Prix (€)', 'Quantité à indiquer'];
+  return { headers, rows: rows.map((r) => [r.model.name, r.variant.label !== 'Unique' ? r.variant.label : '', r.variant.sku ?? '', (r.variant.pricePublicCents / 100).toFixed(2).replace('.', ','), String(Math.max(0, r.stock))]) };
 }

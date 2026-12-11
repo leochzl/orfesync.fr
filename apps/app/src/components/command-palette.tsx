@@ -5,8 +5,7 @@ import { useMemo, useState } from 'react';
 import { Dialog as D } from 'radix-ui';
 import {
   BookLock, BookOpen, ClipboardList, Flame, Gem, Globe, Hammer, LifeBuoy, MessageCircle, Package, Receipt, ScanLine, Settings,
-  Shapes, ShoppingBag, Store, Sun, Tent, User, Users, Wallet,
-} from 'lucide-react';
+  Shapes, ShoppingBag, Store, Sun, Tent, User, Users, Wallet, ShoppingCart } from 'lucide-react';
 import { searchArticles } from '@orfesync/help';
 import { useContact } from '@/features/help/support-store';
 import { articleHref } from '@/features/help/article-view';
@@ -32,6 +31,7 @@ const PAGES: [string, string, typeof Users][] = [
   ['Clients', '/clients', Users],
   ['Confiés (dépôts en boutique)', '/confies', Store],
   ['Salons', '/salons', Tent],
+  ['Boutique en ligne (Squarespace, Shopify, Etsy)', '/boutique', ShoppingCart],
   ['Factures, devis, avoirs', '/factures', Receipt],
   ['Registres (livre de police)', '/registres', BookLock],
   ['Ma compta', '/compta', Wallet],

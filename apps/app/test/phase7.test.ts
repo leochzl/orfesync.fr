@@ -6,6 +6,7 @@ import { autoMap, prepareTable, readCsv, toGrid, type ImportTable } from '@orfes
 import { materialStock } from '@orfesync/stock';
 import { buildContext, checkAgainstStore, commitImport, eshopExportRows, existingKeys, exportContext, exportRecords, undoImport } from '@/lib/domain/import';
 import { pieceStates } from '@/lib/domain/pieces';
+import { eshopModels, markSent, setOnline } from '@/lib/domain/eshop';
 import { buildShowcasePayload } from '@/lib/domain/showcase';
 
 const base = { createdAt: '', updatedAt: '', hlc: '', deviceId: 'd' };
@@ -112,6 +113,7 @@ describe('vitrine', () => {
 describe('boutique en ligne', () => {
   it('catalogue Squarespace avec stock, commandes importées puis annulées, fichier de retour', async () => {
     const store = await LocalStore.open('test-eshop', 'd1');
+    await store.insert('workshop', { id: 'workshop', raisonSociale: 'Atelier test', hiddenModules: [] } as never).catch(() => {});
     const cat = prep(store, 'catalog', [
       'Product ID [Non Editable];Variant ID [Non Editable];Product URL;Title;SKU;Option Value 1;Price;Stock;Weight',
       'p1;v1;bague-galet;Bague Galet "Collection Rivage";SQ1;52;75.00;2;0.1',
@@ -126,8 +128,15 @@ describe('boutique en ligne', () => {
     expect(store.all('pieces')).toHaveLength(2);
     expect(store.all('movements').every((m) => m.docType === 'inventory')).toBe(true);
 
+    // Modèles lus sur la boutique : en ligne, liés, et déjà à jour (la boutique affiche ce qu'on vient d'importer)
+    expect(eshopModels(store).map((r) => r.state)).toEqual(['synced', 'synced']);
+    await markSent(store, eshopExportRows(store));
+    expect(eshopModels(store).map((r) => r.state)).toEqual(['synced', 'synced']);
+    await setOnline(store, [store.all('models').find((m) => m.name.startsWith('Mono'))!.id], false);
+    expect(eshopExportRows(store)).toHaveLength(2);
+    expect(eshopExportRows(store, { all: true })).toHaveLength(3);
     let rows = eshopExportRows(store);
-    expect(rows.map((x) => [x.variant.sku, x.stock])).toEqual([['SQ1', 2], ['SQ2', 0], ['SQ3', 0]]);
+    expect(rows.map((x) => [x.variant.sku, x.stock])).toEqual([['SQ1', 2], ['SQ2', 0]]);
 
     const orders = (text: string) => checkAgainstStore(store, prep(store, 'eshopOrders', text));
     const today = new Date().toLocaleDateString('sv-SE');
@@ -145,6 +154,8 @@ describe('boutique en ligne', () => {
     expect(new Date(sale.at).toLocaleDateString('sv-SE')).toBe(today);
     rows = eshopExportRows(store);
     expect(rows.find((x) => x.variant.sku === 'SQ1')!.stock).toBe(1);
+    // Pièce vendue : le modèle est à remettre à jour sur la boutique
+    expect(eshopModels(store).find((r) => r.model.name.startsWith('Bague'))!.state).toBe('changed');
     // Réimport : commande reconnue
     expect(orders(csvOrders).rows[0]!.duplicateOf).toBe(sale.id);
     // Annulation : contre-mouvement, la pièce revient à l'atelier

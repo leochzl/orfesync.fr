@@ -54,7 +54,7 @@
 | 5 | Numérotation continue par série ; avoir ; mentions selon statut/TVA ; restitution de matière cliente |
 | 6 | Recettes ventes / prestations ; seuils micro-BIC ; montants URSSAF ; export CSV comptable |
 | 7 | Import CSV catalogue / clients (remplacé par l’import / export Excel de toutes les listes, docs/10_IMPORT_EXPORT.md) ; payload de vitrine minimal |
-| 7 bis | Boutique en ligne Squarespace / Shopify : catalogue (fichier ou adresse), ventes en ligne, fichier produits de retour (docs/11_ESHOP.md) ; synchro API à valider |
+| 7 bis | Boutique en ligne Squarespace / Shopify / Etsy (module, page unique) : catalogue (fichier ou adresse), ventes en ligne, fichier produits de retour (docs/11_ESHOP.md) ; synchro API à valider |
 
 ## Hors feuille de route (v1.1)
 Import e-shop (Squarespace, Shopify, Etsy), photos détourées, déclaration annuelle garantie pré-remplie, rappels clientes, multi-utilisateurs.

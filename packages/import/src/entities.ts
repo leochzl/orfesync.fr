@@ -7,7 +7,7 @@
 import { isPrecious, METAL_LABEL, type Metal } from '@orfesync/metals';
 import { htmlToText } from './eshop';
 import { matchOption } from './match';
-import { isBlank, norm, parseNumber, splitFullName } from './normalize';
+import { isBlank, norm, parseDate, parseNumber, splitFullName } from './normalize';
 import type { AnyRecord, EntitySpec, EnumOption, ExportContext, FieldSpec, FieldType, ImportTable, Values } from './types';
 
 const f = (key: string, label: string, type: FieldType, synonyms: string[] = [], extra: Partial<FieldSpec> = {}): FieldSpec => ({ key, label, type, synonyms, ...extra });
@@ -18,7 +18,7 @@ const clean = <T extends Record<string, unknown>>(x: T) => Object.fromEntries(Ob
 // ------------------------------------------------------------------ énumérations communes
 export const METALS: EnumOption[] = [
   o('au', 'Or', 'or jaune', 'or rose', 'or blanc', 'or gris', 'gold', 'au', 'vermeil'),
-  o('ag', 'Argent', 'argent massif', 'argent 925', 'argent sterling', 'sterling', 'silver', 'ag'),
+  o('ag', 'Argent', 'sterling silver', 'argent massif', 'argent 925', 'argent sterling', 'sterling', 'silver', 'ag'),
   o('pt', 'Platine', 'platinum', 'pt'),
   o('pd', 'Palladium', 'pd'),
   o('brass', 'Laiton', 'laiton dore', 'brass', 'bronze', 'fantaisie', 'plaque or', 'plaque', 'gold filled', 'gold-filled'),
@@ -174,6 +174,7 @@ const catalog: EntitySpec = {
       warnings,
       meta: clean({
         model, collection: s(v._collection).trim() || quoted || undefined, category, stock: stockN ? Math.round(stockN) : undefined,
+        online: ctx.platform ? true : undefined,
         description: (/<[a-z]/i.test(s(v._description)) ? htmlToText(s(v._description)) : s(v._description).trim()) || undefined,
       }),
     };
@@ -339,33 +340,43 @@ const suppliers: EntitySpec = {
 };
 
 // ------------------------------------------------------------------ ventes en ligne
+/** Date d'une commande : Etsy écrit mois/jour/année, les autres jour/mois ou ISO. */
+function parseOrderDate(raw: unknown, platform?: string): string | null | undefined {
+  const us = platform === 'etsy' && typeof raw === 'string' ? raw.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/) : null;
+  if (us) return parseDate(`${us[3]!.length === 2 ? `20${us[3]}` : us[3]}-${us[1]!.padStart(2, '0')}-${us[2]!.padStart(2, '0')}`);
+  return parseDate(raw);
+}
+/** « Taille:52,Couleur:Argent » (Etsy) ou « Taille: 52 » → « 52 Argent ». */
+const variantText = (raw: unknown) => s(raw).split(/[,;\n]/).map((x) => x.replace(/^[^:]{1,30}:\s*/, '').trim()).filter(Boolean).join(' ').trim();
+
 const eshopOrders: EntitySpec = {
   table: 'eshopOrders',
   label: 'Article vendu',
   plural: 'Ventes en ligne',
-  description: 'Commandes de votre boutique en ligne (export Squarespace, Shopify…) : les pièces vendues sortent du stock.',
+  description: 'Commandes de votre boutique en ligne (export Squarespace, Shopify, Etsy…) : les pièces vendues sortent du stock.',
   detect: ['commandes', 'orders', 'ventes', 'ventes en ligne', 'e shop', 'eshop'],
   fields: [
-    f('externalRef', 'N° de commande', 'text', ['n de commande', 'numero de commande', 'commande', 'order id', 'order number', 'order', 'name', 'order no'], { required: true, example: '1042' }),
-    f('_date', 'Date', 'date', ['date', 'date de commande', 'created at', 'paid at', 'order date', 'date de paiement'], { example: '05/12/2026' }),
-    f('buyerName', 'Client', 'text', ['client', 'cliente', 'billing name', 'shipping name', 'nom', 'customer', 'acheteur'], { example: 'Camille Durand' }),
+    f('externalRef', 'N° de commande', 'text', ['n de commande', 'numero de commande', 'commande', 'order id', 'order number', 'order', 'name', 'order no', 'receipt id'], { required: true, example: '1042' }),
+    f('_date', 'Date', 'text', ['date', 'date de commande', 'paid at', 'created at', 'order date', 'date de paiement', 'sale date', 'date paid'], { hint: 'Fichier Etsy : mois/jour/année', example: '05/12/2026' }),
+    f('buyerName', 'Client', 'text', ['client', 'cliente', 'billing name', 'shipping name', 'nom', 'customer', 'acheteur', 'buyer', 'ship name', 'full name'], { example: 'Camille Durand' }),
     f('_email', 'E-mail', 'email', ['email', 'e mail', 'mail', 'courriel'], { example: 'camille.durand@example.fr' }),
-    f('_item', 'Article', 'text', ['article', 'lineitem name', 'product name', 'produit', 'item', 'designation', 'line item name'], { required: true, example: 'Créoles Lune' }),
-    f('_variant', 'Déclinaison', 'text', ['declinaison', 'lineitem variant', 'variant', 'variante', 'taille', 'lineitem options'], { example: 'Argent' }),
+    f('_item', 'Article', 'text', ['article', 'lineitem name', 'product name', 'produit', 'item', 'designation', 'line item name', 'item name', 'title'], { required: true, example: 'Créoles Lune' }),
+    f('_variant', 'Déclinaison', 'text', ['declinaison', 'lineitem variant', 'variant', 'variante', 'taille', 'lineitem options', 'variations'], { example: 'Argent' }),
     f('_sku', 'Référence (SKU)', 'text', ['sku', 'lineitem sku', 'reference', 'ref'], { hint: 'Retrouve la déclinaison du catalogue', example: 'CRL-AG' }),
     f('_qty', 'Quantité', 'int', ['quantite', 'lineitem quantity', 'quantity', 'qte', 'qty'], { example: 1 }),
-    f('_price', 'Prix unitaire TTC', 'money', ['prix', 'lineitem price', 'prix unitaire', 'unit price', 'price'], { example: '69' }),
-    f('method', 'Paiement', 'enum', ['paiement', 'payment method', 'moyen de paiement', 'gateway', 'mode de paiement'], {
-      options: [...PAYMENT.map((x) => (x.value === 'card' ? { ...x, synonyms: [...(x.synonyms ?? []), 'stripe', 'shopify payments', 'square', 'apple pay', 'google pay', 'credit card'] } : x))],
-      hint: 'Vide = carte',
-    }),
-    f('_status', 'Statut du paiement', 'text', ['financial status', 'payment status', 'statut', 'statut du paiement', 'etat'], { hint: 'Remboursée, annulée : ignorée' }),
+    f('_price', 'Prix unitaire TTC', 'money', ['prix', 'lineitem price', 'prix unitaire', 'unit price', 'price', 'item price'], { example: '69' }),
+    f('_method', 'Paiement', 'text', ['paiement', 'payment method', 'moyen de paiement', 'gateway', 'mode de paiement', 'payment type'], { hint: 'Virement, chèque, espèces reconnus ; tout le reste = carte (paiement en ligne)' }),
+    f('_status', 'Statut du paiement', 'text', ['financial status', 'payment status', 'statut', 'statut du paiement', 'etat', 'status'], { hint: 'Remboursée, annulée : ignorée' }),
     f('_canceled', 'Annulée le', 'text', ['canceled at', 'cancelled at', 'annulee le', 'annulation']),
   ],
-  inherit: { by: 'externalRef', keys: ['_date', 'buyerName', '_email', 'method', '_status', '_canceled'] },
+  inherit: { by: 'externalRef', keys: ['_date', 'buyerName', '_email', '_method', '_status', '_canceled'] },
   defaults: () => ({ method: 'card' }),
-  finalize(rec, v) {
+  finalize(rec, v, ctx) {
     const errors: string[] = [];
+    const date = parseOrderDate(v._date, ctx.platform);
+    if (date === null) errors.push(`Date illisible « ${s(v._date).slice(0, 30)} »`);
+    const m = matchOption(v._method, PAYMENT);
+    rec.method = m === 'transfer' || m === 'cash' || m === 'cheque' ? m : 'card';
     const status = norm(v._status);
     if (/refunded|rembours|voided|annul|cancel|failed|echou/.test(status) && !/partial|partiel/.test(status)) errors.push('Commande remboursée ou annulée : ignorée');
     else if (!isBlank(v._canceled)) errors.push('Commande annulée : ignorée');
@@ -375,7 +386,7 @@ const eshopOrders: EntitySpec = {
     if (typeof rec.externalRef === 'string') rec.externalRef = rec.externalRef.replace(/^#/, '').trim();
     return {
       errors,
-      meta: clean({ date: v._date, email: v._email, item: s(v._item).trim(), variant: s(v._variant).trim() || undefined, sku: s(v._sku).trim() || undefined, qty, priceCents: v._price }),
+      meta: clean({ date: date ?? undefined, email: v._email, item: s(v._item).trim(), variant: variantText(v._variant) || undefined, sku: s(v._sku).trim() || undefined, qty, priceCents: v._price }),
     };
   },
   dedupeKey: (r, meta) => (r.externalRef ? `o:${norm(r.externalRef)}|${norm(meta?.sku ?? meta?.item)}|${norm(meta?.variant)}` : undefined),

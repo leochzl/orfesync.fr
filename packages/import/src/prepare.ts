@@ -71,7 +71,7 @@ export function prepareTable(
   const usedKeys = new Set(cols.map(([, k]) => k));
   const fields = spec.fields.filter((f) => usedKeys.has(f.key));
   const seen = new Map<string, number>();
-  const c: BuildContext = { ...ctx, platform: ctx.platform ?? detectEshop(table.headers) };
+  const c: BuildContext = { ...ctx, platform: ctx.platform ?? table.platform ?? detectEshop(table.headers) };
   let prev: Values | undefined;
   const rows: PreparedRow[] = table.rows.map((cells, index) => {
     const values: Values = {};

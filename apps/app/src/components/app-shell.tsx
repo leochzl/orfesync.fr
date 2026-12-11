@@ -4,8 +4,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Sun, Gem, ShoppingBag, Flame, Hammer, Shapes, Package, ClipboardList, Users, Store, Tent, Receipt, BookLock, Wallet, Globe,
-  Settings, Search, Plus, ChevronsLeft, ChevronDown, Menu as MenuIcon, ScanLine, LifeBuoy, LogOut, FilePlus2, PackagePlus,
-} from 'lucide-react';
+  Settings, Search, Plus, ChevronsLeft, ChevronDown, Menu as MenuIcon, ScanLine, LifeBuoy, LogOut, FilePlus2, PackagePlus, ShoppingCart } from 'lucide-react';
 import { useData } from '@/lib/data';
 import { useAccount, trialDaysLeft, isReadOnly } from '@/lib/account';
 import { useWorkshop, useTable } from '@/lib/hooks';
@@ -70,6 +69,7 @@ const NAV_GROUPS: { title?: string; items: { href: string; label: string; icon: 
       { href: '/clients', label: 'Clients', icon: Users },
       { href: '/confies', label: 'Confiés', icon: Store, badge: 'deposits' },
       { href: '/salons', label: 'Salons', icon: Tent },
+      { href: '/boutique', label: 'Boutique en ligne', icon: ShoppingCart },
       { href: '/factures', label: 'Factures', icon: Receipt, badge: 'unpaid' },
     ],
   },

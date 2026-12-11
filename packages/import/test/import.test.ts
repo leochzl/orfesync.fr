@@ -3,7 +3,7 @@ import * as XLSX from 'xlsx';
 import {
   ENTITIES, autoMap, decodeText, detectEntity, exportFields, formatValue, headerHash, importFields, isBlank, looksTabular, matchOption, parseBool, parseDate,
   parseEmail, parseFineness, parseList, parseMoney, parseNumber, parsePhone, parseWeightMg, prepareTable, readCsv, readFile, readPaste, readWorkbook, splitFullName,
-  capitalizeName, templateGrid, detectEshop, fromSquarespaceJson, fromShopifyJson, squarespaceProductsGrid, shopifyProductsGrid, htmlToText, slugify, toCsv, toGrid, toTable, toXlsx, fillEmpty, getPath, setPath, type BuildContext, type ExportContext, type RawTable,
+  capitalizeName, templateGrid, detectEshop, fromSquarespaceJson, fromShopifyJson, squarespaceProductsGrid, shopifyProductsGrid, htmlToText, slugify, normalizeEshopTable, etsyStockGrid, toCsv, toGrid, toTable, toXlsx, fillEmpty, getPath, setPath, type BuildContext, type ExportContext, type RawTable,
 } from '../src';
 
 let n = 0;
@@ -373,5 +373,51 @@ describe('boutiques en ligne', () => {
     expect(sq.rows[3]![8]).toBe('Variante');
     expect(sh.rows[3]![9]).toBe('Variante');
     expect(slugify('Créoles « Lune » été')).toBe('creoles-lune-ete');
+  });
+
+  it('commandes Squarespace : champs de la commande sur la 1re ligne seulement', () => {
+    const t = table(['Order ID', 'Email', 'Financial Status', 'Paid at', 'Created at', 'Lineitem quantity', 'Lineitem name', 'Lineitem price', 'Lineitem sku', 'Lineitem variant', 'Billing Name', 'Shipping Name', 'Cancelled at', 'Payment Method'], [
+      ['00012', 'c@example.fr', 'PAID', '2026-12-05 10:12:00 +0100', '2026-12-05', '1', 'Bague Galet', '75.00', 'SQ1', 'Taille: 52', 'Camille D.', 'Camille D.', '', 'PAYPAL'],
+      ['', '', '', '', '', '1', 'Puces', '30.00', 'SQ9', '', '', '', '', ''],
+    ]);
+    expect(detectEshop(t.headers)).toBe('squarespace');
+    const p = prepareTable(t, 'eshopOrders', autoMap(t, 'eshopOrders'), ctx);
+    expect(p.rows[0]!.errors).toEqual([]);
+    expect(p.rows[1]!.record).toMatchObject({ externalRef: '00012', buyerName: 'Camille D.', method: 'transfer' });
+    expect(p.rows[0]!.meta).toMatchObject({ date: '2026-12-05', variant: '52' });
+    expect(p.rows[1]!.meta.date).toBe('2026-12-05');
+  });
+
+  it('Etsy : annonces dépliées par déclinaison, commandes en mois/jour/année, liste de stock', () => {
+    const listings = table(['TITLE', 'DESCRIPTION', 'PRICE', 'CURRENCY_CODE', 'QUANTITY', 'TAGS', 'MATERIALS', 'IMAGE1', 'VARIATION 1 TYPE', 'VARIATION 1 NAME', 'VARIATION 1 VALUES', 'SKU'], [
+      ['Bague Galet', 'Martelée', '75.00', 'EUR', '3', 'bague,argent', 'Argent sterling,Laiton', 'https://x', 'Taille', 'Taille', '52,54', 'BG'],
+      ['Puces Écume', '', '30.00', 'EUR', '2', '', 'Laiton', '', '', '', '', ''],
+      ['', '', '', '', '', '', '', '', '', '', '', ''],
+    ]);
+    expect(detectEshop(listings.headers)).toBe('etsy');
+    const n = normalizeEshopTable(listings);
+    expect(n.rows).toEqual([
+      ['Bague Galet', 'Martelée', '52', '75.00', '', 'BG', 'Argent', 'bague,argent'],
+      ['', '', '54', '75.00', '', '', 'Argent', ''],
+      ['Puces Écume', '', '', '30.00', '2', '', 'Laiton', ''],
+    ]);
+    expect(normalizeEshopTable(table(['Nom'], [['x']])).headers).toEqual(['Nom']);
+    const p = prepareTable(n, 'catalog', autoMap(n, 'catalog'), ctx);
+    expect(p.rows[1]!.record).toMatchObject({ label: '54', metal: 'ag' });
+    expect(p.rows[1]!.meta).toMatchObject({ model: 'Bague Galet', online: true });
+    expect(p.rows[2]!.meta.stock).toBe(2);
+
+    const orders = table(['Sale Date', 'Item Name', 'Buyer', 'Quantity', 'Price', 'Order ID', 'Variations', 'Payment Type', 'SKU'], [
+      ['12/05/26', 'Bague Galet', 'Inès L.', '1', '75.00', '3301', 'Taille:52', 'online_cc', 'BG'],
+      ['13/05/26', 'Puces', 'X', '1', '30', '3302', '', '', ''],
+    ]);
+    expect(detectEshop(orders.headers)).toBe('etsy');
+    const o = prepareTable(orders, 'eshopOrders', autoMap(orders, 'eshopOrders'), ctx);
+    expect(o.rows[0]!.meta).toMatchObject({ date: '2026-12-05', variant: '52', sku: 'BG' });
+    expect(o.rows[0]!.record).toMatchObject({ externalRef: '3301', buyerName: 'Inès L.', method: 'card' });
+    expect(o.rows[1]!.errors[0]).toMatch(/Date illisible/);
+
+    const g = etsyStockGrid([{ model: { id: 'm', name: 'Bague Galet' }, variant: { label: '52', sku: 'BG', pricePublicCents: 7500 }, stock: 2 }, { model: { id: 'n', name: 'Puces' }, variant: { label: 'Unique', pricePublicCents: 3000 }, stock: -1 }]);
+    expect(g.rows).toEqual([['Bague Galet', '52', 'BG', '75,00', '2'], ['Puces', '', '', '30,00', '0']]);
   });
 });

@@ -25,11 +25,14 @@ export const MODULE_LABEL: Record<AppModule, string> = {
   registres: 'Registres légaux',
   compta: 'Ma compta',
   vitrine: 'Ma vitrine',
+  boutique: 'Boutique en ligne',
 };
 
 /** Atelier « fantaisie » : fontes et registres masqués d'office (docs/4_UI_UX.md §3). */
-export function hiddenModules(w: Pick<Workshop, 'hiddenModules' | 'preciousMetals'>): Set<AppModule> {
+export function hiddenModules(w: Pick<Workshop, 'hiddenModules' | 'preciousMetals' | 'eshop'>): Set<AppModule> {
   const s = new Set<AppModule>(w.hiddenModules ?? []);
+  // Boutique en ligne : module à activer (tous les ateliers ne vendent pas en ligne)
+  if (!w.eshop?.enabled) s.add('boutique');
   if (!w.preciousMetals) {
     s.add('fontes');
     s.add('registres');
@@ -45,6 +48,7 @@ const MODULE_PATH: Record<AppModule, string> = {
   registres: '/registres',
   compta: '/compta',
   vitrine: '/vitrine',
+  boutique: '/boutique',
 };
 export const isHiddenPath = (href: string, hidden: Set<AppModule>) => [...hidden].some((m) => href === MODULE_PATH[m] || href.startsWith(MODULE_PATH[m] + '/'));
 

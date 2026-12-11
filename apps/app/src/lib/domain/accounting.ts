@@ -46,7 +46,8 @@ export function financePosSales(sales: readonly PosSale[]): FinancePosSale[] {
     .filter((s) => !s.deletedAt)
     .map((s) => ({
       id: s.id,
-      ref: s.number,
+      // Vente en ligne : le n° de commande de la boutique suit le n° de ticket (rapprochement avec les virements de la plateforme)
+      ref: s.channel === 'eshop' && s.externalRef ? `${s.number} · en ligne n° ${s.externalRef}` : s.number,
       at: s.at.slice(0, 10),
       lines: [
         ...s.lines.map((l) => ({ label: l.label, nature: 'sale' as const, priceCents: l.priceCents, pieceId: l.pieceId })),

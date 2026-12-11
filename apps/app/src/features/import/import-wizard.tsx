@@ -5,8 +5,7 @@ import { toast } from 'sonner';
 import { AlertTriangle, ArrowLeft, ArrowRight, Check, CheckCircle2, ClipboardPaste, Download, FileSpreadsheet, FileUp, Globe, Loader2, Sparkles, Undo2 } from 'lucide-react';
 import {
   ENTITIES, IMPORTABLE, autoMap, detectEntity, headerHash, importFields, readFile, readPaste, prepareTable,
-  type ColumnMapping, type ImportTable, type PreparedRow, type PreparedTable, type RawTable,
-} from '@orfesync/import';
+  type ColumnMapping, type ImportTable, type PreparedRow, type PreparedTable, type RawTable, detectEshop, normalizeEshopTable } from '@orfesync/import';
 import { Dialog, DialogContent, DialogFooter } from '@/components/ui/overlay';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/card';
@@ -68,8 +67,12 @@ function Wizard() {
   const [error, setError] = useState<string>();
   const [reading, setReading] = useState(false);
 
-  const chooseTable = (t: RawTable, e = entity) => {
-    const target = e ?? detectEntity(t).entity ?? undefined;
+  const chooseTable = (raw: RawTable, e = entity) => {
+    // Annonces Etsy : une ligne par annonce → une ligne par déclinaison
+    const t = normalizeEshopTable(raw);
+    const target = e ?? (t.platform ? (detectEntity(t).entity === 'eshopOrders' ? 'eshopOrders' : 'catalog') : detectEntity(t).entity) ?? undefined;
+    // Catalogue venu d'une boutique : les modèles déjà présents sont complétés (liens vers la boutique)
+    if (target === 'catalog' && (t.platform || detectEshop(t.headers))) setDuplicates('fill');
     setTable(t);
     setEntity(target);
     if (!target) return setStep('mapping');
@@ -234,7 +237,7 @@ function SourceStep({ entity, setEntity, fixed, startMode, reading, error, onFil
   const paste = mode === 'paste';
   const w = useWorkshop();
   const [shopUrl, setShopUrl] = useState(w.eshop?.url ?? '');
-  const shopOk = !entity || entity === 'catalog';
+  const shopOk = (!entity || entity === 'catalog') && w.eshop?.platform !== 'etsy';
   const [text, setText] = useState('');
   const html = useRef<string | undefined>(undefined);
   const input = useRef<HTMLInputElement>(null);

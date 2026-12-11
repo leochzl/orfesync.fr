@@ -1,4 +1,4 @@
-# 11 — Boutique en ligne (Squarespace, Shopify)
+# 11 — Boutique en ligne (Squarespace, Shopify, Etsy)
 
 > Statut : niveaux 1 et 2 codés (2026-12-11), **à valider par Léo et à tester avec l'atelier pilote**. Niveau 3 (synchro par API) : spec seulement, **écarté pour l'atelier pilote** (pas de formule Commerce Advanced) ; le pilotage passe par les fichiers.
 
@@ -22,6 +22,19 @@ Le stock est donc tenu deux fois : dans la boutique et dans la tête (ou le carn
 | 2. Catalogue public | OrfèSync lit la page boutique par son adresse | aucun (boutique publique) | codé |
 | 3. Synchro API | stock poussé à chaque mouvement, commandes reçues en direct | Squarespace : Commerce Advanced + clé API (webhooks : extension OAuth) ; Shopify : application personnalisée (jeton Admin API) | spec §6 |
 
+## 2 bis. Expérience : un module, une page
+
+- **Module facultatif** « Boutique en ligne » (Réglages → Mes modules, ou carte Import & export) : désactivé par défaut, l'app reste courte pour qui ne vend pas en ligne. Activé : entrée dans le menu Ventes.
+- **Première fois** (2 écrans) : choisir la plateforme (Squarespace, Shopify, Etsy) → récupérer le catalogue (adresse de la boutique, export produits, ou « mon catalogue est déjà dans OrfèSync »).
+- **Page Boutique en ligne** ensuite, tout au même endroit :
+  1. *Ventes en ligne → OrfèSync* : bouton « Importer les commandes », date du dernier import, « Où cliquer ? » propre à la plateforme ;
+  2. *OrfèSync → boutique* : nombre de modèles en ligne et **à envoyer**, bouton du fichier au format de la plateforme, « Où cliquer ? » ;
+  - onglet **Produits** : interrupteur « En ligne » par modèle (seuls ceux-là partent dans le fichier), filtres En ligne / À ajouter / À mettre à jour / Hors ligne, « tout mettre en ligne / tout retirer » sur la sélection affichée ;
+  - onglet **Ventes en ligne** : commandes importées, total du mois (compté dans les recettes).
+- **États d'un modèle** : *Hors ligne* ; *À ajouter* (en ligne, jamais sur la boutique) ; *À mettre à jour* (prix ou pièces disponibles différents du dernier fichier envoyé, ou de ce qui a été lu sur la boutique) ; *À jour*. Le dernier envoi est mémorisé par déclinaison (`workshop.eshop.sent`).
+- Rythme proposé : chaque semaine et après chaque salon, 1 puis 2.
+- Compta : le ticket d'une vente en ligne porte « en ligne n° {commande} » dans le livre des recettes (rapprochement avec les virements de la plateforme).
+
 ## 3. Catalogue → OrfèSync (niveaux 1 et 2)
 
 Entrée : assistant d'import, liste « Catalogue » (docs/10_IMPORT_EXPORT.md), onglet **Ma boutique en ligne** (adresse) ou fichier exporté (Squarespace : Commerce → Produits → Exporter ; Shopify : Produits → Exporter).
@@ -37,11 +50,19 @@ Entrée : assistant d'import, liste « Catalogue » (docs/10_IMPORT_EXPORT.md), 
 - Lecture du catalogue public : route serveur `GET /api/eshop/catalog?url=` (session requise). Squarespace : `{page}?format=json` (pages suivies, 20 max) ; Shopify : `/products.json` (sans stock, non public). https seulement, nom de domaine obligatoire (pas d'IP, pas de réseau local), 15 s et 8 Mo par page. Rien n'est conservé côté serveur ; l'adresse est mémorisée dans les réglages de l'atelier (`workshop.eshop`).
 - Après import : métal, titre, poids de référence à compléter sur les modèles (message dans l'assistant).
 
+### Etsy (formats à confirmer sur un vrai fichier : l'aide Etsy ne publie pas les en-têtes)
+
+- Annonces : « Télécharger les données → Annonces » (`TITLE`, `DESCRIPTION`, `PRICE`, `QUANTITY`, `TAGS`, `MATERIALS`, `VARIATION n VALUES`, `SKU`…) : une ligne par annonce, dépliée en une ligne par valeur de déclinaison ; le métal est deviné dans `MATERIALS` ; le stock n'est repris que sans déclinaison (non détaillé sinon).
+- Commandes : « Articles commandés » (`Sale Date` au format **mois/jour/année**, `Item Name`, `Buyer`, `Quantity`, `Price`, `Order ID`, `Variations` « Taille:52 », `SKU`).
+- Retour : Etsy n'importe pas de fichier → **liste des quantités à reporter** (annonce, déclinaison, SKU, prix, quantité).
+
 ## 4. Ventes en ligne → OrfèSync
 
 Liste importable **Ventes en ligne** (`eshopOrders`), depuis l'export des commandes (Squarespace : Commerce → Commandes → Télécharger CSV ; Shopify : Commandes → Exporter).
 
 - Une ligne par article ; les champs de la commande (date, client, paiement, statut) sont repris des lignes au-dessus.
+- Squarespace (aide officielle, déc. 2026) : `Order ID`, `Email`, `Financial Status`, `Paid at`, …, `Created at`, `Lineitem quantity`, `Lineitem name`, `Lineitem price`, `Lineitem sku`, `Lineitem variant`, `Billing Name`, …, `Cancelled at`, `Payment Method` ; champs de la commande sur la **première ligne seulement**. Shopify : `Name`, `Financial Status`, `Lineitem …`, `Billing Name`.
+- Paiement : virement, chèque, espèces reconnus ; tout le reste (carte, PayPal, Apple Pay, paiement Etsy…) = carte.
 - Ignorées : commandes remboursées, annulées, non payées ; quantité nulle.
 - Article retrouvé par **SKU** (ou identifiant de variante), sinon par nom de modèle (+ déclinaison).
 - Pièces prises parmi celles **disponibles à l'atelier** (ni en dépôt, ni au salon, ni réservées) et **entrées avant la commande** : une pièce entrée après (import du catalogue postérieur) n'est pas celle vendue — la boutique avait déjà décompté la vente ; la ligne est alors signalée « rien à faire ».

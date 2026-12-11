@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '@/components/ui/overlay';
 import { useData } from '@/lib/data';
 import { downloadTemplate, exportEntity } from './export';
-import { exportForEshop, eshopExportOpts } from './eshop';
+import { useRouter } from 'next/navigation';
 import { useWorkshop } from '@/lib/hooks';
 import { entityForPath, useImportWizard } from './store';
 
@@ -20,6 +20,7 @@ const ImportWizard = dynamic(() => import('./import-wizard').then((m) => m.Impor
 export function DataMenu({ entity, records, label = true }: { entity: ImportTable; records?: AnyRecord[]; label?: boolean }) {
   const open = useImportWizard((s) => s.openWizard);
   const w = useWorkshop();
+  const router = useRouter();
   const spec = ENTITIES[entity];
   const doExport = async (format: 'xlsx' | 'csv') => {
     const n = await exportEntity(entity, format, records);
@@ -38,7 +39,7 @@ export function DataMenu({ entity, records, label = true }: { entity: ImportTabl
             <MenuLabel>Importer : {spec.plural.toLowerCase()}</MenuLabel>
             <MenuItem onSelect={() => open({ entity, mode: 'file' })}><FileUp /> Depuis un fichier Excel ou CSV</MenuItem>
             <MenuItem onSelect={() => open({ entity, mode: 'paste' })}><ClipboardPaste /> Coller un tableau</MenuItem>
-            {entity === 'catalog' && <MenuItem onSelect={() => open({ entity, mode: 'shop' })}><Globe /> Depuis ma boutique en ligne</MenuItem>}
+            {entity === 'catalog' && w.eshop?.enabled && w.eshop.platform !== 'etsy' && <MenuItem onSelect={() => open({ entity, mode: 'shop' })}><Globe /> Depuis ma boutique en ligne</MenuItem>}
             <MenuItem onSelect={() => void downloadTemplate(entity)}><Download /> Modèle Excel à remplir</MenuItem>
             <MenuSeparator />
           </>
@@ -46,15 +47,10 @@ export function DataMenu({ entity, records, label = true }: { entity: ImportTabl
         <MenuLabel>Exporter{records ? ' la liste affichée' : ''}</MenuLabel>
         <MenuItem onSelect={() => void doExport('xlsx')}><FileSpreadsheet /> Excel (.xlsx)</MenuItem>
         <MenuItem onSelect={() => void doExport('csv')}><FileText /> CSV (point-virgule)</MenuItem>
-        {entity === 'catalog' && (
+        {entity === 'catalog' && w.eshop?.enabled && (
           <>
             <MenuSeparator />
-            <MenuLabel>Vers ma boutique en ligne (prix et stock)</MenuLabel>
-            {(['squarespace', 'shopify'] as const).map((pl) => (
-              <MenuItem key={pl} onSelect={() => { if (!exportForEshop(pl, eshopExportOpts(w))) toast.info('Aucun modèle à exporter.'); }}>
-                <ShoppingBag /> Fichier produits {pl === 'shopify' ? 'Shopify' : 'Squarespace'}
-              </MenuItem>
-            ))}
+            <MenuItem onSelect={() => router.push('/boutique')}><ShoppingBag /> Boutique en ligne : produits, ventes</MenuItem>
           </>
         )}
       </MenuContent>

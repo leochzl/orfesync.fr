@@ -32,7 +32,7 @@ export interface Address {
 
 // ---------------------------------------------------------------- Atelier
 /** Modules facultatifs du menu (Réglages › Mes modules). */
-export type AppModule = 'fontes' | 'commandes' | 'confies' | 'salons' | 'registres' | 'compta' | 'vitrine';
+export type AppModule = 'fontes' | 'commandes' | 'confies' | 'salons' | 'registres' | 'compta' | 'vitrine' | 'boutique';
 
 export interface Workshop extends BaseRecord {
   raisonSociale: string;
@@ -75,7 +75,8 @@ export interface Workshop extends BaseRecord {
   /** Prénom de la personne qui tient l'atelier (accueil « Bonjour, Jeanne »). */
   ownerFirstName?: string;
   /** Boutique en ligne de l'atelier (lecture du catalogue public, exports). */
-  eshop?: { platform: EshopPlatform; url: string };
+  /** Boutique en ligne (docs/11_ESHOP.md) : module activé, plateforme, dates des derniers échanges de fichiers. */
+  eshop?: EshopSettings;
   onboardedAt?: IsoDateTime;
 }
 
@@ -167,6 +168,8 @@ export interface Model extends BaseRecord {
   archived?: boolean;
   /** Préfixe des références de pièces (« TRL » → TRL-26A-0001). Déduit du nom s'il est absent. */
   refPrefix?: string;
+  /** Vendu sur la boutique en ligne : inclus dans le fichier produits. */
+  online?: boolean;
 }
 
 export interface Variant extends BaseRecord {
@@ -188,7 +191,16 @@ export interface Variant extends BaseRecord {
   eshop?: EshopLink;
 }
 
-export type EshopPlatform = 'squarespace' | 'shopify';
+export type EshopPlatform = 'squarespace' | 'shopify' | 'etsy';
+export interface EshopSettings {
+  enabled?: boolean;
+  platform?: EshopPlatform;
+  url?: string;
+  ordersImportedAt?: IsoDateTime;
+  productsExportedAt?: IsoDateTime;
+  /** Prix et stock envoyés lors du dernier fichier produits, par déclinaison (« à mettre à jour »). */
+  sent?: Record<Id, { stock: number; priceCents: number }>;
+}
 export interface EshopLink {
   platform: EshopPlatform;
   productId?: string;

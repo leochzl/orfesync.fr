@@ -80,6 +80,7 @@ export function ModulesSettings() {
   const { w, save } = useDraft();
   const hidden = new Set(w.hiddenModules ?? []);
   const toggle = (m: AppModule, show: boolean) => {
+    if (m === 'boutique') return void save({ eshop: { ...w.eshop, enabled: show }, hiddenModules: [...hidden].filter((x) => x !== 'boutique') });
     const next = new Set(hidden);
     if (show) next.delete(m);
     else next.add(m);
@@ -93,8 +94,8 @@ export function ModulesSettings() {
           const forced = !w.preciousMetals && (m === 'fontes' || m === 'registres');
           return (
             <div key={m} className="flex items-center justify-between gap-3">
-              <span className="text-[14px]">{MODULE_LABEL[m]}{forced && <span className="ml-2 text-[12px] text-muted-foreground">masqué (atelier fantaisie)</span>}</span>
-              <Switch checked={!forced && !hidden.has(m)} onCheckedChange={(v) => !forced && toggle(m, v)} />
+              <span className="text-[14px]">{MODULE_LABEL[m]}{m === 'boutique' && <span className="ml-2 text-[12px] text-muted-foreground">Squarespace, Shopify, Etsy</span>}{forced && <span className="ml-2 text-[12px] text-muted-foreground">masqué (atelier fantaisie)</span>}</span>
+              <Switch checked={!forced && (m === 'boutique' ? !!w.eshop?.enabled : !hidden.has(m))} onCheckedChange={(v) => !forced && toggle(m, v)} />
             </div>
           );
         })}

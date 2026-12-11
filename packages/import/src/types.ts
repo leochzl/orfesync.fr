@@ -7,7 +7,7 @@ import type { Id } from '@orfesync/db-local';
 export type ImportTable = 'clients' | 'catalog' | 'materials' | 'pieces' | 'expenses' | 'suppliers' | 'eshopOrders' | 'orders' | 'invoices';
 
 /** Boutique en ligne reconnue d'après les en-têtes (docs/11_ESHOP.md). */
-export type EshopPlatform = 'squarespace' | 'shopify';
+export type EshopPlatform = 'squarespace' | 'shopify' | 'etsy';
 
 export type FieldType =
   | 'text' | 'longtext' | 'date' | 'int' | 'number' | 'money' | 'bool' | 'enum' | 'list' | 'phone' | 'email'
