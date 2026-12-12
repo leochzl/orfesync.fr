@@ -8,8 +8,9 @@
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "orfesync-app" }],
   // Domaines : créés automatiquement au déploiement (DNS + certificat), la zone orfesync.fr doit être active sur le compte.
-  "routes": [{ "pattern": "app.orfesync.fr", "custom_domain": true }],
-  "workers_dev": false,
+  // Test : pas encore de domaine, adresses *.workers.dev. Au passage sur orfesync.fr, remettre :
+  // "routes": [{ "pattern": "app.orfesync.fr", "custom_domain": true }], "workers_dev": false, et les URL https://(app.|management.)orfesync.fr ci-dessous.
+  "workers_dev": true,
   "preview_urls": false,
   // Journaux : nos console.error seulement. Pas de journal par requête (adresses d'agendas, en-têtes des relais
   // Nextcloud / ICS) : rien de ce qui transite par les relais ne doit être conservé (docs/8_CONFORMITE.md §0 bis).
@@ -18,9 +19,9 @@
   "triggers": { "crons": ["0 * * * *", "30 6 * * *"] },
   // Variables non secrètes (les secrets : node scripts/cf-secrets.mjs app)
   "vars": {
-    "NEXT_PUBLIC_WEB_URL": "https://orfesync.fr",
-    "NEXT_PUBLIC_APP_URL": "https://app.orfesync.fr",
-    "NEXT_PUBLIC_ADMIN_URL": "https://management.orfesync.fr",
-    "BETTER_AUTH_URL": "https://app.orfesync.fr"
+    "NEXT_PUBLIC_WEB_URL": "https://orfesync-web.leo-chuzel.workers.dev",
+    "NEXT_PUBLIC_APP_URL": "https://orfesync-app.leo-chuzel.workers.dev",
+    "NEXT_PUBLIC_ADMIN_URL": "https://orfesync-admin.leo-chuzel.workers.dev",
+    "BETTER_AUTH_URL": "https://orfesync-app.leo-chuzel.workers.dev"
   }
 }

@@ -50,7 +50,8 @@ export function createAuth(o: AuthOptions) {
     advanced: {
       useSecureCookies: prod,
       cookiePrefix: o.cookiePrefix ?? 'orfesync',
-      crossSubDomainCookies: prod && o.crossSubDomain ? { enabled: true, domain: 'orfesync.fr' } : undefined,
+      // Cookie partagé sur *.orfesync.fr seulement quand l'app y est servie (pas sur *.workers.dev, suffixe public).
+      crossSubDomainCookies: prod && o.crossSubDomain && /(^|\.)orfesync\.fr$/.test(new URL(o.appUrl).hostname) ? { enabled: true, domain: 'orfesync.fr' } : undefined,
     },
     session: { expiresIn: 60 * 60 * 24 * 30, updateAge: 60 * 60 * 24 },
     rateLimit: { enabled: true, window: 60, max: 30 },

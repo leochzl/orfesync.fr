@@ -7,14 +7,15 @@
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "orfesync-admin" }],
   // Domaines : créés automatiquement au déploiement (DNS + certificat), la zone orfesync.fr doit être active sur le compte.
-  "routes": [{ "pattern": "management.orfesync.fr", "custom_domain": true }],
-  "workers_dev": false,
+  // Test : pas encore de domaine, adresses *.workers.dev. Au passage sur orfesync.fr, remettre :
+  // "routes": [{ "pattern": "management.orfesync.fr", "custom_domain": true }], "workers_dev": false, et les URL https://(app.|management.)orfesync.fr ci-dessous.
+  "workers_dev": true,
   "preview_urls": false,
   "observability": { "enabled": true },
   // Variables non secrètes (les secrets : node scripts/cf-secrets.mjs admin)
   "vars": {
-    "NEXT_PUBLIC_WEB_URL": "https://orfesync.fr",
-    "NEXT_PUBLIC_APP_URL": "https://app.orfesync.fr",
-    "NEXT_PUBLIC_ADMIN_URL": "https://management.orfesync.fr"
+    "NEXT_PUBLIC_WEB_URL": "https://orfesync-web.leo-chuzel.workers.dev",
+    "NEXT_PUBLIC_APP_URL": "https://orfesync-app.leo-chuzel.workers.dev",
+    "NEXT_PUBLIC_ADMIN_URL": "https://orfesync-admin.leo-chuzel.workers.dev"
   }
 }
