@@ -53,7 +53,7 @@ Conventions : montants en **centimes** (entiers), poids en **milligrammes** (ent
 | `sale` | X → outside | **Oui** (vente d'ouvrage en métal précieux) | Vente sur salon, par facture, déclarée par une boutique |
 | `return` | outside → workshop | Oui si métal précieux | Retour client, échange |
 | `assay_out` / `assay_in` | workshop ↔ assay_office | **Oui** (livraison / réception garantie) | Envoi au poinçonnage |
-| `adjustment` | X ↔ outside | Non (sauf métal précieux : à valider) | Inventaire : écart constaté, motif obligatoire |
+| `adjustment` | X ↔ outside | Non (sauf métal précieux : à valider) | Inventaire : écart constaté, motif obligatoire. Pièce manquante retrouvée : **contre-mouvement** de la sortie « manquante » (`reverses`), + `transfer` vers l'emplacement choisi s'il diffère (`pieceFoundMovements`, `packages/stock`) ; contre-écriture au livre si la sortie y figurait |
 
 ### 2.5 Fonte, catalogue, fabrication
 
@@ -63,7 +63,7 @@ Conventions : montants en **centimes** (entiers), poids en **milligrammes** (ent
 | `model` | name, collection, category (collier, bracelet, bague, boucle, cheville, porte-clés…), description, photos[], published (vitrine), bom [{materialId, qty}] par défaut, laborMinutes | Une pièce unique = un modèle à une déclinaison |
 | `variant` | modelId, label, size, metal, fineness, finish, refWeightMg, bom override, laborMinutes override, pricePublic, pricePro, priceMode (`manual` \| `computed`), sku | « Triple lien — T54 — argent 925 » |
 | `production_batch` | number, at, lines [{variantId, qty}], materialsUsed [{materialId, weightMg \| qty}], laborMinutes, extraCosts, status, costPerUnit (calculé) | À la validation, génère `consumption` + `production` et les `piece` |
-| `piece` | ref (unique, lisible : `CAP-24-0137`), qrPayload, variantId, batchId?, locationId (calculé), status (calculé : `workshop` \| `consigned` \| `fair` \| `reserved` \| `sold` \| `missing`), realWeightMg, pricePublic, pricePro, costPrice, hallmarked (bool), photos[] | Suivi à l'unité ; `qty > 1` possible pour des séries sans étiquette (fantaisie) |
+| `piece` | ref (unique, lisible : `CAP-24-0137`), qrPayload, variantId, batchId?, locationId (calculé), status (calculé : `workshop` \| `consigned` \| `fair` \| `reserved` \| `sold` \| `missing`), realWeightMg, pricePublic, pricePro, costPrice, hallmarked (bool), photos[], labelPrintedAt? (dernière impression d'étiquette confirmée), labelPriceCents? (prix public imprimé, absent si étiquette sans prix) | Suivi à l'unité ; `qty > 1` possible pour des séries sans étiquette (fantaisie). Étiquette « à imprimer » : pièce en stock sans `labelPrintedAt`, ou dont `pricePublic` ≠ `labelPriceCents` (« prix changé depuis l'étiquette ») |
 
 ### 2.6 Ventes
 
@@ -82,7 +82,7 @@ Conventions : montants en **centimes** (entiers), poids en **milligrammes** (ent
 |---|---|---|
 | `registry_entry` | seq (par appareil-série), at, movementId, kind (`entry` \| `exit`), désignation, metal, fineness, weightMg, counterparty snapshot (nom, adresse, pièce d'identité), price, payment, prevHash, hash, reverses? | `6_REGISTRES_LEGAUX.md` ; écrit automatiquement, jamais modifié |
 | `certificate` | pieceId, number, issuedAt, contenu figé | PDF |
-| `bank_line`, `expense`, `receipt` | repris d'OrthoSync Ma compta (relevé, dépenses, justificatifs) | Natures de charges refaites |
+| `bank_line`, `expense`, `receipt` | repris d’OrthoSync Ma compta (relevé, dépenses, justificatifs) | Natures de charges refaites ; relevé : `12_RELEVE_BANCAIRE.md` |
 | `blob` | sha256, mime, bytes, thumb | Photos, PDF, pièces d'identité |
 | `outbox` | kind, payload, status | Envois en attente (e-mail, publication) hors ligne |
 

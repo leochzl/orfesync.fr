@@ -109,6 +109,33 @@ export const DEMO = {
     total: 14,
   },
 
+  /**
+   * Boutique en ligne (portable, station 10 ; section d'accueil). Échanges par fichiers (docs/11_ESHOP.md) :
+   * commandes importées dans OrfèSync, fichier produits renvoyé à la boutique.
+   */
+  eshop: {
+    platform: 'WooCommerce',
+    lastImport: '9 déc.',
+    orders: 3,
+    online: 18,
+    toSend: 3,
+    month: { count: 6, total: '512,00 €' },
+    products: [
+      { model: 'Créoles « Lices »', variant: 'Ag 925', price: '74,00 €', left: 2, state: 'ok' },
+      { model: 'Jonc martelé', variant: 'T54', price: '89,00 €', left: 1, state: 'update' },
+      { model: 'Bague triple anneau', variant: 'T52', price: '96,00 €', left: 0, state: 'update' },
+      { model: 'Pendentif grain d’argent', variant: '—', price: '68,00 €', left: 3, state: 'add' },
+      { model: 'Mono-boucle goutte', variant: 'Ag 925', price: '38,00 €', left: 4, state: 'ok' },
+      { model: 'Alliance sur mesure', variant: '—', price: 'sur devis', left: 0, state: 'off' },
+    ] as { model: string; variant: string; price: string; left: number; state: 'ok' | 'update' | 'add' | 'off' }[],
+    /** Commandes importées (section d'accueil). */
+    sales: [
+      { n: '#1042', what: 'Jonc martelé T54', who: 'Lucie M.', price: '89,00 €' },
+      { n: '#1043', what: 'Bague triple anneau T52', who: 'Hélène T.', price: '96,00 €' },
+      { n: '#1044', what: 'Créoles « Lices »', who: 'Sarah K.', price: '74,00 €' },
+    ],
+  },
+
   /** Livre de police (portable, station 7, et registre en 3D). Format à faire valider par le bureau de garantie. */
   registry: [
     { n: '2026-088', date: '09/12', kind: 'Fonte', what: 'Fonte n° 12 → lingot', metal: 'Ag 925', grams: '41,32 g', who: '—', idDoc: '—', price: '—' },

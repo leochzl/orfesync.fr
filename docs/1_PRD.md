@@ -58,7 +58,7 @@ Sidebar groupée comme OrthoSync. Chaque module optionnel est masquable (Réglag
 
 | Groupe | Module | Ce qu'on y fait | Masquable |
 |---|---|---|---|
-| Accueil | **Ma journée** | Commandes à avancer, dépôts à échéance, factures impayées, salon à venir, alerte stock matière, déclaration URSSAF du mois | Non |
+| Accueil | **Ma journée** | Commandes à avancer, dépôts à échéance, factures à relancer (J+7, J+15, J+30), salon à venir, alerte stock matière, déclaration URSSAF du mois | Non |
 | Atelier | **Matières** | Métaux par titre (or 750/585/375, argent 925/999, laiton, inox…), fournitures à l'unité, stock et valeur au cours | Non |
 | Atelier | **Achats & récupérations** | Achat fournisseur, achat de vieux bijoux à un particulier, matière confiée par une cliente | Non |
 | Atelier | **Fontes** | Lot de fonte : entrées → sortie au titre obtenu, perte au feu calculée | Oui (auto masqué en fantaisie) |

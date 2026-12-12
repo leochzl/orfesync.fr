@@ -1,5 +1,5 @@
 /**
- * Boutiques en ligne (docs/11_ESHOP.md) : reconnaissance des exports Squarespace et Shopify,
+ * Boutiques en ligne (docs/11_ESHOP.md) : reconnaissance des exports Squarespace, Shopify, WooCommerce et Etsy,
  * lecture du catalogue public (JSON) et fichiers d'export au format de chaque plateforme.
  * Rien ici ne fait d'appel réseau : la lecture du catalogue public passe par le serveur de l'app.
  */
@@ -13,6 +13,8 @@ const has = (headers: string[], ...names: string[]) => names.every((n) => header
 
 /** Plateforme d'un fichier exporté, d'après ses en-têtes. */
 export function detectEshop(headers: string[]): EshopPlatform | undefined {
+  // WooCommerce : exportateur de produits (en-têtes anglais ou traduits), statistiques des commandes
+  if (isWooProducts(headers) || isWooOrders(headers)) return 'woocommerce';
   if (has(headers, 'Product ID [Non Editable]') || has(headers, 'Product Page', 'Option Value 1')) return 'squarespace';
   // Commandes Squarespace : « Order ID » + colonnes « Lineitem … » (Shopify : « Name » + « Id »)
   if (has(headers, 'Order ID', 'Lineitem name') || has(headers, 'Channel Order Number')) return 'squarespace';
@@ -155,13 +157,139 @@ export function htmlToText(html: string): string {
     .replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n\n').trim();
 }
 
+// ------------------------------------------------------------------ WooCommerce
+// Formats à confirmer sur de vrais fichiers (docs/11_ESHOP.md §3) : l'exportateur de produits écrit ses en-têtes
+// dans la langue de l'administration WordPress (anglais ou français), d'où les deux libellés pour chaque colonne.
+const WOO = {
+  id: ['ID'], type: ['Type'], sku: ['SKU', 'UGS'], name: ['Name', 'Nom'], short: ['Short description', 'Description courte'], desc: ['Description'],
+  stock: ['Stock'], regular: ['Regular price', 'Tarif régulier', 'Prix régulier'], cats: ['Categories', 'Catégories'], parent: ['Parent'],
+  attr1: ['Attribute 1 value(s)', 'Valeur(s) de l’attribut 1', 'Valeurs de l’attribut 1'], attr2: ['Attribute 2 value(s)', 'Valeur(s) de l’attribut 2', 'Valeurs de l’attribut 2'],
+  // statistiques → commandes (« Télécharger ») : une ligne par commande, produits listés dans une cellule
+  order: ['Order #', 'Commande n°', 'N° de commande', 'Commande'], date: ['Date'], status: ['Status', 'État', 'Statut'], customer: ['Customer', 'Client'],
+  products: ['Product(s)', 'Produit(s)'], items: ['Items sold', 'Articles vendus'], net: ['Net sales', 'Ventes nettes', 'Net Sales'],
+};
+const anyOf = (headers: string[], names: string[]) => names.some((n) => has(headers, n));
+function isWooProducts(headers: string[]) { return anyOf(headers, WOO.regular) && anyOf(headers, WOO.type) && anyOf(headers, WOO.parent); }
+function isWooOrders(headers: string[]) { return anyOf(headers, WOO.products) && anyOf(headers, WOO.items); }
+
+/** Lecteur de colonnes tolérant (plusieurs libellés possibles). */
+function reader(t: RawTable) {
+  const idx = (names: string[]) => { for (const n of names) { const i = t.headers.findIndex((h) => norm(h) === norm(n)); if (i >= 0) return i; } return -1; };
+  const cache = new Map<string[], number>();
+  return (row: unknown[], names: string[]) => {
+    let i = cache.get(names);
+    if (i === undefined) { i = idx(names); cache.set(names, i); }
+    return i < 0 ? '' : String(row[i] ?? '').trim();
+  };
+}
+/** « Bijoux > Bagues, Nouveautés » → « Bagues ». */
+const wooCategory = (raw: string) => raw.split(',')[0]?.split('>').pop()?.trim() ?? '';
+/** Prix WooCommerce : « 75 », « 75.00 » ou « 75,00 » selon la boutique. */
+const wooPrice = (raw: string) => raw.replace(/\s/g, '');
+
+/**
+ * Export produits WooCommerce (Produits → Exporter) → une ligne par déclinaison, au format commun :
+ * produit variable = son nom, puis ses variations (rattachées par « Parent » : id:123 ou référence du parent).
+ * Produits groupés et externes ignorés.
+ */
+function normalizeWooProducts(t: RawTable): RawTable {
+  const c = reader(t);
+  const headers = ['Title', 'Description', 'Option Value 1', 'Price', 'Stock', 'SKU', 'Categories', 'Product ID', 'Variant ID'];
+  const rows: RawTable['rows'] = [];
+  const typeOf = (r: unknown[]) => norm(c(r, WOO.type));
+  const variations = t.rows.filter((r) => /\bvariation\b/.test(typeOf(r)));
+  const used = new Set<unknown[]>();
+  const value = (r: unknown[]) => [c(r, WOO.attr1), c(r, WOO.attr2)].filter(Boolean).join(' ');
+  const text = (r: unknown[]) => (c(r, WOO.short) || c(r, WOO.desc)).replace(/\\n/g, '\n');
+  for (const r of t.rows) {
+    const type = typeOf(r), name = c(r, WOO.name);
+    if (!name || /\bvariation\b|grouped|groupe|external|externe/.test(type)) continue;
+    const id = c(r, WOO.id), sku = c(r, WOO.sku), cat = wooCategory(c(r, WOO.cats));
+    if (/variable/.test(type)) {
+      const kids = variations.filter((v) => { const p = norm(c(v, WOO.parent)); return (id && p === norm(`id:${id}`)) || (sku && p === norm(sku)); });
+      kids.forEach((v, i) => {
+        used.add(v);
+        rows.push([i ? '' : name, i ? '' : text(r), value(v) || c(v, WOO.name).replace(name, '').replace(/^\s*[-–]\s*/, ''), wooPrice(c(v, WOO.regular) || c(r, WOO.regular)), c(v, WOO.stock), c(v, WOO.sku), i ? '' : cat, id, c(v, WOO.id)]);
+      });
+      if (kids.length) continue;
+    }
+    rows.push([name, text(r), '', wooPrice(c(r, WOO.regular)), c(r, WOO.stock), sku, cat, id, id]);
+  }
+  // variations dont le parent n'est pas dans le fichier : leur nom porte celui du modèle (« Bague Lune - 52 »)
+  for (const v of variations) {
+    if (used.has(v)) continue;
+    const [model, ...rest] = c(v, WOO.name).split(/\s[-–]\s/);
+    rows.push([model ?? '', '', value(v) || rest.join(' '), wooPrice(c(v, WOO.regular)), c(v, WOO.stock), c(v, WOO.sku), '', c(v, WOO.parent).replace(/^id:/i, ''), c(v, WOO.id)]);
+  }
+  return { ...t, headers, rows, platform: 'woocommerce' };
+}
+
+/**
+ * Statistiques → Commandes de WooCommerce (bouton « Télécharger ») : une ligne par commande, produits dans une cellule.
+ * Dépliée en une ligne par produit. Les quantités par produit ne sont pas détaillées : un seul produit = tous les
+ * articles vendus, au prix net ; plusieurs produits = un de chaque, au prix du catalogue.
+ */
+function normalizeWooOrders(t: RawTable): RawTable {
+  const c = reader(t);
+  const headers = ['Order ID', 'Date', 'Customer', 'Item', 'Quantity', 'Price', 'Status'];
+  const rows: RawTable['rows'] = [];
+  for (const r of t.rows) {
+    const ref = c(r, WOO.order).replace(/^#/, '');
+    const products = c(r, WOO.products).split(/,\s+(?=\S)/).map((x) => x.trim()).filter(Boolean);
+    if (!ref || !products.length) continue;
+    const items = Math.max(1, Math.round(Number(c(r, WOO.items).replace(',', '.')) || 1));
+    const net = Number(c(r, WOO.net).replace(/[^\d,.-]/g, '').replace(',', '.'));
+    const single = products.length === 1;
+    products.forEach((p) => rows.push([ref, c(r, WOO.date), c(r, WOO.customer), p, String(single ? items : 1), single && net > 0 ? (net / items).toFixed(2) : '', c(r, WOO.status)]));
+  }
+  return { ...t, headers, rows, platform: 'woocommerce' };
+}
+
+/**
+ * Fichier d'import produits WooCommerce (Produits → Importer, cocher « Mettre à jour les produits existants ») :
+ * en-têtes anglais, reconnus par l'importateur quelle que soit la langue. Seuls prix, stock, nom et déclinaisons
+ * sont écrits : descriptions, photos et catégories de la boutique ne sont jamais écrasées.
+ * Produits liés (identifiants repris d'un import WooCommerce) : mis à jour ; nouveaux : créés en brouillon.
+ */
+export function wooProductsGrid(rows: EshopExportRow[], opts: { optionName?: string } = {}) {
+  const headers = ['ID', 'Type', 'SKU', 'Name', 'Published', 'In stock?', 'Stock', 'Regular price', 'Parent', 'Attribute 1 name', 'Attribute 1 value(s)', 'Attribute 1 visible', 'Attribute 1 global'];
+  const out: string[][] = [];
+  const price = (r: EshopExportRow) => (r.variant.pricePublicCents / 100).toFixed(2);
+  const stock = (r: EshopExportRow) => [r.stock > 0 ? '1' : '0', String(Math.max(0, r.stock))];
+  for (const group of groupByModel(rows)) {
+    const woo = (r: EshopExportRow) => (r.variant.eshop?.platform === 'woocommerce' ? r.variant.eshop : undefined);
+    const linked = group.find((r) => woo(r)?.productId);
+    const published = linked ? '1' : '-1';
+    const withOptions = group.length > 1 || group.some((r) => optionValue(r.variant));
+    const m = group[0]!.model;
+    if (!withOptions) {
+      const r = group[0]!;
+      out.push([woo(r)?.variantId ?? woo(r)?.productId ?? '', 'simple', r.variant.sku ?? '', m.name, published, ...stock(r), price(r), '', '', '', '', '']);
+      continue;
+    }
+    const name = optionNameOf(group, opts.optionName);
+    const productId = linked ? woo(linked)!.productId! : '';
+    // nouveau produit variable : référence de parent propre à OrfèSync, pour y rattacher les variations
+    const parentSku = productId ? '' : `OS-${slugify(m.name).slice(0, 40) || m.id.slice(0, 8)}`;
+    const values = group.map((r) => optionValue(r.variant) || r.variant.label);
+    out.push([productId, 'variable', parentSku, m.name, published, '', '', '', '', name, values.join(', '), '1', '0']);
+    group.forEach((r, i) => {
+      out.push([woo(r)?.productId === productId && woo(r)?.variantId !== productId ? woo(r)?.variantId ?? '' : '', 'variation', r.variant.sku ?? '', `${m.name} - ${values[i]}`, '1', ...stock(r), price(r), productId ? `id:${productId}` : parentSku, name, values[i]!, '', '0']);
+    });
+  }
+  return { headers, rows: out };
+}
+
 // ------------------------------------------------------------------ Etsy
 /**
- * Annonces Etsy (Gérer ma boutique → Paramètres → Options → Télécharger les données → Annonces) : une ligne par annonce,
+ * Exports à remettre au format commun avant l'import : produits et commandes WooCommerce (voir plus haut), puis
+ * annonces Etsy (Gérer ma boutique → Paramètres → Options → Télécharger les données → Annonces) : une ligne par annonce,
  * déclinaisons listées dans « VARIATION n VALUES ». Mis au format de l'export produits : une ligne par déclinaison.
  * Le stock d'une annonce à déclinaisons n'est pas détaillé : il n'est repris que pour les annonces sans déclinaison.
  */
 export function normalizeEshopTable(t: RawTable): RawTable {
+  if (isWooProducts(t.headers)) return normalizeWooProducts(t);
+  if (isWooOrders(t.headers)) return normalizeWooOrders(t);
   if (detectEshop(t.headers) !== 'etsy' || !has(t.headers, 'TITLE')) return t;
   const col = (row: unknown[], name: string) => { const i = t.headers.findIndex((h) => norm(h) === norm(name)); return i < 0 ? '' : String(row[i] ?? '').trim(); };
   const headers = ['Title', 'Description', 'Option Value 1', 'Price', 'Stock', 'SKU', 'Métal', 'Tags'];

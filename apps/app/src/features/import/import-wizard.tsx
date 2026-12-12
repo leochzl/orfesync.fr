@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { AlertTriangle, ArrowLeft, ArrowRight, Check, CheckCircle2, ClipboardPaste, Download, FileSpreadsheet, FileUp, Globe, Loader2, Sparkles, Undo2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ArrowRight, Check, CheckCircle2, ClipboardPaste, Download, FileSpreadsheet, FileUp, Globe, Loader2, Printer, Sparkles, Undo2 } from 'lucide-react';
 import {
   ENTITIES, IMPORTABLE, autoMap, detectEntity, headerHash, importFields, readFile, readPaste, prepareTable,
   type ColumnMapping, type ImportTable, type PreparedRow, type PreparedTable, type RawTable, detectEshop, normalizeEshopTable } from '@orfesync/import';
@@ -15,7 +15,7 @@ import { db } from '@/lib/data';
 import { buildContext, checkAgainstStore, commitImport, existingKeys, undoImport, type DuplicateMode, type ImportResult } from '@/lib/domain/import';
 import { useWorkshop } from '@/lib/hooks';
 import { Input } from '@/components/ui/input';
-import { readEshopCatalog } from './eshop';
+import { PLATFORM_GUIDE, readEshopCatalog } from './eshop';
 import { cn } from '@/lib/utils';
 import { downloadGrid, downloadTemplate } from './export';
 import { ENTITY_ROUTE, useImportWizard, type StartMode } from './store';
@@ -204,6 +204,7 @@ function Wizard() {
         {step === 'done' && result && entity && (
           <DoneStep result={result} entity={entity} prepared={prepared} table={table} fileName={fileName}
             onOpen={() => { close(); router.push(ENTITY_ROUTE[entity]); }}
+            onLabels={(href) => { close(); router.push(href); }}
             onUndo={async () => {
               if (!result.batchId) return;
               const r = await undoImport(db(), result.batchId);
@@ -237,7 +238,7 @@ function SourceStep({ entity, setEntity, fixed, startMode, reading, error, onFil
   const paste = mode === 'paste';
   const w = useWorkshop();
   const [shopUrl, setShopUrl] = useState(w.eshop?.url ?? '');
-  const shopOk = (!entity || entity === 'catalog') && w.eshop?.platform !== 'etsy';
+  const shopOk = (!entity || entity === 'catalog') && (!w.eshop?.platform || PLATFORM_GUIDE[w.eshop.platform].readsUrl);
   const [text, setText] = useState('');
   const html = useRef<string | undefined>(undefined);
   const input = useRef<HTMLInputElement>(null);
@@ -547,9 +548,11 @@ function ImportButton({ prepared, duplicates, label, onRun }: { prepared: Prepar
 }
 
 // =================================================================== 4. terminé
-function DoneStep({ result, entity, prepared, table, fileName, onOpen, onUndo }: { result: ImportResult; entity: ImportTable; prepared?: PreparedTable; table?: RawTable; fileName?: string; onOpen(): void; onUndo(): Promise<void> }) {
+function DoneStep({ result, entity, prepared, table, fileName, onOpen, onLabels, onUndo }: { result: ImportResult; entity: ImportTable; prepared?: PreparedTable; table?: RawTable; fileName?: string; onOpen(): void; onLabels(href: string): void; onUndo(): Promise<void> }) {
   const spec = ENTITIES[entity];
   const errors = prepared?.rows.filter((r) => r.errors.length) ?? [];
+  // Pièces créées (liste de pièces, ou stock d'un catalogue) : proposer leurs étiquettes
+  const labelCount = result.batchId ? (entity === 'pieces' ? result.created : result.pieces ?? 0) : 0;
   // Lignes en erreur telles qu'elles étaient dans le fichier, avec la raison : à corriger puis réimporter
   const downloadErrors = async () => {
     if (!table) return;
@@ -577,6 +580,7 @@ function DoneStep({ result, entity, prepared, table, fileName, onOpen, onUndo }:
       <div className="flex flex-wrap justify-center gap-2">
         <Button onClick={onOpen}>Voir {spec.plural.toLowerCase()} <ArrowRight /></Button>
         {errors.length > 0 && <Button variant="outline" onClick={downloadErrors}><Download /> Lignes à corriger (Excel)</Button>}
+        {labelCount > 0 && <Button variant="outline" onClick={() => onLabels(`/pieces/etiquettes?import=${result.batchId}`)}><Printer /> Imprimer les étiquettes de ces {labelCount.toLocaleString('fr-FR')} pièce{labelCount > 1 ? 's' : ''}</Button>}
         {result.batchId && result.created > 0 && <Button variant="ghost" onClick={onUndo}><Undo2 /> Annuler cet import</Button>}
       </div>
       {result.batchId && <p className="text-[12.5px] text-muted-foreground">Vous pourrez aussi l’annuler plus tard depuis Réglages → Import & export.{result.updated ? ' Les fiches complétées ne sont pas annulées.' : ''}</p>}

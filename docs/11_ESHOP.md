@@ -1,4 +1,4 @@
-# 11 — Boutique en ligne (Squarespace, Shopify, Etsy)
+# 11 — Boutique en ligne (Squarespace, Shopify, WooCommerce, Etsy)
 
 > Statut : niveaux 1 et 2 codés (2026-12-11), **à valider par Léo et à tester avec l'atelier pilote**. Niveau 3 (synchro par API) : spec seulement, **écarté pour l'atelier pilote** (pas de formule Commerce Advanced) ; le pilotage passe par les fichiers.
 
@@ -25,7 +25,7 @@ Le stock est donc tenu deux fois : dans la boutique et dans la tête (ou le carn
 ## 2 bis. Expérience : un module, une page
 
 - **Module facultatif** « Boutique en ligne » (Réglages → Mes modules, ou carte Import & export) : désactivé par défaut, l'app reste courte pour qui ne vend pas en ligne. Activé : entrée dans le menu Ventes.
-- **Première fois** (2 écrans) : choisir la plateforme (Squarespace, Shopify, Etsy) → récupérer le catalogue (adresse de la boutique, export produits, ou « mon catalogue est déjà dans OrfèSync »).
+- **Première fois** (2 écrans) : choisir la plateforme (Squarespace, Shopify, WooCommerce, Etsy) → récupérer le catalogue (adresse de la boutique — Squarespace, Shopify, Etsy —, export produits, ou « mon catalogue est déjà dans OrfèSync »).
 - **Page Boutique en ligne** ensuite, tout au même endroit :
   1. *Ventes en ligne → OrfèSync* : bouton « Importer les commandes », date du dernier import, « Où cliquer ? » propre à la plateforme ;
   2. *OrfèSync → boutique* : nombre de modèles en ligne et **à envoyer**, bouton du fichier au format de la plateforme, « Où cliquer ? » ;
@@ -50,6 +50,16 @@ Entrée : assistant d'import, liste « Catalogue » (docs/10_IMPORT_EXPORT.md), 
 - **Doublons** : une déclinaison déjà présente est reconnue par modèle + déclinaison, **ou** par l'identifiant de variante de la boutique, **ou** par la référence (SKU) — une fiche renommée d'un côté est donc retrouvée. Catalogue lu sur une boutique : « compléter les fiches existantes » proposé par défaut ; aucune pièce n'est créée pour une déclinaison déjà présente.
 - Lecture du catalogue public : route serveur `GET /api/eshop/catalog?url=` (session requise). Squarespace : `{page}?format=json` (pages suivies, 20 max) ; Shopify : `/products.json` (sans stock, non public). https seulement, nom de domaine obligatoire (pas d'IP, pas de réseau local), 15 s et 8 Mo par page. Rien n'est conservé côté serveur ; l'adresse est mémorisée dans les réglages de l'atelier (`workshop.eshop`).
 - Après import : métal, titre, poids de référence à compléter sur les modèles (message dans l'assistant).
+
+### WooCommerce (ajouté le 2026-12-12 à la demande de Léo ; formats à confirmer sur de vrais fichiers)
+
+Extension boutique de WordPress, très répandue chez les créateurs indépendants. Pas de lecture par adresse (niveau 1 seulement).
+
+- **Produits** : Produits → Tous les produits → Exporter (CSV, toutes les colonnes). En-têtes **dans la langue de l'administration** (anglais ou français : `SKU`/`UGS`, `Name`/`Nom`, `Regular price`/`Tarif régulier`, `Categories`/`Catégories`, `Attribute 1 value(s)`/`Valeur(s) de l'attribut 1`) : les deux sont reconnus. Reconnaissance : `Type` + `Parent` + prix régulier.
+- Produit **variable** = le modèle ; ses lignes **variation** (rattachées par `Parent` = `id:123` ou référence du parent) = les déclinaisons, valeur d'attribut = libellé. Produit **simple** = une déclinaison. Groupés et externes ignorés. Variation dont le parent manque : modèle tiré du nom (« Bague Lune - 52 »).
+- Catégorie : la première, dernier niveau (« Bijoux > Bagues » → Bagues). Description courte, sinon description. Identifiants gardés : `productId` = produit (parent), `variantId` = variation ou produit simple.
+- **Commandes** : WooCommerce n'a pas d'export de commandes par article en standard. Pris en charge : **Statistiques → Commandes → Télécharger** (une ligne par commande, produits listés dans une cellule, `Articles vendus`, `Ventes nettes`) : dépliée en une ligne par produit ; un seul produit = toutes les pièces vendues au prix net unitaire ; plusieurs produits = une pièce de chaque, au prix du catalogue (quantités non détaillées par le fichier). Un export « une ligne par article » (extension d'export) est reconnu par ses colonnes (`Order Number`, `Item Name`, `Item SKU`, `Quantity`, `Item Cost`, `Order Status`, `Payment Method Title`).
+- Statuts : Terminée / En cours = vendue ; Remboursée, Annulée, Échouée = ignorée ; En attente (on hold, pending) = ignorée.
 
 ### Etsy (formats à confirmer sur un vrai fichier : l'aide Etsy ne publie pas les en-têtes)
 
@@ -76,13 +86,14 @@ Liste importable **Ventes en ligne** (`eshopOrders`), depuis l'export des comman
 
 ## 5. OrfèSync → boutique (fichier)
 
-Menu Données du catalogue et Réglages → Boutique en ligne : **Fichier produits Squarespace** / **Shopify** (CSV virgule, UTF-8).
+Menu Données du catalogue et Réglages → Boutique en ligne : **Fichier produits Squarespace** / **Shopify** / **WooCommerce** (CSV virgule, UTF-8).
 
 - Une ligne par déclinaison active ; prix public TTC ; **stock = pièces disponibles à l'atelier** (pas celles en dépôt, au salon, réservées ou vendues).
 - Déclinaisons liées (identifiants repris §3) : mises à jour par la plateforme (Squarespace : ID produit/variante ; Shopify : handle + « Remplacer les produits ayant le même identifiant »).
 - Nouveaux modèles : créés **masqués / brouillon**, à compléter (photos, texte) avant publication. Les photos ne sont pas exportées.
 - Format vérifié sur l'aide officielle (2026-12-11), à confirmer par un vrai import :
   - **Squarespace** : `Product Type` = `Physical` ; prix avec point, 2 décimales ; `Product URL` 3-200 caractères (tirets) ; titre ≤ 200 ; SKU ≤ 60 ; `Product Page` = slug d'une page boutique **existante** (déduit de l'adresse mémorisée, sinon vide = page non liée) ; `Categories` laissé vide (slugs de catégories existantes seulement) : catégorie et collection partent en `Tags` ; `Visible` Yes/No ; `Stock` entier. Même site + identifiants gardés = mise à jour ; identifiants vides = création. 10 000 produits max (7.1).
+  - **WooCommerce** (Produits → Importer, cocher « Mettre à jour les produits existants ») : en-têtes anglais (reconnus par l'importateur quelle que soit la langue) `ID, Type, SKU, Name, Published, In stock?, Stock, Regular price, Parent, Attribute 1 name, Attribute 1 value(s), Attribute 1 visible, Attribute 1 global`. **Aucune description, photo ni catégorie** n'est écrite (rien n'écrase la fiche de la boutique). Modèle à déclinaisons = produit `variable` + `variation` (Parent `id:…` si lié, sinon référence `OS-{nom}` créée pour le parent) ; sans déclinaison = `simple`. Liés : `Published` 1 ; nouveaux : -1 (brouillon). À vérifier sur une boutique de test : attributs du parent bien « utilisés pour les variations » à la création.
   - **Shopify** : en-têtes du modèle actuel (sensibles à la casse) ; `Option1 name` = `Title` / `Option1 value` = `Default Title` pour un produit sans déclinaison (sinon les variantes existantes sont supprimées) ; `Status` active/draft ; `Published on online store` true/false ; `Inventory tracker` = `shopify` ; `Inventory quantity` ne vaut que pour une boutique à **un seul emplacement** ; UTF-8, fins de ligne LF, 15 Mo max.
 
 ## 6. Synchro par API (niveau 3, non codé)

@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { Printer } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { confirmDialog } from '@/components/ui/confirm';
 
 /** Boutons « Vendue » / « Annuler » du portail boutique public (sans compte). */
 export function PortalPieceActions({ token, pieceRef, sold, canCancel }: { token: string; pieceRef: string; sold: boolean; canCancel: boolean }) {
@@ -30,7 +31,9 @@ export function PortalPieceActions({ token, pieceRef, sold, canCancel }: { token
 
   if (sold) {
     return canCancel ? (
-      <Button size="sm" variant="ghost" className="mt-1 print:hidden" onClick={() => (confirm('Annuler la déclaration de vente de cette pièce ?') ? send('cancel') : undefined)}>
+      <Button size="sm" variant="ghost" className="mt-1 print:hidden" onClick={async () => {
+        if (await confirmDialog({ title: 'Annuler la déclaration de vente ?', description: 'La pièce redevient « en boutique » pour la créatrice.', confirmLabel: 'Annuler la vente', cancelLabel: 'Garder' })) await send('cancel');
+      }}>
         Annuler
       </Button>
     ) : null;

@@ -10,14 +10,13 @@ import { backendFor, useSync, MODE_LABEL } from '@/lib/sync/client';
 import { enterDemo, exitDemo, resetDemo, useDemo } from '@/features/demo/demo';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { confirmDialog } from '@/components/ui/confirm';
 
 /** Données de test : atelier d'exemple (base séparée) et remise à zéro complète. */
 export function TestDataCard() {
   const demo = useDemo();
   const router = useRouter();
   const mode = useSync((s) => s.mode);
-  const [confirmText, setConfirmText] = useState('');
   const [busy, setBusy] = useState(false);
   const [withRemote, setWithRemote] = useState(true);
   const remote = mode !== 'local';
@@ -61,7 +60,7 @@ export function TestDataCard() {
           {demo ? (
             <>
               <Button onClick={exitDemo}><LogOut /> Quitter les données de test</Button>
-              <Button variant="outline" onClick={() => { if (confirm('Recharger un atelier d’exemple neuf ? Ce que vous avez saisi dans les données de test sera effacé.')) void resetDemo(); }}><RotateCcw /> Recharger les données de test</Button>
+              <Button variant="outline" onClick={async () => { if (await confirmDialog({ title: 'Recharger un atelier d’exemple neuf ?', description: 'Ce que vous avez saisi dans les données de test sera effacé. Vos vraies données ne sont pas touchées.', confirmLabel: 'Recharger', danger: true })) void resetDemo(); }}><RotateCcw /> Recharger les données de test</Button>
             </>
           ) : (
             <Button onClick={enterDemo}><FlaskConical /> Charger les données de test</Button>
@@ -78,11 +77,17 @@ export function TestDataCard() {
               <span>Vider aussi la sauvegarde {MODE_LABEL[mode]}. <span className="text-muted-foreground">Sinon, la synchro ramènera les données au prochain démarrage.</span></span>
             </label>
           )}
-          <p className="text-[13px] text-muted-foreground">Irréversible. Pensez à « Tout exporter » avant si vous voulez garder une copie. Tapez <b>SUPPRIMER</b> pour confirmer.</p>
-          <div className="flex flex-wrap gap-2">
-            <div className="w-48"><Input value={confirmText} onChange={(e) => setConfirmText(e.target.value)} placeholder="SUPPRIMER" autoCapitalize="characters" /></div>
-            <Button variant="outline" className="text-danger" disabled={busy || confirmText.trim() !== 'SUPPRIMER'} onClick={wipeAll}>{busy ? <Loader2 className="animate-spin" /> : <Trash2 />} Tout supprimer</Button>
-          </div>
+          <p className="text-[13px] text-muted-foreground">Irréversible. Pensez à « Tout exporter » (Réglages › Import & export) avant si vous voulez garder une copie.</p>
+          <Button variant="outline" className="text-danger" disabled={busy} onClick={async () => {
+            const ok = await confirmDialog({
+              title: 'Tout supprimer ?',
+              description: `Toutes les données de l’atelier et les données de test sont effacées de cet appareil${!demo && remote && withRemote ? `, ainsi que la sauvegarde ${MODE_LABEL[mode]}` : ''}. Irréversible.`,
+              confirmLabel: 'Tout supprimer',
+              danger: true,
+              typed: 'EFFACER',
+            });
+            if (ok) void wipeAll();
+          }}>{busy ? <Loader2 className="animate-spin" /> : <Trash2 />} Tout supprimer</Button>
         </CardBody>
       </Card>
     </div>

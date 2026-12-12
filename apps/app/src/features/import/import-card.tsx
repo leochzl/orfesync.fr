@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { fmtRelative } from '@/lib/utils';
 import { downloadTemplate, exportEntity } from './export';
 import { useImportWizard } from './store';
+import { confirmDialog } from '@/components/ui/confirm';
 
 const EXPORT_ONLY: ImportTable[] = ['orders', 'invoices'];
 
@@ -61,7 +62,7 @@ export function ImportCard() {
                   <span className="min-w-0 flex-1">{what} · {b.source} · {n} élément{n > 1 ? 's' : ''}{b.updated ? `, ${b.updated} complété${b.updated > 1 ? 's' : ''}` : ''} · {fmtRelative(b.startedAt)}</span>
                   {b.undoneAt ? <span className="text-muted-foreground">annulé</span> : b.created.length > 0 && (
                     <Button size="sm" variant="ghost" onClick={async () => {
-                      if (!confirm('Annuler cet import ? Ce qui a été modifié ou utilisé depuis (pièce vendue, matière consommée) est gardé.')) return;
+                      if (!(await confirmDialog({ title: 'Annuler cet import ?', description: 'Les éléments importés sont retirés. Ce qui a été modifié ou utilisé depuis (pièce vendue, matière consommée) est gardé.', confirmLabel: 'Annuler l’import', cancelLabel: 'Garder', danger: true }))) return;
                       const r = await undoImport(db(), b.id);
                       toast.success(`${r.removed} élément${r.removed > 1 ? 's' : ''} retiré${r.removed > 1 ? 's' : ''}${r.kept ? `, ${r.kept} gardé${r.kept > 1 ? 's' : ''}` : ''}.`);
                     }}><Undo2 /> Annuler</Button>

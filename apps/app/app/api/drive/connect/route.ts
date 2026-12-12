@@ -11,9 +11,11 @@ export async function GET(req: NextRequest) {
   const base = publicOrigin(req);
   const u = await requireUser(req);
   if (!u) return NextResponse.redirect(new URL('/login', base));
-  if (!driveConfigured()) return NextResponse.redirect(new URL('/reglages?onglet=stockage&drive=non-configure', base));
+  const retour = req.nextUrl.searchParams.get('retour');
+  // « bienvenue » : connexion lancée depuis la configuration guidée, on y revient (docs/4_UI_UX.md §5.1).
+  const back = retour === 'ouvrir' || retour === 'bienvenue' ? retour : 'sauvegarde';
+  if (!driveConfigured()) return NextResponse.redirect(new URL(back === 'bienvenue' ? '/bienvenue?drive=non-configure' : '/reglages?onglet=stockage&drive=non-configure', base));
   const state = randomBytes(24).toString('base64url');
-  const back = req.nextUrl.searchParams.get('retour') === 'ouvrir' ? 'ouvrir' : 'sauvegarde';
   const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
   url.search = new URLSearchParams({
     client_id: process.env.GOOGLE_CLIENT_ID!, redirect_uri: redirectUri(base), response_type: 'code', scope: DRIVE_SCOPES.join(' '),

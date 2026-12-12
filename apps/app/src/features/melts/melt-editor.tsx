@@ -7,8 +7,9 @@ import { finenessLabel, formatGrams, type Metal } from '@orfesync/metals';
 import { WORKSHOP, materialStock } from '@orfesync/stock';
 import type { MeltBatch } from '@orfesync/db-local';
 import { db } from '@/lib/data';
+import { removeWithUndo } from '@/lib/undo';
 import { useTable, useWorkshop } from '@/lib/hooks';
-import { MELT_WARNING_LABEL, cancelMelt, deleteMeltDraft, meltErrors, meltStockShortfalls, meltSummary, saveMeltDraft, validateMelt, type MeltDraft, type MeltInput } from '@/lib/domain/melts';
+import { MELT_WARNING_LABEL, cancelMelt, meltErrors, meltStockShortfalls, meltSummary, saveMeltDraft, validateMelt, type MeltDraft, type MeltInput } from '@/lib/domain/melts';
 import { defaultMaterialName } from '@/lib/domain/materials';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -80,6 +81,12 @@ export function MeltEditor({ batch }: { batch: MeltBatch }) {
     if (errors.length) return toast.error(errors[0]);
     setPreview(true);
   };
+  // Brouillon : rien n'est écrit au journal, suppression sans question avec « Annuler » 8 s (docs/13 §1).
+  const removeDraft = async () => {
+    if (batch.status !== 'draft') return;
+    await removeWithUndo('meltBatches', batch.id, `Brouillon ${batch.number} supprimé.`);
+    router.push('/fontes');
+  };
   const shortfalls = preview ? meltStockShortfalls(db(), draft.inputs) : [];
   const inputLabel = (i: MeltInput) => i.materialId ? materials.find((m) => m.id === i.materialId)?.name ?? 'Matière' : pieces.find((p) => p.id === i.pieceId)?.ref ?? 'Pièce';
 
@@ -148,7 +155,7 @@ export function MeltEditor({ batch }: { batch: MeltBatch }) {
       <div className="no-print flex flex-wrap gap-2">
         {!done && <Button onClick={tryValidate}><Flame /> Valider la fonte</Button>}
         {!done && <Button variant="outline" onClick={save} disabled={!dirty}>Enregistrer le brouillon</Button>}
-        {!done && <Button variant="ghost" className="text-danger" onClick={async () => { if (!confirm('Supprimer ce brouillon ?')) return; await deleteMeltDraft(batch.id); router.push('/fontes'); }}><Trash2 /> Supprimer le brouillon</Button>}
+        {!done && <Button variant="ghost" className="text-danger sm:ml-auto" onClick={removeDraft}><Trash2 /> Supprimer le brouillon</Button>}
         {done && <Button variant="outline" className="text-danger" onClick={() => setCancelling(true)}><Undo2 /> Annuler la validation</Button>}
       </div>
 

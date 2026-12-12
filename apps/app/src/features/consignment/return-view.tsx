@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AlertTriangle, ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
+import { confirmDialog } from '@/components/ui/confirm';
 import { netPriceCents, reconcileReturn } from '@orfesync/consignment';
 import { db } from '@/lib/data';
 import { useById, useRecord } from '@/lib/hooks';
@@ -50,6 +51,16 @@ export function ReturnView({ id }: { id: string }) {
   const expected = c.pieces.map((p) => ({ pieceId: p.pieceId, ref: p.ref, piece: pieces.get(p.pieceId) })).filter((e) => !rec.sold.includes(e.pieceId) || rec.conflicts.includes(e.pieceId));
 
   async function validate() {
+    if (missing.length) {
+      const names = missing.slice(0, 5).map(label).join(', ') + (missing.length > 5 ? `… (+${missing.length - 5})` : '');
+      const ok = await confirmDialog({
+        title: `Noter ${missing.length} pièce${missing.length > 1 ? 's' : ''} manquante${missing.length > 1 ? 's' : ''} ?`,
+        description: `${names}. Elles sortent du stock (mouvement « manquante ») ; si l’une réapparaît, vous la remettrez en stock depuis sa fiche. Vendue sans déclaration ? Basculez-la sur « Vendue » avant de valider.`,
+        confirmLabel: 'Valider le retour',
+        cancelLabel: 'Revoir',
+      });
+      if (!ok) return;
+    }
     try {
       await doValidate();
     } catch (e) {
@@ -114,10 +125,18 @@ export function ReturnView({ id }: { id: string }) {
                 {missing.length > 0 && <>, <strong className="text-danger">{missing.length}</strong> manquante{missing.length > 1 ? 's' : ''}</>}.
               </p>
               <p className="text-[12.5px] text-muted-foreground">Valider crée les mouvements (retours, ventes non déclarées, manquantes), clôt le dépôt et retire le lien du portail.</p>
-              <Button onClick={() => (missing.length && !confirm(`${missing.length} pièce(s) seront notées manquantes. Continuer ?`) ? undefined : validate())}>Valider le retour</Button>
+              <Button onClick={validate}>Valider le retour</Button>
             </CardBody>
           </Card>
         </div>
+      </div>
+      {/* Téléphone / iPad : le bilan et la validation restent sous le pouce pendant le scan. */}
+      <div className="sticky bottom-0 z-10 -mx-4 flex items-center gap-3 border-t bg-surface/95 px-4 py-3 backdrop-blur md:-mx-6 md:px-6 lg:hidden">
+        <p className="min-w-0 flex-1 text-[13px]">
+          <strong className="font-mono">{rec.returned.length}</strong> revenue{rec.returned.length > 1 ? 's' : ''} · <strong className="font-mono">{soldAll.length}</strong> vendue{soldAll.length > 1 ? 's' : ''}
+          {missing.length > 0 && <> · <strong className="text-danger">{missing.length}</strong> manquante{missing.length > 1 ? 's' : ''}</>}
+        </p>
+        <Button onClick={validate}>Valider</Button>
       </div>
     </div>
   );

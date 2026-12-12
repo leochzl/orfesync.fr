@@ -11,7 +11,7 @@ const TITLE = 'Fonctionnalités du logiciel pour créatrices de bijoux';
 const DESCRIPTION = 'Achat de vieux bijoux, fonte, fabrication et prix au cours, étiquettes QR, dépôts en boutique, salons, livre de police, factures : tout ce que fait OrfèSync pour votre atelier.';
 export const metadata: Metadata = pageMeta({ path: '/fonctionnalites', title: TITLE, description: DESCRIPTION });
 
-/** 8 blocs, dans l'ordre de la vie d'une pièce ; chacun mène à sa page détaillée. */
+/** 9 blocs, dans l'ordre de la vie d'une pièce ; chacun mène à sa page détaillée. */
 const BLOCKS: Block[] = FEATURE_NAV.map((n) => {
   const f = featureBySlug(n.slug)!;
   return { id: f.slug, station: f.station, moment: f.moment, eyebrow: f.nav, title: `${f.title} ${f.accent}`, text: f.summary, points: f.points, href: n.href, more: `Tout savoir : ${f.nav}` };

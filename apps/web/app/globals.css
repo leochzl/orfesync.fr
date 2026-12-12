@@ -199,3 +199,6 @@
 /* Bandes qui défilent à l'horizontale sans barre visible (sous-navigation des fonctionnalités) */
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* Apparition douce (texte qui change : plateforme de la section boutique en ligne) */
+@keyframes fade-in { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: none; } }

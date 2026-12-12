@@ -5,7 +5,7 @@ const articles = allArticles();
 
 describe('centre d’aide', () => {
   it('a des articles aux slugs uniques et bien formés', () => {
-    expect(articles.length).toBeGreaterThanOrEqual(12);
+    expect(articles.length).toBeGreaterThanOrEqual(40);
     const slugs = articles.map((a) => a.slug);
     expect(new Set(slugs).size).toBe(slugs.length);
     for (const s of slugs) expect(s).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);

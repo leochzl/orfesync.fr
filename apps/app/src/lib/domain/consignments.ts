@@ -414,3 +414,39 @@ export function depositRows(c: ConsignmentRecord, pieces: Map<string, Piece>): D
     state: c.status === 'draft' ? 'draft' : returned.has(p.pieceId) ? 'returned' : decl.has(p.pieceId) ? 'sold' : missing.has(p.pieceId) ? 'missing' : 'deposit',
   }));
 }
+
+/* ------------------------------------------------------------------ à faire (liste et fiche, docs/13_ERGONOMIE.md §0 et §5) */
+
+/** Prochaine action d'un dépôt, calculée (jamais saisie). Ordre = priorité. */
+export type ConsignmentTodoKind = 'overdue' | 'returning' | 'to_invoice' | 'due_soon' | 'draft' | 'no_portal';
+
+export interface ConsignmentTodo {
+  kind: ConsignmentTodoKind;
+  label: string;
+  tone: 'danger' | 'warning' | 'primary' | 'neutral';
+  /** 0 = le plus urgent. */
+  rank: number;
+}
+
+/** Jours avant l'échéance à partir desquels le retour est « à préparer » (même seuil que Ma journée). */
+export const DUE_SOON_DAYS = 14;
+
+/**
+ * Ce qui attend la créatrice pour ce dépôt :
+ * échu → récupérer ; retour commencé → le finir ; clos avec ventes (ou manquantes) sans facture → facturer ;
+ * échéance sous 14 j → préparer le retour ; brouillon → faire signer ; en cours sans portail → l'envoyer.
+ * `hasInvoice` : facture de règlement existante et non annulée (par défaut : lien présent).
+ */
+export function consignmentTodo(
+  c: Pick<ConsignmentRecord, 'status' | 'portalPublished' | 'settlementInvoiceId' | 'missingIds'>,
+  st: { daysToDue: number; sold: unknown[] },
+  hasInvoice = !!c.settlementInvoiceId,
+): ConsignmentTodo | null {
+  if (c.status === 'active' && st.daysToDue < 0) return { kind: 'overdue', label: 'Échu : à récupérer', tone: 'danger', rank: 0 };
+  if (c.status === 'returning') return { kind: 'returning', label: 'Retour à terminer', tone: 'warning', rank: 1 };
+  if (c.status === 'closed' && !hasInvoice && (st.sold.length > 0 || c.missingIds.length > 0)) return { kind: 'to_invoice', label: 'À facturer', tone: 'warning', rank: 2 };
+  if (c.status === 'active' && st.daysToDue <= DUE_SOON_DAYS) return { kind: 'due_soon', label: 'Retour à préparer', tone: 'warning', rank: 3 };
+  if (c.status === 'draft') return { kind: 'draft', label: 'À faire signer', tone: 'primary', rank: 4 };
+  if (c.status === 'active' && !c.portalPublished) return { kind: 'no_portal', label: 'Portail à envoyer', tone: 'neutral', rank: 5 };
+  return null;
+}

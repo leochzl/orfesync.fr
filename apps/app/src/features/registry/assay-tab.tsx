@@ -12,6 +12,9 @@ import { Checkbox, DateInput, Field } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogFooter } from '@/components/ui/overlay';
 import { MetalBadge, MoneyInput, StatusPill } from '@/components/metal';
 import { fmtDate, money, today } from '@/lib/utils';
+import { FilterChips } from '@/components/ui/filter-chips';
+import { SearchInput, matches } from '@/components/ui/search-input';
+import { useUrlParam } from '@/lib/url-state';
 import { receiveFromAssay, sendToAssay } from './assay-actions';
 
 /** Envois au bureau de garantie (version simple) : envoi des pièces à poinçonner, puis réception. */
@@ -22,6 +25,14 @@ export function AssayTab() {
   const [sending, setSending] = useState(false);
   const [receiving, setReceiving] = useState<AssayShipment | null>(null);
   const rows = useMemo(() => [...shipments].sort((a, b) => b.sentAt.localeCompare(a.sentAt)), [shipments]);
+  const [statut, setStatut] = useUrlParam<'tout' | 'en-cours' | 'recus'>('envois', 'tout');
+  const [q, setQ] = useState('');
+  const counts = useMemo(() => ({ tout: rows.length, 'en-cours': rows.filter((s) => s.status !== 'received').length, recus: rows.filter((s) => s.status === 'received').length }), [rows]);
+  const shown = useMemo(() => rows.filter((s) =>
+    (statut === 'tout' || (statut === 'en-cours' ? s.status !== 'received' : s.status === 'received')) &&
+    (!q.trim() || matches(`${s.number} ${s.pieceIds.map((id) => `${pieces.get(id)?.ref ?? ''} ${pieces.get(id)?.label ?? ''}`).join(' ')}`, q))), [rows, statut, q, pieces]);
+  const fees = shown.reduce((n, s) => n + (s.feesCents ?? 0), 0);
+  const pieceCount = shown.reduce((n, s) => n + s.pieceIds.length, 0);
 
   return (
     <div className="space-y-5">
@@ -38,13 +49,25 @@ export function AssayTab() {
         {rows.length === 0 ? (
           <EmptyState icon={<Stamp />} title="Aucun envoi" description="Préparez un envoi avec les pièces de l’atelier à poinçonner." />
         ) : (
+          <>
+          <div className="flex flex-wrap items-center gap-2 border-t px-5 py-3">
+            <FilterChips label="Envois" value={statut} onChange={setStatut} options={[
+              { value: 'tout', label: 'Tous', count: counts.tout },
+              { value: 'en-cours', label: 'À la garantie', count: counts['en-cours'], tone: 'primary' },
+              { value: 'recus', label: 'Reçus', count: counts.recus },
+            ]} />
+            {rows.length > 5 && <SearchInput value={q} onChange={setQ} placeholder="N° d’envoi, réf. de pièce…" className="w-full sm:ml-auto sm:w-60" />}
+          </div>
+          {shown.length === 0 ? (
+            <EmptyState title="Rien dans ce filtre" action={<Button size="sm" variant="outline" onClick={() => { setStatut('tout'); setQ(''); }}>Effacer les filtres</Button>} />
+          ) : (
           <div className="overflow-x-auto border-t">
             <table className="w-full min-w-[600px] text-[13.5px]">
               <thead className="border-b text-left text-[12px] text-muted-foreground">
                 <tr><th className="px-5 py-2 font-medium">N°</th><th className="px-3 py-2 font-medium">Envoyé le</th><th className="px-3 py-2 font-medium">Pièces</th><th className="px-3 py-2 font-medium">Statut</th><th className="px-3 py-2 text-right font-medium">Frais</th><th className="px-5 py-2" /></tr>
               </thead>
               <tbody className="divide-y">
-                {rows.map((s) => (
+                {shown.map((s) => (
                   <tr key={s.id} className="align-top">
                     <td className="px-5 py-2.5 font-mono text-[12.5px]">{s.number}</td>
                     <td className="px-3 py-2.5">{fmtDate(s.sentAt, 'dd/MM/yyyy')}</td>
@@ -57,6 +80,12 @@ export function AssayTab() {
               </tbody>
             </table>
           </div>
+          )}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t px-5 py-2 text-[12.5px] text-muted-foreground">
+            <span>{shown.length} envoi{shown.length > 1 ? 's' : ''} · {pieceCount} pièce{pieceCount > 1 ? 's' : ''}</span>
+            {fees > 0 && <span className="ml-auto">Frais <span className="font-mono text-foreground">{money(fees)}</span></span>}
+          </div>
+          </>
         )}
       </Card>
       <SendDialog open={sending} onOpenChange={setSending} />

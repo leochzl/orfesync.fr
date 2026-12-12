@@ -72,6 +72,8 @@ export interface Workshop extends BaseRecord {
   manualPrices?: Partial<Record<'au' | 'ag' | 'pt' | 'pd', { pricePerGramCents: Cents; date: IsoDate }>>;
   /** Identité visuelle des documents (docs/9_PROPAGATION.md §3) : logo (blob local, PNG/JPEG), couleur d'accent (#rrggbb). */
   branding?: { logoBlobId?: Id; accent?: string; /** « Édité avec OrfèSync » en pied de document et d'e-mail. Défaut : affiché. */ poweredBy?: boolean };
+  /** Banque du compte pro (identifiant de guide d'export du relevé, docs/12_RELEVE_BANCAIRE.md). */
+  bank?: string;
   /** Prénom de la personne qui tient l'atelier (accueil « Bonjour, Jeanne »). */
   ownerFirstName?: string;
   /** Boutique en ligne de l'atelier (lecture du catalogue public, exports). */
@@ -191,7 +193,7 @@ export interface Variant extends BaseRecord {
   eshop?: EshopLink;
 }
 
-export type EshopPlatform = 'squarespace' | 'shopify' | 'etsy';
+export type EshopPlatform = 'squarespace' | 'shopify' | 'etsy' | 'woocommerce';
 export interface EshopSettings {
   enabled?: boolean;
   platform?: EshopPlatform;
@@ -205,7 +207,7 @@ export interface EshopLink {
   platform: EshopPlatform;
   productId?: string;
   variantId?: string;
-  /** Shopify : « URL handle » ; Squarespace : fin de l'adresse du produit. */
+  /** Shopify : « URL handle » ; Squarespace : fin de l'adresse du produit. WooCommerce : productId = produit parent, variantId = variation (ou produit simple). */
   handle?: string;
 }
 
@@ -253,6 +255,10 @@ export interface Piece extends BaseRecord {
   /** Réservation en cours (posée à la réservation, retirée à la levée). */
   reservedAt?: IsoDateTime;
   reservedNote?: string;
+  /** Dernière impression d'étiquette confirmée (« Les étiquettes sont-elles bien sorties ? » → oui). Absent : jamais imprimée. */
+  labelPrintedAt?: IsoDateTime;
+  /** Prix public imprimé sur cette étiquette (absent si imprimée sans prix) : signale « prix changé depuis l'étiquette ». */
+  labelPriceCents?: Cents;
 }
 
 // ---------------------------------------------------------------- Ventes
@@ -417,6 +423,12 @@ export interface BankLine extends BaseRecord {
   status: 'new' | 'matched' | 'ignored';
   invoiceId?: Id;
   expenseId?: Id;
+  purchaseId?: Id;
+  /** Ce que représente l'opération une fois traitée (docs/12_RELEVE_BANCAIRE.md). */
+  matchKind?: 'invoice' | 'expense' | 'purchase' | 'eshop_payout' | 'card_payout' | 'urssaf' | 'personal' | 'other';
+  /** Paiement enregistré sur la facture par ce rapprochement (pour pouvoir le défaire). */
+  paymentAt?: IsoDate;
+  note?: string;
 }
 
 /** Fichiers (photos, signatures, pièces d'identité, PDF) en base64, redimensionnés sur l'appareil. */

@@ -14,6 +14,7 @@ import {
   NATURE_HINT,
   NATURE_LABEL,
   deleteDraft,
+  restoreDraft,
   draftErrors,
   mentionsFor,
   saveDraft,
@@ -249,9 +250,10 @@ export function InvoiceEditor({ id, initial, autoOpen }: { id?: string; initial:
           }}><Eye />Aperçu PDF</Button>
           {savedId && (
             <Button variant="ghost" className="text-danger" onClick={async () => {
-              if (!confirm('Supprimer ce brouillon ?')) return;
+              const before = db().get('invoices', savedId);
               await deleteDraft(db(), savedId);
               router.replace('/factures');
+              if (before) toast(`${KIND_LABEL[before.kind]} en brouillon supprimé${before.kind === 'invoice' || before.kind === 'deposit' ? 'e' : ''}`, { duration: 8000, action: { label: 'Annuler', onClick: () => void restoreDraft(db(), before).then(() => router.push(`/factures/fiche?id=${before.id}`)) } });
             }}><Trash2 />Supprimer le brouillon</Button>
           )}
         </div>

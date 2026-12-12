@@ -5,7 +5,8 @@
  * à la pièce : mouvement `client_material_out` + livre de police, dans le même lot.
  */
 import { OUTSIDE, WORKSHOP } from '@orfesync/stock';
-import type { LocalStore, MovementRecord, NewRecord, Order, Purchase } from '@orfesync/db-local';
+import type { InvoiceRecord, LocalStore, MovementRecord, NewRecord, Order, Purchase } from '@orfesync/db-local';
+import type { InvoiceSummary } from './invoices';
 import { counterpartySnapshot, recordRegistry } from './registry';
 import { ensureBaseLocations, journal, writeMovements } from './journal';
 import { nextDocNumber } from './numbering';
@@ -22,6 +23,52 @@ export const ORDER_TYPE_HINT: Record<OrderType, string> = {
 };
 export const ORDER_STATUS_LABEL: Record<OrderStatus, string> = { open: 'En cours', ready: 'Prête', delivered: 'Livrée', cancelled: 'Annulée' };
 export const ORDER_STATUS_TONE: Record<OrderStatus, 'primary' | 'warning' | 'success' | 'neutral'> = { open: 'primary', ready: 'warning', delivered: 'success', cancelled: 'neutral' };
+
+/** Commande encore à l'atelier (en cours ou prête à remettre). */
+export const isActiveOrder = (o: Pick<Order, 'status'>) => o.status === 'open' || o.status === 'ready';
+
+export interface OrderProgress {
+  done: number;
+  total: number;
+  /** Prochaine étape à faire. */
+  next?: string;
+  /** Jours avant la date promise (négatif = en retard) ; absent sans date ou une fois livrée / annulée. */
+  daysLeft?: number;
+  late: boolean;
+}
+
+/** Avancement d'une commande et écart à la date promise (`today` = yyyy-MM-dd). */
+export function orderProgress(o: Pick<Order, 'steps' | 'status' | 'dueDate'>, today: string): OrderProgress {
+  const done = o.steps.filter((s) => s.done).length;
+  const next = o.steps.find((s) => !s.done)?.label;
+  const daysLeft = o.dueDate && isActiveOrder(o) ? Math.round((Date.parse(`${o.dueDate.slice(0, 10)}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000) : undefined;
+  return { done, total: o.steps.length, ...(next ? { next } : {}), ...(daysLeft !== undefined ? { daysLeft } : {}), late: daysLeft !== undefined && daysLeft < 0 };
+}
+
+/** « dans 3 j », « aujourd'hui », « 2 j de retard ». */
+export function dueLabel(daysLeft: number | undefined): string {
+  if (daysLeft === undefined) return '';
+  if (daysLeft === 0) return 'aujourd’hui';
+  if (daysLeft === 1) return 'demain';
+  return daysLeft > 0 ? `dans ${daysLeft} j` : `${-daysLeft} j de retard`;
+}
+
+/**
+ * Reste à encaisser par commande : factures et acomptes émis rattachés (`orderId` ou `invoiceIds`).
+ * `summaries` = `invoiceSummaries` (un seul passage).
+ */
+export function orderBalances(orders: readonly Order[], invoices: readonly InvoiceRecord[], summaries: ReadonlyMap<string, InvoiceSummary>): Map<string, number> {
+  const owner = new Map<string, string>();
+  for (const o of orders) for (const id of o.invoiceIds) owner.set(id, o.id);
+  const out = new Map<string, number>();
+  for (const r of invoices) {
+    if (r.deletedAt || (r.kind !== 'invoice' && r.kind !== 'deposit') || r.status === 'draft' || r.status === 'cancelled') continue;
+    const oid = r.orderId ?? owner.get(r.id);
+    const bal = summaries.get(r.id)?.balanceCents ?? 0;
+    if (oid && bal > 0) out.set(oid, (out.get(oid) ?? 0) + bal);
+  }
+  return out;
+}
 
 /** Étapes proposées par type (modifiables commande par commande). */
 export const DEFAULT_STEPS: Record<OrderType, string[]> = {

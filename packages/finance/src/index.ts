@@ -11,3 +11,4 @@ export * from './thresholds';
 export * from './books';
 export * from './csv';
 export { NBSP, NNBSP, addDays, diffDays, formatDateFr, splitProrata } from './util';
+export * from './bank';

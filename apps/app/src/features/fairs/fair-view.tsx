@@ -15,7 +15,11 @@ import { Dialog, DialogContent, DialogFooter } from '@/components/ui/overlay';
 import { MetalBadge, MoneyInput, StatusPill } from '@/components/metal';
 import { BlobImage } from '@/components/photo-picker';
 import { downloadBlob } from '@/lib/download';
-import { fmtDate, fmtTime, money } from '@/lib/utils';
+import { cn, fmtDate, fmtTime, money, today as localToday } from '@/lib/utils';
+import { daysBetween } from '@orfesync/consignment';
+import { confirmDialog } from '@/components/ui/confirm';
+import { SearchInput, matches } from '@/components/ui/search-input';
+import { useListHref } from '@/lib/url-state';
 import { PiecePicker } from '@/features/consignment/piece-picker';
 import { ScanChecklist, useScanList } from '@/features/consignment/scan-list';
 
@@ -32,15 +36,25 @@ export function FairView({ id }: { id: string }) {
   const [editing, setEditing] = useState(false);
   const [returning, setReturning] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
+  const [lotQ, setLotQ] = useState('');
+  const listHref = useListHref('/salons');
+  const today = localToday();
 
   const lotIds = useMemo(() => (f ? fairPieceIds(db(), f) : []), [f, movements]); // eslint-disable-line react-hooks/exhaustive-deps
   const report = useMemo(() => (f ? fairReport(db(), f) : null), [f, sales, pieces]); // eslint-disable-line react-hooks/exhaustive-deps
   const tickets = useMemo(() => sales.filter((s) => s.fairId === id && !s.deletedAt).sort((a, b) => b.at.localeCompare(a.at)), [sales, id]);
 
-  if (!f || !report) return <Card><EmptyState title="Salon introuvable" action={<Button asChild variant="outline"><Link href="/salons">Salons</Link></Button>} /></Card>;
+  if (!f || !report) return <Card><EmptyState title="Salon introuvable" action={<Button asChild variant="outline"><Link href={listHref}>Salons</Link></Button>} /></Card>;
   const closed = f.status === 'closed';
   const lot = lotIds.map((pid) => pieces.get(pid)).filter((p) => !!p);
   const feesTotal = f.fees.reduce((n, x) => n + x.amountCents, 0);
+  const ended = !closed && f.endDate < today;
+  const running = !closed && !ended && f.startDate <= today;
+  const inDays = daysBetween(today, f.startDate);
+  const shownLot = lot.filter((p) => matches(`${p.ref} ${p.label}`, lotQ));
+  const closeEmpty = async () => {
+    await validateFairReturn(db(), f.id, { returned: [], missing: [] }).then(() => toast.success('Salon clos')).catch(fail);
+  };
   const downloadReport = async () => {
     setPdfBusy(true);
     try {
@@ -57,7 +71,7 @@ export function FairView({ id }: { id: string }) {
 
   return (
     <div className="space-y-5">
-      <Link href="/salons" className="inline-flex min-h-10 items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" /> Salons</Link>
+      <Link href={listHref} className="inline-flex min-h-10 items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" /> Salons</Link>
       <PageHeader
         title={<span className="flex flex-wrap items-center gap-3">{f.name} <StatusPill tone={closed ? 'success' : f.status === 'running' ? 'primary' : 'neutral'}>{FAIR_STATUS_LABEL[f.status]}</StatusPill></span>}
         description={`${fmtDate(f.startDate)}${f.endDate !== f.startDate ? ` → ${fmtDate(f.endDate)}` : ''}${f.place ? ` · ${f.place}` : ''}${f.number ? ` · ${f.number}` : ''}`}
@@ -69,7 +83,24 @@ export function FairView({ id }: { id: string }) {
           </>
         }
       />
-      <div className="grid gap-3 sm:grid-cols-4">
+      {/* À faire en tête (docs/13_ERGONOMIE.md §5). */}
+      {!closed && !returning && (ended || running || lot.length === 0) && (
+        <div className={cn('flex flex-wrap items-center gap-3 border px-4 py-3', ended ? 'border-danger/40 bg-danger-soft/50' : lot.length === 0 ? 'border-warning/40 bg-warning-soft/50' : 'border-primary/30 bg-primary-soft/40')}>
+          <p className="min-w-0 flex-1 text-[14px]">
+            {ended ? (lot.length > 0
+              ? <><strong>Salon terminé</strong> : {lot.length} pièce{lot.length > 1 ? 's' : ''} encore au salon. Faites l’inventaire de retour pour les remettre en stock.</>
+              : <><strong>Salon terminé</strong> : plus aucune pièce au salon, il ne reste qu’à le clore.</>)
+            : running ? <><strong>Salon en cours</strong> : {lot.length} pièce{lot.length > 1 ? 's' : ''} sur place, {report.count} vendue{report.count > 1 ? 's' : ''} ({money(report.revenueCents)}).</>
+            : <><strong>Lot à préparer</strong>{inDays > 0 ? <> : le salon commence {inDays === 1 ? 'demain' : `dans ${inDays} jours`}.</> : '.'} Scannez ou choisissez les pièces à emporter.</>}
+          </p>
+          {ended && lot.length > 0 && <Button onClick={() => setReturning(true)}><Undo2 /> Faire l’inventaire de retour</Button>}
+          {ended && lot.length === 0 && <Button onClick={closeEmpty}>Clore le salon</Button>}
+          {running && <Button asChild size="lg"><Link href={`/salons/caisse?id=${f.id}`}><ShoppingBag /> Ouvrir la caisse</Link></Button>}
+          {!ended && !running && lot.length === 0 && <Button onClick={() => setPicker(true)}><Plus /> Préparer le lot</Button>}
+        </div>
+      )}
+
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <KpiCard icon={<Wallet />} label="Chiffre d’affaires" value={money(report.revenueCents)} hint={`${report.count} pièce(s) · panier moyen ${money(report.averageCents)}`} />
         <KpiCard icon={<Receipt />} label="Frais" value={money(feesTotal)} />
         <KpiCard icon={<BarChart3 />} label="Marge" value={money(report.marginCents)} hint={report.missingCost.length ? `${report.missingCost.length} pièce(s) sans coût de revient` : 'CA − frais − coût de revient'} />
@@ -82,10 +113,12 @@ export function FairView({ id }: { id: string }) {
             <FairReturn fair={f} lotIds={lotIds} onDone={() => setReturning(false)} />
           ) : (
             <Card>
-              <CardHeader title="Lot emporté" icon={<Package />} description="Pièces actuellement à l’emplacement du salon." action={!closed && <Button size="sm" variant="outline" onClick={() => setPicker(true)}><Plus /> Ajouter</Button>} />
-              <CardBody className="divide-y p-0">
+              <CardHeader title="Lot emporté" icon={<Package />} description={lot.length ? `${lot.length} pièce${lot.length > 1 ? 's' : ''} au salon · ${money(lot.reduce((n, p) => n + p.pricePublicCents, 0))} public` : 'Pièces actuellement à l’emplacement du salon.'} action={!closed && <Button size="sm" variant="outline" onClick={() => setPicker(true)}><Plus /> Ajouter</Button>} />
+              {lot.length > 12 && <div className="border-t px-5 py-3"><SearchInput value={lotQ} onChange={setLotQ} placeholder="Chercher dans le lot…" /></div>}
+              <CardBody className="divide-y border-t p-0">
+                {lot.length > 0 && shownLot.length === 0 && <p className="p-5 text-center text-sm text-muted-foreground">Aucune pièce du lot ne correspond.</p>}
                 {lot.length === 0 && <p className="p-5 text-center text-sm text-muted-foreground">{closed ? 'Toutes les pièces sont revenues.' : 'Préparez le lot : scannez ou choisissez les pièces à emporter.'}</p>}
-                {lot.map((p) => (
+                {shownLot.map((p) => (
                   <div key={p.id} className="flex items-center gap-3 px-5 py-2">
                     <BlobImage id={p.photoBlobIds[0]} thumb className="size-9 shrink-0 border object-cover" />
                     <div className="min-w-0 flex-1">
@@ -168,7 +201,11 @@ function FeesCard({ fair }: { fair: Fair }) {
           <div key={i} className="flex items-center gap-2 text-[13.5px]">
             <span className="min-w-0 flex-1 truncate">{x.label}</span>
             <span className="font-mono">{money(x.amountCents)}</span>
-            {!closed && <Button size="icon-sm" variant="ghost" aria-label="Supprimer" onClick={() => updateFair(db(), fair.id, { fees: fair.fees.filter((_, j) => j !== i) }).catch(fail)}><Trash2 /></Button>}
+            {!closed && <Button size="icon-sm" variant="ghost" aria-label="Supprimer" onClick={async () => {
+              const before = fair.fees;
+              await updateFair(db(), fair.id, { fees: before.filter((_, j) => j !== i) }).catch(fail);
+              toast(`Frais « ${x.label} » supprimé`, { duration: 8000, action: { label: 'Annuler', onClick: () => void updateFair(db(), fair.id, { fees: before }).catch(fail) } });
+            }}><Trash2 /></Button>}
           </div>
         ))}
         {!closed && (
@@ -207,7 +244,12 @@ function FairReturn({ fair, lotIds, onDone }: { fair: Fair; lotIds: string[]; on
         <div className="flex flex-wrap gap-2">
           <Button variant="ghost" onClick={onDone}>Plus tard</Button>
           <Button onClick={async () => {
-            if (missing.length && !confirm(`${missing.length} pièce(s) seront notées manquantes. Continuer ?`)) return;
+            if (missing.length && !(await confirmDialog({
+              title: `Noter ${missing.length} pièce${missing.length > 1 ? 's' : ''} manquante${missing.length > 1 ? 's' : ''} et clore le salon ?`,
+              description: `${missing.slice(0, 5).map((m) => m.piece?.label ?? m.ref).join(', ')}${missing.length > 5 ? '…' : ''}. Elles sortent du stock. Une vente oubliée ? Encaissez-la d’abord en caisse, elle ne sera pas comptée manquante.`,
+              confirmLabel: 'Valider le retour',
+              cancelLabel: 'Revoir',
+            }))) return;
             try {
               await validateFairReturn(db(), fair.id, { returned, missing: missing.map((m) => m.pieceId) });
               scan.clear();

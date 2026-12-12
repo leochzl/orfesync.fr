@@ -4,8 +4,10 @@ import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { Dialog as D } from 'radix-ui';
 import {
-  BookLock, BookOpen, ClipboardList, Flame, Gem, Globe, Hammer, LifeBuoy, MessageCircle, Package, Receipt, ScanLine, Settings,
+  BookLock, BookOpen, ClipboardList, FilePlus2, Flame, Gem, Globe, Hammer, Landmark, LifeBuoy, MessageCircle, Package, PackagePlus, Printer, Receipt, ScanLine, Settings,
   Shapes, ShoppingBag, Store, Sun, Tent, User, Users, Wallet, ShoppingCart } from 'lucide-react';
+import { matches } from '@/components/ui/search-input';
+import { SETTINGS_ITEMS, settingsHref } from '@/features/settings/sections';
 import { searchArticles } from '@orfesync/help';
 import { useContact } from '@/features/help/support-store';
 import { articleHref } from '@/features/help/article-view';
@@ -15,38 +17,60 @@ import { money } from '@/lib/utils';
 
 const norm = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 
+/**
+ * Actions fréquentes (docs/13_ERGONOMIE.md §0.5) : visibles d'office à l'ouverture de ⌘K, puis filtrées par mots-clés.
+ * [libellé, adresse, icône, mots-clés en plus]
+ */
+const ACTIONS: [string, string, typeof Users, string][] = [
+  ['Vendre (caisse)', '/salons/caisse', Wallet, 'encaisser ticket vente comptoir sumup carte'],
+  ['Nouvelle facture ou devis', '/factures/fiche?nouveau=1', FilePlus2, 'creer facture devis acompte'],
+  ['Nouvelle commande', '/commandes/fiche?nouveau=1', ClipboardList, 'creer commande sur mesure'],
+  ['Lancer un lot de fabrication', '/fabrication/lot', PackagePlus, 'nouvelle piece creer pieces fabriquer lot'],
+  ['Nouveau dépôt en boutique', '/confies/depot?nouveau=1', Store, 'creer depot confie boutique'],
+  ['Acheter de la matière', '/achats/nouveau?type=fournisseur', ShoppingBag, 'achat fournisseur metal apprets'],
+  ['Racheter à un particulier', '/achats/nouveau?type=particulier', ShoppingBag, 'rachat vieil or bijoux particulier'],
+  ['Nouvelle dépense', '/compta?onglet=depenses&nouveau=1', Wallet, 'depense ticket justificatif frais'],
+  ['Importer le relevé bancaire', '/compta?onglet=releve', Landmark, 'releve banque rapprochement csv ofx'],
+  ['Déclarer à l’URSSAF', '/compta?onglet=urssaf', Wallet, 'urssaf cotisations declaration chiffre d affaires'],
+  ['Scanner une pièce', '/scanner', ScanLine, 'qr code etiquette camera'],
+  ['Faire l’inventaire', '/scanner?mode=inventaire', ScanLine, 'inventaire compter stock'],
+  ['Imprimer des étiquettes', '/pieces/etiquettes', Printer, 'etiquettes qr imprimer planche'],
+  ['Exporter le livre de police', '/registres?onglet=police', BookLock, 'livre de police pdf csv imprimer controle'],
+  ['Factures en retard', '/factures?onglet=retard', Receipt, 'impayes relancer retard paiement'],
+  ['Clients qui me doivent', '/clients?filtre=du', Users, 'du impaye reste a payer clientes'],
+  ['Commandes en retard', '/commandes?onglet=retard', ClipboardList, 'retard commandes'],
+  ['Commandes prêtes à livrer', '/commandes?onglet=pretes', ClipboardList, 'pretes livrer'],
+  ['Matières à racheter', '/matieres?filtre=racheter', Gem, 'seuil reapprovisionner stock bas'],
+  ['Pièces manquantes', '/pieces?statut=missing', Package, 'manquantes perdues inventaire'],
+  ['Étiquettes à imprimer (liste)', '/pieces?statut=etiquettes', Printer, 'etiquettes a faire prix change'],
+];
+
 const PAGES: [string, string, typeof Users][] = [
   ['Ma journée', '/aujourdhui', Sun],
   ['Matières', '/matieres', Gem],
   ['Achats & récupérations', '/achats', ShoppingBag],
-  ['Acheter à un particulier', '/achats/nouveau?type=particulier', ShoppingBag],
   ['Fontes', '/fontes', Flame],
   ['Fabrication', '/fabrication', Hammer],
   ['Modèles', '/modeles', Shapes],
   ['Pièces & stock', '/pieces', Package],
-  ['Imprimer des étiquettes', '/pieces/etiquettes', Package],
   ['Scanner', '/scanner', ScanLine],
-  ['Inventaire (scanner)', '/scanner?mode=inventaire', ScanLine],
   ['Commandes', '/commandes', ClipboardList],
   ['Clients', '/clients', Users],
   ['Confiés (dépôts en boutique)', '/confies', Store],
   ['Salons', '/salons', Tent],
-  ['Boutique en ligne (Squarespace, Shopify, Etsy)', '/boutique', ShoppingCart],
+  ['Boutique en ligne (Squarespace, Shopify, WooCommerce, Etsy)', '/boutique', ShoppingCart],
   ['Factures, devis, avoirs', '/factures', Receipt],
   ['Registres (livre de police)', '/registres', BookLock],
   ['Ma compta', '/compta', Wallet],
   ['Ma vitrine', '/vitrine', Globe],
   ['Réglages', '/reglages', Settings],
-  ['Réglages › Mes prix', '/reglages?onglet=prix', Settings],
-  ['Réglages › Sauvegarde et stockage', '/reglages?onglet=stockage', Settings],
-  ['Réglages › Abonnement', '/reglages?onglet=abonnement', Settings],
   ['Aide & contact', '/aide', LifeBuoy],
 ];
 
 export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const router = useRouter();
   const workshop = useWorkshop();
-  const hidden = hiddenModules(workshop);
+  const hidden = useMemo(() => hiddenModules(workshop), [workshop]);
   const pieces = useTable('pieces');
   const clients = useTable('clients');
   const models = useTable('models');
@@ -59,11 +83,19 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     router.push(href);
   };
   const nq = norm(q.trim());
-  const match = (s: string) => !nq || norm(s).includes(nq);
+  const match = (s: string) => matches(s, q);
+  /** Module masqué (Réglages › Mes modules) : l'adresse sans `?` ni `#` comme dans le menu. */
+  const off = (href: string) => isHiddenPath(href.split(/[?#]/)[0]!, hidden);
+  const consignments = useTable('consignments');
   const pieceRes = useMemo(() => (nq ? pieces.filter((p) => !p.deletedAt && (norm(p.ref).includes(nq) || norm(p.label).includes(nq))).slice(0, 8) : []), [pieces, nq]);
   const clientRes = useMemo(() => (nq ? clients.filter((c) => !c.deletedAt && match(`${c.firstName ?? ''} ${c.name} ${c.email ?? ''}`)).slice(0, 6) : []), [clients, nq]);
   const modelRes = useMemo(() => (nq ? models.filter((m) => !m.deletedAt && match(m.name)).slice(0, 5) : []), [models, nq]);
-  const invRes = useMemo(() => (nq ? invoices.filter((i) => !i.deletedAt && i.number && norm(i.number).includes(nq)).slice(0, 5) : []), [invoices, nq]);
+  // Factures : par numéro ou par nom du client (« facture durand »).
+  const invRes = useMemo(() => (nq ? invoices.filter((i) => !i.deletedAt && i.number && matches(`${i.number} ${i.clientSnapshot?.name ?? ''}`, q)).sort((a, b) => (b.issuedAt ?? '').localeCompare(a.issuedAt ?? '')).slice(0, 5) : []), [invoices, nq]); // eslint-disable-line react-hooks/exhaustive-deps
+  const clientName = useMemo(() => new Map(clients.map((c) => [c.id, [c.firstName, c.name].filter(Boolean).join(' ')])), [clients]);
+  const depRes = useMemo(() => (nq && !hidden.has('confies') ? consignments.filter((c) => !c.deletedAt && matches(`${c.number} ${clientName.get(c.shopId) ?? ''} depot`, q)).slice(0, 4) : []), [consignments, clientName, nq, hidden]); // eslint-disable-line react-hooks/exhaustive-deps
+  const actionRes = ACTIONS.filter(([l, h, , k]) => !off(h) && match(`${l} ${k}`)).slice(0, nq ? 5 : 8);
+  const settingsRes = nq ? SETTINGS_ITEMS.filter((i) => match(`reglages parametres ${i.label} ${i.keywords}`)).slice(0, 4) : [];
   const helpRes = useMemo(() => (nq.length > 2 ? searchArticles(q, 4) : []), [q, nq]);
 
   const item = 'flex cursor-pointer items-center gap-3 px-3 py-2 text-sm aria-selected:bg-muted [&_svg]:size-4 [&_svg]:text-muted-foreground';
@@ -76,7 +108,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
           <D.Title className="sr-only">Recherche</D.Title>
           <D.Description className="sr-only">Rechercher une pièce, un client, un modèle, une facture ou une action</D.Description>
           <Command shouldFilter={false} loop>
-            <Command.Input value={q} onValueChange={setQ} placeholder="Référence de pièce, client, facture…" className="h-13 w-full border-b bg-transparent px-4 text-[15px] outline-none placeholder:text-muted-foreground" />
+            <Command.Input value={q} onValueChange={setQ} placeholder="Pièce, client, facture, action, réglage…" className="h-13 w-full border-b bg-transparent px-4 text-[15px] outline-none placeholder:text-muted-foreground" />
             <Command.List className="max-h-[45dvh] overflow-y-auto overscroll-contain p-2 sm:max-h-[60vh]">
               <Command.Empty className="py-8 text-center text-sm text-muted-foreground">Aucun résultat.</Command.Empty>
               {pieceRes.length > 0 && (
@@ -111,6 +143,15 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
                   ))}
                 </Command.Group>
               )}
+              {depRes.length > 0 && (
+                <Command.Group heading="Dépôts" className={group}>
+                  {depRes.map((c) => (
+                    <Command.Item key={c.id} value={`d-${c.id}`} onSelect={() => go(`/confies/depot?id=${c.id}`)} className={item}>
+                      <Store /> <span className="font-mono text-xs">{c.number}</span> <span className="flex-1 truncate">{clientName.get(c.shopId)}</span>
+                    </Command.Item>
+                  ))}
+                </Command.Group>
+              )}
               {invRes.length > 0 && (
                 <Command.Group heading="Factures" className={group}>
                   {invRes.map((i) => (
@@ -129,8 +170,26 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
                   ))}
                 </Command.Group>
               )}
+              {actionRes.length > 0 && (
+                <Command.Group heading="Actions" className={group}>
+                  {actionRes.map(([label, href, I]) => (
+                    <Command.Item key={href} value={`a-${href}`} onSelect={() => go(href)} className={item}>
+                      <I /> {label}
+                    </Command.Item>
+                  ))}
+                </Command.Group>
+              )}
+              {settingsRes.length > 0 && (
+                <Command.Group heading="Réglages" className={group}>
+                  {settingsRes.map((i) => (
+                    <Command.Item key={i.id} value={`s-${i.id}`} onSelect={() => go(settingsHref(i.id))} className={item}>
+                      <i.icon /> <span className="flex-1">Réglages › {i.label}</span>
+                    </Command.Item>
+                  ))}
+                </Command.Group>
+              )}
               <Command.Group heading="Aller à" className={group}>
-                {PAGES.filter(([l, h]) => match(l) && !isHiddenPath(h, hidden)).map(([label, href, I]) => (
+                {PAGES.filter(([l, h]) => match(l) && !off(h)).map(([label, href, I]) => (
                   <Command.Item key={label} value={label} onSelect={() => go(href)} className={item}>
                     <I /> {label}
                   </Command.Item>

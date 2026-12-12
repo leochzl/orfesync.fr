@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import type { Expense } from '@orfesync/db-local';
 import type { PaymentMethod } from '@orfesync/stock';
 import { db } from '@/lib/data';
+import { removeWithUndo } from '@/lib/undo';
 import { EXPENSE_CATEGORY_LABEL } from '@/lib/domain/accounting';
 import { METHOD_LABEL, isoDay } from '@/lib/domain/invoices';
 import { Button } from '@/components/ui/button';
@@ -17,11 +18,19 @@ type Form = Pick<Expense, 'date' | 'supplier' | 'label' | 'category' | 'method'>
 const EMPTY = (): Form => ({ date: isoDay(), supplier: '', label: '', category: 'fournitures', method: 'card' });
 
 /** Saisie d'une dépense (justificatif photographié). `expense` absent = nouvelle. */
-export function ExpenseDialog({ open, onOpenChange, expense }: { open: boolean; onOpenChange: (v: boolean) => void; expense?: Expense }) {
+export function ExpenseDialog({ open, onOpenChange, expense, initial, onSaved }: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  expense?: Expense;
+  /** Valeurs proposées pour une nouvelle dépense (ex. depuis une opération du relevé). */
+  initial?: Partial<Form>;
+  /** Appelé avec la dépense enregistrée. */
+  onSaved?: (e: Expense) => void | Promise<void>;
+}) {
   const [f, setF] = useState<Form>(EMPTY());
   useEffect(() => {
-    if (open) setF(expense ? { ...expense } : EMPTY());
-  }, [open, expense]);
+    if (open) setF(expense ? { ...expense } : { ...EMPTY(), ...initial });
+  }, [open, expense]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (p: Partial<Form>) => setF((x) => ({ ...x, ...p }));
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -47,9 +56,9 @@ export function ExpenseDialog({ open, onOpenChange, expense }: { open: boolean; 
           <DialogFooter>
             {expense && (
               <Button type="button" variant="ghost" className="mr-auto text-danger" onClick={async () => {
-                if (!confirm('Supprimer cette dépense ?')) return;
-                await db().remove('expenses', expense.id);
+                // Suppression récupérable : pas de question, « Annuler » pendant 8 s (docs/13_ERGONOMIE.md §1).
                 onOpenChange(false);
+                await removeWithUndo('expenses', expense.id, `Dépense « ${expense.label} » supprimée`);
               }}>Supprimer</Button>
             )}
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Annuler</Button>
@@ -57,8 +66,8 @@ export function ExpenseDialog({ open, onOpenChange, expense }: { open: boolean; 
               if (!f.supplier.trim() || !f.label.trim()) return void toast.error('Fournisseur et libellé sont nécessaires.');
               if (!f.amountCents || f.amountCents <= 0) return void toast.error('Montant invalide.');
               const data = { date: f.date, supplier: f.supplier.trim(), label: f.label.trim(), category: f.category, method: f.method, amountCents: f.amountCents, receiptBlobId: f.receiptBlobId };
-              if (expense) await db().update('expenses', expense.id, data);
-              else await db().insert('expenses', data);
+              const saved = expense ? await db().update('expenses', expense.id, data) : await db().insert('expenses', data);
+              await onSaved?.(saved);
               toast.success('Dépense enregistrée');
               onOpenChange(false);
             }}>Enregistrer</Button>

@@ -3,6 +3,16 @@ import type { ChangelogEntry } from './types';
 /** Nouveautés, de la plus récente à la plus ancienne. Écrites pour la créatrice, pas pour l'équipe technique. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-12',
+    title: 'WooCommerce et un centre d’aide complet',
+    items: [
+      'Boutique en ligne : WooCommerce rejoint Squarespace, Shopify et Etsy (catalogue, commandes, fichier produits à réimporter).',
+      'Plus de quarante guides pas à pas : matières, modèles, commandes sur-mesure, boutique en ligne, Ma compta, inventaire, poinçonnage, certificats…',
+      'Nouvelle rubrique « Mes routines » : ce qu’il y a à faire chaque semaine, chaque mois et chaque année.',
+    ],
+    article: 'boutique-en-ligne',
+  },
+  {
     date: '2026-12-09',
     title: 'Lancement d’OrfèSync',
     items: [

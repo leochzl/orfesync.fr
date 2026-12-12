@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { SITE_DESCRIPTION, SITE_NAME, SITE_TAGLINE, pageMeta } from '@/seo';
 import { Journey } from '@/components/home/journey';
 import { Ledger } from '@/components/home/ledger';
+import { Eshop } from '@/components/home/eshop';
 import { PricingSheets } from '@/components/pricing-sheets';
 import { FaqFolder } from '@/components/faq';
 import { CTA } from '@/components/ui';
@@ -13,6 +14,7 @@ const FAQ: [string, string][] = [
   ['Où sont mes données ?', 'L’app fonctionne sur votre appareil, même sans réseau. La sauvegarde va, au choix, dans le Cloud OrfèSync (par défaut), dans votre Google Drive, OneDrive ou Nextcloud, ou nulle part ailleurs que sur votre appareil.'],
   ['Puis-je l’utiliser au salon, sans réseau ?', 'Oui. La caisse, le scan et l’inventaire fonctionnent hors ligne sur le téléphone. Tout se synchronise dès que le réseau revient.'],
   ['Mes boutiques dépositaires doivent-elles s’inscrire ?', 'Non. Chaque boutique reçoit un lien privé pour voir ses pièces et déclarer une vente. Vous pouvez retirer ce lien à tout moment.'],
+  ['Je vends aussi sur WooCommerce, Shopify, Squarespace ou Etsy : comment ça se passe ?', 'Vous importez l’export des commandes de votre boutique : chaque vente sort la pièce de votre stock et compte dans vos recettes. OrfèSync prépare en retour le fichier produits (WooCommerce, Shopify, Squarespace) ou la liste des quantités à reporter (Etsy). Tout passe par des fichiers : rien à installer.'],
   ['OrfèSync remplace-t-il mon experte-comptable ?', 'Non. OrfèSync prépare vos factures, votre livre des recettes et les montants à déclarer ; les seuils, taux et choix de régime restent à vérifier avec votre conseil ou sur les sites officiels.'],
   ['Que se passe-t-il à la fin de l’essai ?', 'Rien n’est effacé : l’app passe en lecture seule, vous consultez et exportez tout. Vous reprenez où vous en étiez en vous abonnant, 9 € par mois ou 90 € par an.'],
 ];
@@ -24,6 +26,7 @@ export default function Home() {
     <>
       <Journey />
       <Ledger />
+      <Eshop />
       <PricingSheets />
       <FaqFolder items={FAQ} />
       <section className="wrap py-24 text-center lg:py-32">

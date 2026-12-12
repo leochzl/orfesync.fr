@@ -3,7 +3,7 @@ import * as XLSX from 'xlsx';
 import {
   ENTITIES, norm, autoMap, decodeText, detectEntity, exportFields, formatValue, headerHash, importFields, isBlank, looksTabular, matchOption, parseBool, parseDate,
   parseEmail, parseFineness, parseList, parseMoney, parseNumber, parsePhone, parseWeightMg, prepareTable, readCsv, readFile, readPaste, readWorkbook, splitFullName,
-  capitalizeName, templateGrid, detectEshop, fromSquarespaceJson, fromShopifyJson, squarespaceProductsGrid, shopifyProductsGrid, htmlToText, slugify, normalizeEshopTable, etsyStockGrid, toCsv, toGrid, toTable, toXlsx, fillEmpty, getPath, setPath, type BuildContext, type ExportContext, type RawTable,
+  capitalizeName, templateGrid, detectEshop, fromSquarespaceJson, fromShopifyJson, squarespaceProductsGrid, shopifyProductsGrid, htmlToText, slugify, normalizeEshopTable, wooProductsGrid, etsyStockGrid, toCsv, toGrid, toTable, toXlsx, fillEmpty, getPath, setPath, type BuildContext, type ExportContext, type RawTable,
 } from '../src';
 
 let n = 0;
@@ -419,6 +419,65 @@ describe('boutiques en ligne', () => {
 
     const g = etsyStockGrid([{ model: { id: 'm', name: 'Bague Galet' }, variant: { label: '52', sku: 'BG', pricePublicCents: 7500 }, stock: 2 }, { model: { id: 'n', name: 'Puces' }, variant: { label: 'Unique', pricePublicCents: 3000 }, stock: -1 }]);
     expect(g.rows).toEqual([['Bague Galet', '52', 'BG', '75,00', '2'], ['Puces', '', '', '30,00', '0']]);
+  });
+
+  it('WooCommerce : produits variables (en-têtes français), statistiques des commandes, fichier de retour', () => {
+    const products = table(['ID', 'Type', 'UGS', 'Nom', 'Publié', 'Description courte', 'Description', 'En stock ?', 'Stock', 'Tarif promo', 'Tarif régulier', 'Catégories', 'Parent', 'Nom de l’attribut 1', 'Valeur(s) de l’attribut 1', 'Poids (kg)'], [
+      ['10', 'variable', 'BL', 'Bague Lune', '1', '<p>Martelée</p>', '', '1', '', '', '', 'Bijoux > Bagues, Nouveautés', '', 'Taille', '52, 54', '0.1'],
+      ['11', 'variation', 'BL-52', 'Bague Lune - 52', '1', '', '', '1', '1', '', '75', '', 'id:10', 'Taille', '52', ''],
+      ['12', 'variation', 'BL-54', 'Bague Lune - 54', '1', '', '', '0', '0', '', '75', '', 'BL', 'Taille', '54', ''],
+      ['20', 'simple', 'PE', 'Puces Écume', '1', '', 'Puces\\nen argent', '1', '2', '', '30,00', 'Boucles', '', '', '', ''],
+      ['30', 'grouped', '', 'Coffret', '1', '', '', '', '', '', '', '', '', '', '', ''],
+      ['41', 'variation', 'JC-56', 'Jonc - 56', '1', '', '', '1', '1', '', '45', '', 'id:40', 'Taille', '56', ''],
+    ]);
+    expect(detectEshop(products.headers)).toBe('woocommerce');
+    const n = normalizeEshopTable(products);
+    expect(n.platform).toBe('woocommerce');
+    expect(n.rows).toEqual([
+      ['Bague Lune', '<p>Martelée</p>', '52', '75', '1', 'BL-52', 'Bagues', '10', '11'],
+      ['', '', '54', '75', '0', 'BL-54', '', '10', '12'],
+      ['Puces Écume', 'Puces\nen argent', '', '30,00', '2', 'PE', 'Boucles', '20', '20'],
+      ['Jonc', '', '56', '45', '1', 'JC-56', '', '40', '41'],
+    ]);
+    const p = prepareTable(n, 'catalog', autoMap(n, 'catalog'), ctx);
+    expect(p.rows[1]!.record).toMatchObject({ label: '54', sku: 'BL-54', pricePublicCents: 7500, eshop: { platform: 'woocommerce', productId: '10', variantId: '12' } });
+    expect(p.rows[1]!.meta).toMatchObject({ model: 'Bague Lune', category: 'bague', description: 'Martelée' });
+    expect(p.rows[2]!.meta).toMatchObject({ stock: 2 });
+
+    const orders = table(['Date', 'Order #', 'Status', 'Customer', 'Customer type', 'Product(s)', 'Items sold', 'Coupon(s)', 'Net sales'], [
+      ['2026-12-05 10:12:00', '1042', 'Completed', 'Lucie M.', 'new', 'Bague Lune - 52', '1', '', '75.00'],
+      ['2026-12-06 09:00:00', '1043', 'Processing', 'Sarah K.', 'returning', 'Puces Écume, Bague Lune - 54', '2', '', '105.00'],
+      ['2026-12-07 09:00:00', '1044', 'Refunded', 'X', 'new', 'Puces Écume', '1', '', '0'],
+    ]);
+    expect(detectEshop(orders.headers)).toBe('woocommerce');
+    const no = normalizeEshopTable(orders);
+    expect(no.rows).toEqual([
+      ['1042', '2026-12-05 10:12:00', 'Lucie M.', 'Bague Lune - 52', '1', '75.00', 'Completed'],
+      ['1043', '2026-12-06 09:00:00', 'Sarah K.', 'Puces Écume', '1', '', 'Processing'],
+      ['1043', '2026-12-06 09:00:00', 'Sarah K.', 'Bague Lune - 54', '1', '', 'Processing'],
+      ['1044', '2026-12-07 09:00:00', 'X', 'Puces Écume', '1', '', 'Refunded'],
+    ]);
+    const o = prepareTable(no, 'eshopOrders', autoMap(no, 'eshopOrders'), ctx);
+    expect(o.rows[0]!.record).toMatchObject({ externalRef: '1042', buyerName: 'Lucie M.' });
+    expect(o.rows[0]!.meta).toMatchObject({ date: '2026-12-05', item: 'Bague Lune - 52', qty: 1, priceCents: 7500 });
+    expect(o.rows[3]!.errors[0]).toMatch(/remboursée/);
+
+    const W = 'woocommerce' as const;
+    const g = wooProductsGrid([
+      { model: { id: 'm1', name: 'Bague Lune' }, variant: { label: '52', sku: 'BL-52', pricePublicCents: 7800, eshop: { platform: W, productId: '10', variantId: '11' } }, stock: 1 },
+      { model: { id: 'm1', name: 'Bague Lune' }, variant: { label: '56', sku: 'BL-56', pricePublicCents: 7800 }, stock: 2 },
+      { model: { id: 'm2', name: 'Puces Écume' }, variant: { label: 'Unique', sku: 'PE', pricePublicCents: 3000, eshop: { platform: W, productId: '20', variantId: '20' } }, stock: 0 },
+      { model: { id: 'm3', name: 'Jonc Neuf' }, variant: { label: '54', pricePublicCents: 4500 }, stock: 1 },
+    ]);
+    expect(g.headers.slice(0, 4)).toEqual(['ID', 'Type', 'SKU', 'Name']);
+    expect(g.rows).toEqual([
+      ['10', 'variable', '', 'Bague Lune', '1', '', '', '', '', 'Taille', '52, 56', '1', '0'],
+      ['11', 'variation', 'BL-52', 'Bague Lune - 52', '1', '1', '1', '78.00', 'id:10', 'Taille', '52', '', '0'],
+      ['', 'variation', 'BL-56', 'Bague Lune - 56', '1', '1', '2', '78.00', 'id:10', 'Taille', '56', '', '0'],
+      ['20', 'simple', 'PE', 'Puces Écume', '1', '0', '0', '30.00', '', '', '', '', ''],
+      ['', 'variable', 'OS-jonc-neuf', 'Jonc Neuf', '-1', '', '', '', '', 'Taille', '54', '1', '0'],
+      ['', 'variation', '', 'Jonc Neuf - 54', '1', '1', '1', '45.00', 'OS-jonc-neuf', 'Taille', '54', '', '0'],
+    ]);
   });
 
   it('doublons : identifiant de boutique ou référence d’une fiche renommée, même article deux fois dans une commande', () => {

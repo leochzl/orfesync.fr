@@ -17,8 +17,9 @@ import { Button } from '@/components/ui/button';
 import { cn, fmtRelative } from '@/lib/utils';
 import { NextcloudConnect } from './nextcloud-connect';
 import { DemoStorageNotice, useDemo } from '@/features/demo/demo';
+import { confirmDialog } from '@/components/ui/confirm';
 
-const MODES: { mode: SyncMode; title: string; text: string }[] = [
+export const MODES: { mode: SyncMode; title: string; text: string }[] = [
   { mode: 'cloud', title: 'Cloud OrfèSync (recommandé)', text: 'Tout est sauvegardé chez nous, en France ou dans l’Union européenne, et partagé entre vos appareils. Rien à configurer.' },
   { mode: 'drive', title: 'Google Drive', text: 'Un dossier « OrfèSync » dans votre Google Drive. Vos appareils se synchronisent par ce dossier.' },
   { mode: 'onedrive', title: 'OneDrive', text: 'Un dossier « OrfèSync » dans votre OneDrive.' },
@@ -62,7 +63,7 @@ function RealStorageSettings() {
   };
 
   const disconnect = async (p: RemoteProvider) => {
-    if (!confirm(`Déconnecter ${PROVIDER_LABEL[p]} ? Les fichiers déjà enregistrés y restent.`)) return;
+    if (!(await confirmDialog({ title: `Déconnecter ${PROVIDER_LABEL[p]} ?`, description: `Les fichiers déjà enregistrés y restent. Si c’est la synchro active, vos données ne seront plus que sur cet appareil.`, confirmLabel: 'Déconnecter' }))) return;
     if (p === 'drive') await forgetDriveAccess();
     else if (p === 'onedrive') await forgetOnedriveAccess();
     else await forgetNextcloud();
@@ -75,7 +76,7 @@ function RealStorageSettings() {
     if (!store || !accountId) return;
     try {
       const { snapshot: snap } = await readBackup(new Uint8Array(await file.arrayBuffer()), accountId);
-      if (!confirm('Fusionner cette sauvegarde avec les données de cet appareil ? Les éléments les plus récents l’emportent ; rien n’est supprimé.')) return;
+      if (!(await confirmDialog({ title: 'Fusionner cette sauvegarde ?', description: 'Elle est mélangée aux données de cet appareil : pour chaque élément, la version la plus récente l’emporte. Rien n’est supprimé.', confirmLabel: 'Fusionner', danger: true }))) return;
       const r = await store.mergeSnapshot(snap as Parameters<typeof store.mergeSnapshot>[0]);
       toast.success(`Sauvegarde fusionnée : ${r.changed} élément${r.changed > 1 ? 's' : ''} mis à jour.`);
     } catch (e) {

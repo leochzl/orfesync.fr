@@ -2,10 +2,10 @@
 import Link from 'next/link';
 import { Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { ArrowLeft } from 'lucide-react';
 import { PageHeader } from '@/components/ui/card';
 import { PURCHASE_TYPE_PARAM } from '@/lib/domain/purchases';
 import { PurchaseForm } from '@/features/purchases/purchase-form';
+import { BackToList } from '@/components/ui/list-tools';
 import { cn } from '@/lib/utils';
 
 export default function Page() {
@@ -30,10 +30,10 @@ function NewPurchase() {
   const [title, description] = TITLES[kind];
   return (
     <div>
-      <Link href="/achats" className="inline-flex items-center gap-1 text-[13px] text-muted-foreground hover:text-foreground"><ArrowLeft className="size-3.5" /> Achats & récupérations</Link>
+      <BackToList href="/achats" label="Achats & récupérations" className="" />
       <div className="mt-3 mb-4 flex gap-1 overflow-x-auto border-b">
         {TYPES.map(([v, l]) => (
-          <Link key={v} href={`/achats/nouveau?type=${v}`} replace className={cn('-mb-px shrink-0 border-b-2 border-transparent px-3 py-2.5 text-[13.5px] font-medium text-muted-foreground hover:text-foreground', PURCHASE_TYPE_PARAM[v] === kind && 'border-lav-600 text-foreground')}>{l}</Link>
+          <Link key={v} href={`/achats/nouveau?type=${v}`} replace aria-current={PURCHASE_TYPE_PARAM[v] === kind ? 'page' : undefined} className={cn('-mb-px shrink-0 border-b-2 border-transparent px-3 py-2.5 text-[13.5px] pointer-coarse:py-3 font-medium text-muted-foreground hover:text-foreground', PURCHASE_TYPE_PARAM[v] === kind && 'border-lav-600 text-foreground')}>{l}</Link>
         ))}
       </div>
       <PageHeader title={title} description={description} />

@@ -12,7 +12,10 @@ import { workshopName } from '@/lib/domain/workshop';
 import { downloadBlob, downloadText } from '@/lib/download';
 import { Card, CardBody, CardHeader, EmptyState } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { DateInput, Field, Input, NativeSelect } from '@/components/ui/input';
+import { DateInput, Field, NativeSelect } from '@/components/ui/input';
+import { FilterChips } from '@/components/ui/filter-chips';
+import { SearchInput, matches } from '@/components/ui/search-input';
+import { useSetUrlParams, useUrlParam } from '@/lib/url-state';
 import { StatusPill } from '@/components/metal';
 import { ReasonDialog } from '@/features/materials/reason-dialog';
 import { cn, fmtDate, money, today } from '@/lib/utils';
@@ -22,6 +25,7 @@ const REASON_LABEL = { hash: 'une écriture a été modifiée après coup', link
 /** Livre de police (docs/6_REGISTRES_LEGAUX.md §2.4) : lecture, contrôle de chaîne, totaux, export, contre-écriture. */
 export function PoliceTab() {
   const store = useData((s) => s.store);
+  const setParams = useSetUrlParams();
   const rows = useTable('registry');
   const w = useWorkshop();
   const entries = useMemo(() => (store ? registryEntries(store) : []), [store, rows]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -29,20 +33,38 @@ export function PoliceTab() {
   const reversed = useMemo(() => reversedIds(entries), [entries]);
   const numberById = useMemo(() => new Map(entries.map((e) => [e.id, entryNumber(e)])), [entries]);
 
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
-  const [direction, setDirection] = useState<'' | 'in' | 'out'>('');
-  const [metal, setMetal] = useState<'' | Metal>('');
+  // Période et sens dans l'adresse (?du=&au=&sens=&metal=) : le retour arrière et un lien retrouvent la même vue (docs/13_ERGONOMIE.md §2).
+  const [from, setFrom] = useUrlParam<string>('du', '');
+  const [to, setTo] = useUrlParam<string>('au', '');
+  const [sens, setSens] = useUrlParam<'tout' | 'entrees' | 'sorties'>('sens', 'tout');
+  const direction: '' | 'in' | 'out' = sens === 'entrees' ? 'in' : sens === 'sorties' ? 'out' : '';
+  const [metalRaw, setMetal] = useUrlParam<string>('metal', '');
+  const metal = metalRaw as '' | Metal;
   const [q, setQ] = useState('');
   const [target, setTarget] = useState<RegistryEntry | null>(null);
   const [control, setControl] = useState(false);
 
-  const filtered = useMemo(() => {
-    const needle = q.trim().toLowerCase();
-    return mergeSeries(entries.filter((e) =>
-      (!from || e.at.slice(0, 10) >= from) && (!to || e.at.slice(0, 10) <= to) && (!direction || e.direction === direction) && (!metal || e.metal === metal) &&
-      (!needle || e.counterparty.name.toLowerCase().includes(needle) || e.designation.toLowerCase().includes(needle) || (e.docRef ?? '').toLowerCase().includes(needle))));
-  }, [entries, from, to, direction, metal, q]);
+  // Période, métal et recherche d'abord (compteurs des pastilles Entrées / Sorties), puis le sens.
+  const scoped = useMemo(() => entries.filter((e) =>
+    (!from || e.at.slice(0, 10) >= from) && (!to || e.at.slice(0, 10) <= to) && (!metal || e.metal === metal) &&
+    (!q.trim() || matches(`${entryNumber(e)} ${e.counterparty.name} ${e.designation} ${e.docRef ?? ''} ${e.hallmarks ?? ''} ${NATURE_LABELS[e.nature]}`, q))), [entries, from, to, metal, q]);
+  const filtered = useMemo(() => mergeSeries(direction ? scoped.filter((e) => e.direction === direction) : scoped), [scoped, direction]);
+  const dirCounts = useMemo(() => ({ in: scoped.filter((e) => e.direction === 'in').length, out: scoped.filter((e) => e.direction === 'out').length }), [scoped]);
+  const isFiltered = !!(from || to || direction || metal || q.trim());
+  const clear = () => { setParams({ du: null, au: null, sens: null, metal: null }); setQ(''); };
+  const preset = (p: string) => {
+    const t = today();
+    const y = Number(t.slice(0, 4));
+    const m = t.slice(0, 7);
+    const lastMonth = new Date(Date.UTC(y, Number(t.slice(5, 7)) - 2, 1)).toISOString().slice(0, 7);
+    const end = (ym: string) => new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0)).toISOString().slice(0, 10);
+    const r: Record<string, [string, string]> = {
+      mois: [`${m}-01`, end(m)], 'mois-dernier': [`${lastMonth}-01`, end(lastMonth)],
+      annee: [`${y}-01-01`, `${y}-12-31`], 'annee-derniere': [`${y - 1}-01-01`, `${y - 1}-12-31`], tout: ['', ''],
+    };
+    const [a, b] = r[p] ?? ['', ''];
+    setParams({ du: a || null, au: b || null });
+  };
   const totals = useMemo(() => Object.entries(totalsByMetal(filtered)), [filtered]);
   const params = paramsAt(today());
   const metals = useMemo(() => [...new Set(entries.map((e) => e.metal))], [entries]);
@@ -171,24 +193,44 @@ export function PoliceTab() {
             <Button size="sm" variant="outline" onClick={() => window.print()} disabled={!filtered.length}><Printer /> Imprimer</Button>
             <Button size="sm" variant="outline" onClick={() => setControl(true)} disabled={!entries.length}><Maximize2 /> Mode contrôle</Button>
           </div>} />
-        <div className="no-print grid gap-3 border-t px-5 py-3 sm:grid-cols-2 lg:grid-cols-5">
-          <Field label="Du"><DateInput value={from} onValueChange={(v: string) => setFrom(v)} /></Field>
-          <Field label="Au"><DateInput value={to} onValueChange={(v: string) => setTo(v)} /></Field>
-          <Field label="Sens">
-            <NativeSelect value={direction} onChange={(e) => setDirection(e.target.value as '' | 'in' | 'out')}>
-              <option value="">Tous</option><option value="in">Entrées</option><option value="out">Sorties</option>
-            </NativeSelect>
-          </Field>
-          <Field label="Métal">
-            <NativeSelect value={metal} onChange={(e) => setMetal(e.target.value as '' | Metal)}>
-              <option value="">Tous</option>
-              {metals.map((m) => <option key={m} value={m}>{METAL_LABELS[m]}</option>)}
-            </NativeSelect>
-          </Field>
-          <Field label="Contrepartie, objet, document"><Input value={q} onChange={(e) => setQ(e.target.value)} /></Field>
-        </div>
+        {entries.length > 0 && (
+          <div className="no-print grid gap-3 border-t px-5 py-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <FilterChips label="Sens" value={sens} onChange={setSens} options={[
+                { value: 'tout', label: 'Tout', count: scoped.length },
+                { value: 'entrees', label: 'Entrées', count: dirCounts.in },
+                { value: 'sorties', label: 'Sorties', count: dirCounts.out },
+              ]} />
+              <SearchInput value={q} onChange={setQ} placeholder="N°, contrepartie, objet, document…" className="w-full sm:ml-auto sm:w-72" />
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <Field label="Période">
+                <NativeSelect value="" onChange={(e) => { if (e.target.value) preset(e.target.value); }}>
+                  <option value="">{from || to ? 'Personnalisée' : 'Tout le livre'}</option>
+                  <option value="mois">Ce mois-ci</option>
+                  <option value="mois-dernier">Le mois dernier</option>
+                  <option value="annee">Cette année</option>
+                  <option value="annee-derniere">L’année dernière</option>
+                  {(from || to) && <option value="tout">Tout le livre</option>}
+                </NativeSelect>
+              </Field>
+              <Field label="Du"><DateInput value={from} onValueChange={(v: string) => setFrom(v)} /></Field>
+              <Field label="Au"><DateInput value={to} onValueChange={(v: string) => setTo(v)} /></Field>
+              <Field label="Métal">
+                <NativeSelect value={metal} onChange={(e) => setMetal(e.target.value)}>
+                  <option value="">Tous</option>
+                  {metals.map((m) => <option key={m} value={m}>{METAL_LABELS[m]}</option>)}
+                </NativeSelect>
+              </Field>
+            </div>
+            <p className="flex flex-wrap items-center gap-x-3 text-[12.5px] text-muted-foreground">
+              <span>{filtered.length} écriture{filtered.length > 1 ? 's' : ''}{isFiltered ? ` sur ${entries.length}` : ''} · les exports et l’impression reprennent cette vue</span>
+              {isFiltered && <button type="button" onClick={clear} className="text-primary-strong hover:underline pointer-coarse:min-h-11">Effacer les filtres</button>}
+            </p>
+          </div>
+        )}
         {filtered.length === 0
-          ? <EmptyState icon={<BookLock />} title={entries.length ? 'Aucune écriture pour ces filtres' : 'Livre vide'} description={entries.length ? undefined : 'La première écriture apparaîtra avec votre premier achat de métal précieux.'} />
+          ? <EmptyState icon={<BookLock />} title={entries.length ? 'Aucune écriture pour ces filtres' : 'Livre vide'} description={entries.length ? undefined : 'Il se remplit tout seul : la première écriture apparaîtra avec votre premier achat de métal précieux, rachat ou envoi à la garantie.'} action={entries.length ? <Button size="sm" variant="outline" onClick={clear}>Effacer les filtres</Button> : undefined} />
           : <div className="border-t">{table(false)}</div>}
       </Card>
 

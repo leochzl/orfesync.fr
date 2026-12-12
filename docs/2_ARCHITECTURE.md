@@ -203,7 +203,7 @@ Léo a validé les docs et demandé de lancer toutes les phases « s'il n'y a pl
 1. **Local-first** (copie locale + synchro), pas de tout-serveur.
 2. **Inscription libre** avec essai (durée réglée dans l'admin) ; l'invitation reste possible depuis l'admin.
 3. **Séries de numérotation par appareil** (factures, livre de police) ; à faire valider par l'experte-comptable.
-4. Cours des métaux : fournisseur configurable (`METAL_PRICE_API_KEY`), saisie manuelle du cours en repli ; tant qu'aucun fournisseur n'est branché, le cours est saisi à la main.
+4. Cours des métaux : fournisseur configurable (`METAL_PRICE_API_KEY`), saisie manuelle du cours en repli ; tant qu'aucun fournisseur n'est branché, le cours est saisi à la main (Réglages › Mes prix › Cours des métaux, `workshop.manualPrices`). Entre les deux, **le plus récent l'emporte, la saisie à date égale** ; « Revenir au cours automatique » efface la saisie (voir `4_UI_UX.md` §5.9).
 5. Bucket R2 : **`orfesync-public`** (photos publiées et sauvegardes, sous des préfixes distincts).
 6. Secrets dupliqués d'OrthoSync dans `.env.local` : tolérés en dev, Léo les régénère avant la mise en ligne.
 7. **Pas de coffre chiffré en v1** : une base locale par compte (`orfesync_{userId}`), ouverte dès la connexion ; hors ligne, la dernière base ouverte sur l'appareil. Chiffrement facultatif reporté (le paquet `crypto` d'OrthoSync n'est pas repris).

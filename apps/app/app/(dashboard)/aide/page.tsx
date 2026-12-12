@@ -2,17 +2,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
-  ArrowRight, BookOpen, Map as MapIcon, Bug, Building2, Calculator, CalendarDays, FileText, HelpCircle, Keyboard, ListChecks, Lightbulb, Mail, MessageCircle, Rocket, Search, ShieldCheck, Sparkles, UserCog, Users, Wallet,
+  ArrowRight, BookOpen, Map as MapIcon, Bug, Building2, Calculator, CalendarDays, FileText, Hammer, HelpCircle, Keyboard, ListChecks, Lightbulb, Mail, MessageCircle, Rocket, ShieldCheck, Sparkles, Tags, UserCog, Users, Wallet,
 } from 'lucide-react';
 import { CATEGORIES, CHANGELOG, articlesIn, searchArticles } from '@orfesync/help';
 import { Card, PageHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { SearchInput } from '@/components/ui/search-input';
 import { articleHref } from '@/features/help/article-view';
 import { markChangelogSeen, useContact, useSupport } from '@/features/help/support-store';
 import { useRouter } from 'next/navigation';
 
-const ICONS: Record<string, typeof Rocket> = { Rocket, ListChecks, ShieldCheck, CalendarDays, Users, FileText, Wallet, Calculator, Building2, UserCog };
+const ICONS: Record<string, typeof Rocket> = { Rocket, ListChecks, ShieldCheck, CalendarDays, Users, FileText, Wallet, Calculator, Building2, UserCog, Hammer, Tags };
 const frDate = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
 
 /** Centre d'aide (docs/16_AIDE_SUPPORT.md §2) : guides par tâche, contact, nouveautés. Disponible hors ligne. */
@@ -30,10 +30,8 @@ export default function HelpCenter() {
     <div className="mx-auto max-w-[1100px]">
       <PageHeader title="Aide & contact" description="Des guides pas à pas pour chaque partie d’OrfèSync, et une équipe qui vous répond." />
 
-      <div className="relative mb-8">
-        <Search className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-muted-foreground" />
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Que voulez-vous faire ? (ex. : acheter des vieux bijoux, préparer un dépôt, imprimer des étiquettes)" className="h-13 pl-12 text-[15px]" />
-      </div>
+      {/* Même champ que les listes : « / » y met le curseur, Échap vide. */}
+      <SearchInput value={q} onChange={setQ} placeholder="Que voulez-vous faire ? (ex. : acheter des vieux bijoux, préparer un dépôt)…" className="mb-8 [&_input]:h-12 [&_input]:text-[15px]" />
 
       {q.trim() ? (
         <Card className="mb-10">
@@ -100,9 +98,10 @@ export default function HelpCenter() {
         <Card className="p-5 sm:p-6">
           <h2 className="flex items-center gap-2 text-[17px] font-semibold"><Keyboard className="size-4.5 text-lav-600" /> Gagner du temps</h2>
           <ul className="mt-3 space-y-2.5 text-[13.5px]">
-            <li className="flex items-start gap-3"><kbd className="kbd shrink-0">⌘ K</kbd><span>Rechercher une pièce, une cliente ou ouvrir n’importe quel écran (Ctrl K sur PC).</span></li>
+            <li className="flex items-start gap-3"><kbd className="kbd shrink-0">⌘ K</kbd><span>Rechercher une pièce, une cliente, une facture, une action (« dépense », « étiquettes ») ou un réglage (« SIRET », « Drive ») ; Ctrl K sur PC.</span></li>
+            <li className="flex items-start gap-3"><kbd className="kbd shrink-0">/</kbd><span>Sur une liste : met le curseur dans la recherche. Échap la vide.</span></li>
             <li className="flex items-start gap-3"><span className="kbd shrink-0">?</span><span>En haut de chaque écran : les guides utiles à cet écran.</span></li>
-            <li className="flex items-start gap-3"><span className="kbd shrink-0">+</span><span>Le bouton <strong>Nouveau</strong> crée un achat, une pièce, une facture… depuis n’importe où.</span></li>
+            <li className="flex items-start gap-3"><span className="kbd shrink-0">+</span><span>Le bouton <strong>Nouveau</strong> crée un achat, un lot, une facture, un dépôt ou une commande depuis n’importe où.</span></li>
           </ul>
         </Card>
       </div>

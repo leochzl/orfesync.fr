@@ -94,7 +94,7 @@ export function ModulesSettings() {
           const forced = !w.preciousMetals && (m === 'fontes' || m === 'registres');
           return (
             <div key={m} className="flex items-center justify-between gap-3">
-              <span className="text-[14px]">{MODULE_LABEL[m]}{m === 'boutique' && <span className="ml-2 text-[12px] text-muted-foreground">Squarespace, Shopify, Etsy</span>}{forced && <span className="ml-2 text-[12px] text-muted-foreground">masqué (atelier fantaisie)</span>}</span>
+              <span className="text-[14px]">{MODULE_LABEL[m]}{m === 'boutique' && <span className="ml-2 text-[12px] text-muted-foreground">Squarespace, Shopify, WooCommerce, Etsy</span>}{forced && <span className="ml-2 text-[12px] text-muted-foreground">masqué (atelier fantaisie)</span>}</span>
               <Switch checked={!forced && (m === 'boutique' ? !!w.eshop?.enabled : !hidden.has(m))} onCheckedChange={(v) => !forced && toggle(m, v)} />
             </div>
           );

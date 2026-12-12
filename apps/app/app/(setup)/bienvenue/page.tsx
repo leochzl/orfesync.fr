@@ -1,7 +1,7 @@
 'use client';
 import { FlaskConical } from 'lucide-react';
 import { enterDemo } from '@/features/demo/demo';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, ArrowRight, Check, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -17,6 +17,12 @@ import { DEFAULT_WORKSHOP, saveWorkshop } from '@/lib/domain/workshop';
 import { ensureBaseLocations, writeMovements } from '@/lib/domain/journal';
 import { useAccount } from '@/lib/account';
 import { cn, toCents } from '@/lib/utils';
+import { PROVIDER_LABEL, type RemoteProvider } from '@/lib/sync/remote';
+import { needsConnection, SetupStorageStep, useRemoteStatuses } from '@/features/settings/setup-storage-step';
+
+/** Réponses gardées le temps d'un aller-retour chez Google ou Microsoft (connexion du stockage, étape « Vos données »). */
+const DRAFT_KEY = 'ofs-setup-draft';
+const STORAGE_STEP = 2;
 
 const STEPS = ['Votre atelier', 'Métaux précieux', 'Vos données', 'Vos prix', 'Votre compta', 'Premières matières'];
 
@@ -43,6 +49,31 @@ export default function Welcome() {
   const [starter, setStarter] = useState<Record<string, string | undefined>>({});
   const set = (p: Partial<Workshop>) => setW((x) => ({ ...x, ...p }));
   const pricing = w.pricing ?? DEFAULT_WORKSHOP.pricing;
+  const { remote, markConnected } = useRemoteStatuses();
+
+  // Retour de la connexion Google Drive / OneDrive : on reprend les réponses et l'étape « Vos données ».
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const p = (['drive', 'onedrive'] as const).find((x) => params.has(x));
+    if (!p) return;
+    const r = params.get(p);
+    try {
+      const d = JSON.parse(sessionStorage.getItem(DRAFT_KEY) ?? 'null') as { w: Partial<Workshop>; hourly: string; starter: Record<string, string | undefined> } | null;
+      if (d) { setW(d.w); setHourly(d.hourly); setStarter(d.starter); }
+    } catch { /* réponses perdues : l'atelier les ressaisit */ }
+    sessionStorage.removeItem(DRAFT_KEY);
+    setStep(STORAGE_STEP);
+    setMode(p);
+    if (r === 'ok') {
+      markConnected(p);
+      toast.success(`${PROVIDER_LABEL[p]} connecté. Vos données s’y synchroniseront à la fin de la configuration.`);
+    } else {
+      toast.error(r === 'refuse' ? 'Connexion annulée.' : r === 'non-configure' ? `${PROVIDER_LABEL[p]} n’est pas disponible sur ce serveur.` : `Connexion à ${PROVIDER_LABEL[p]} impossible, réessayez ou choisissez une autre option.`);
+    }
+    window.history.replaceState(null, '', '/bienvenue');
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const keepDraft = () => sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ w, hourly, starter }));
+  const blocked = step === STORAGE_STEP && needsConnection(mode, remote);
 
   const finish = async () => {
     setBusy(true);
@@ -59,7 +90,7 @@ export default function Welcome() {
             writeMovements(b, [{ nature: 'adjustment', materialId: mat.id, qty: mg, weightMg: mg, metal: m.metal, fineness: m.fineness, fromLocationId: OUTSIDE, toLocationId: WORKSHOP, note: 'Stock initial' }]);
         }
       });
-      await useSync.getState().setMode(mode).catch(() => {});
+      await useSync.getState().setMode(mode).catch((e: Error) => toast.error(`Synchro non démarrée (${e.message}). À reprendre dans Réglages › Données & synchro.`));
       toast.success('Votre atelier est prêt.');
       router.replace('/aujourdhui');
     } catch (e) {
@@ -133,14 +164,14 @@ export default function Welcome() {
             )}
           </>
         )}
-        {step === 2 && (
-          <div className="space-y-2">
-            {([['cloud', 'Cloud OrfèSync (recommandé)', 'Sauvegarde automatique, partagée entre vos appareils.'], ['drive', 'Google Drive', 'Un dossier « OrfèSync » dans votre Drive (connexion à faire dans Réglages).'], ['local', 'Sur cet appareil', 'Rien ne sort de l’appareil ; sauvegarde à exporter vous-même.']] as [SyncMode, string, string][]).map(([m, t, d]) => (
-              <button key={m} type="button" onClick={() => setMode(m)} className={cn('block w-full border p-3 text-left', mode === m && 'border-lav-600 bg-lav-50')}>
-                <p className="font-medium">{t}</p><p className="text-[13px] text-muted-foreground">{d}</p>
-              </button>
-            ))}
-          </div>
+        {step === STORAGE_STEP && (
+          <SetupStorageStep
+            mode={mode}
+            onMode={setMode}
+            remote={remote}
+            beforeLeave={keepDraft}
+            onConnected={(p: RemoteProvider) => { markConnected(p); setMode(p); toast.success(`${PROVIDER_LABEL[p]} connecté.`); }}
+          />
         )}
         {step === 3 && (
           <>
@@ -199,7 +230,7 @@ export default function Welcome() {
       </Card>
       <div className="flex items-center justify-between">
         <Button variant="ghost" disabled={step === 0 || busy} onClick={() => setStep(step - 1)}><ArrowLeft /> Retour</Button>
-        <Button disabled={busy || !useData.getState().store} onClick={next}>
+        <Button disabled={busy || blocked || !useData.getState().store} onClick={next}>
           {busy ? <Loader2 className="animate-spin" /> : step === STEPS.length - 1 ? <Check /> : <ArrowRight />} {step === STEPS.length - 1 ? 'Terminer' : 'Continuer'}
         </Button>
       </div>

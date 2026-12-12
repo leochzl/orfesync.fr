@@ -16,7 +16,7 @@ export function EshopCard() {
   return (
     <Card>
       <CardHeader title="Boutique en ligne" icon={<ShoppingCart />}
-        description={on && p ? `${PLATFORM_LABEL[p]}${w.eshop?.url ? ` · ${w.eshop.url.replace(/^https?:\/\//, '')}` : ''}` : 'Squarespace, Shopify ou Etsy : ventes en ligne dans le stock et la compta, stock à jour sur la boutique.'}
+        description={on && p ? `${PLATFORM_LABEL[p]}${w.eshop?.url ? ` · ${w.eshop.url.replace(/^https?:\/\//, '')}` : ''}` : 'Squarespace, Shopify, WooCommerce ou Etsy : ventes en ligne dans le stock et la compta, stock à jour sur la boutique.'}
         action={on ? <Button asChild size="sm"><Link href="/boutique">Ouvrir</Link></Button> : <Button size="sm" variant="outline" onClick={() => void saveEshop(db(), { enabled: true })}>Activer</Button>} />
       {!on && <CardBody className="pt-0 text-[12.5px] text-muted-foreground">Ajoute « Boutique en ligne » au menu Ventes. Désactivable dans Mes modules.</CardBody>}
     </Card>

@@ -1,17 +1,21 @@
 'use client';
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { Check, FileText, Mail, Plus, Receipt, Scale, Trash2, X } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { AlertTriangle, Check, FileText, Mail, PackageCheck, Plus, Receipt, Scale, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { finenessLabel, formatGrams } from '@orfesync/metals';
 import type { Order } from '@orfesync/db-local';
 import { db } from '@/lib/data';
 import { useTable, useWorkshop } from '@/lib/hooks';
 import { clientName } from '@/lib/domain/clients';
-import { KIND_LABEL, STATUS_LABEL, STATUS_TONE, displayStatus, totalsOf } from '@/lib/domain/invoices';
+import { KIND_LABEL, STATUS_LABEL, STATUS_TONE, invoiceSummaries, isoDay } from '@/lib/domain/invoices';
+import { removeWithUndo } from '@/lib/undo';
 import {
   ORDER_STATUS_LABEL,
   clientMaterialBalance,
+  dueLabel,
+  orderProgress,
   releaseClientMaterial,
   toggleStep,
   type ClientMaterialLine,
@@ -29,6 +33,7 @@ import { StatusPill, WeightInput } from '@/components/metal';
 import { cn, fmtDate, fmtRelative, money } from '@/lib/utils';
 
 export function OrderSheet({ order }: { order: Order }) {
+  const router = useRouter();
   const w = useWorkshop();
   const client = useTable('clients').find((c) => c.id === order.clientId);
   const invoices = useTable('invoices');
@@ -48,9 +53,43 @@ export function OrderSheet({ order }: { order: Order }) {
   const hasInvoice = docs.some((d) => d.kind === 'invoice');
   const remaining = material.reduce((s, l) => s + l.remainingMg, 0);
   const done = order.steps.filter((s) => s.done).length;
+  const summaries = useMemo(() => invoiceSummaries(invoices, w), [invoices, w]);
+  const dueCents = docs.filter((d) => (d.kind === 'invoice' || d.kind === 'deposit') && d.status !== 'draft' && d.status !== 'cancelled').reduce((s, d) => s + Math.max(0, summaries.get(d.id)?.balanceCents ?? 0), 0);
+  const progress = orderProgress(order, isoDay());
+  const nextIndex = order.steps.findIndex((s) => !s.done);
+
+  async function removeStep(i: number) {
+    const before = order.steps;
+    await update({ steps: before.filter((_, j) => j !== i) });
+    toast(`Étape « ${before[i]!.label} » retirée`, { duration: 8000, action: { label: 'Annuler', onClick: () => void update({ steps: before }) } });
+  }
 
   return (
     <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
+      {(order.status === 'open' || order.status === 'ready' || (order.status === 'delivered' && remaining > 0)) && (
+        <Card className={cn('lg:col-span-2', progress.late ? 'border-danger/40' : order.status === 'ready' ? 'border-primary/40' : '')}>
+          <CardBody className="flex flex-wrap items-center gap-x-5 gap-y-3 pt-4 pb-4">
+            <div className="min-w-0 flex-1">
+              {order.status === 'ready' ? (
+                <p className="font-medium text-primary-strong">Prête à remettre à {client ? (client.firstName || clientName(client)) : 'la cliente'}</p>
+              ) : order.status === 'open' ? (
+                <p className="font-medium">{progress.next ? <>Prochaine étape : {progress.next}</> : 'Toutes les étapes sont faites'}</p>
+              ) : null}
+              <p className="mt-0.5 flex flex-wrap gap-x-3 text-[13px] text-muted-foreground">
+                {progress.total > 0 && <span>{progress.done}/{progress.total} étapes</span>}
+                {progress.daysLeft !== undefined && <span className={cn(progress.late ? 'font-medium text-danger' : progress.daysLeft <= 3 ? 'text-warning' : '')}>Promise pour le {fmtDate(order.dueDate, 'd MMM')} ({dueLabel(progress.daysLeft)})</span>}
+                {dueCents > 0 && <span className="text-warning">Reste à encaisser : <b className="font-mono">{money(dueCents)}</b></span>}
+                {remaining > 0 && <span className="flex items-center gap-1 text-warning"><AlertTriangle className="size-3.5" />{formatGrams(remaining)} de matière cliente à l’atelier</span>}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {order.status === 'open' && nextIndex >= 0 && <Button variant="outline" onClick={() => toggleStep(db(), order, nextIndex)}><Check />Fait : {order.steps[nextIndex]!.label}</Button>}
+              {order.status === 'open' && nextIndex < 0 && <Button onClick={() => update({ status: 'ready' })}><Check />Marquer prête</Button>}
+              {order.status === 'ready' && <Button onClick={async () => { await update({ status: 'delivered' }); toast.success('Commande livrée'); }}><PackageCheck />Marquer livrée</Button>}
+            </div>
+          </CardBody>
+        </Card>
+      )}
       <div className="grid min-w-0 content-start gap-5">
         <Card>
           <CardHeader title="Étapes" description={`${done} sur ${order.steps.length}`} />
@@ -58,12 +97,12 @@ export function OrderSheet({ order }: { order: Order }) {
             {order.steps.map((s, i) => (
               <div key={i} className="group flex items-center gap-3 py-1">
                 <button type="button" onClick={() => toggleStep(db(), order, i)} aria-label={s.done ? 'Marquer à faire' : 'Marquer comme fait'}
-                  className={cn('grid size-6 shrink-0 place-items-center border', s.done ? 'border-success bg-success text-white' : 'hover:border-foreground/40')}>
+                  className={cn('grid size-6 shrink-0 place-items-center border pointer-coarse:size-8', s.done ? 'border-success bg-success text-white' : 'hover:border-foreground/40')}>
                   {s.done && <Check className="size-4" />}
                 </button>
                 <span className={cn('flex-1', s.done && 'text-muted-foreground line-through')}>{s.label}</span>
                 {s.at && s.done && <span className="text-[12px] text-muted-foreground">{fmtDate(s.at, 'd MMM')}</span>}
-                <button type="button" aria-label="Retirer l’étape" className="opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100" onClick={() => update({ steps: order.steps.filter((_, j) => j !== i) })}><X className="size-4 text-muted-foreground" /></button>
+                <button type="button" aria-label="Retirer l’étape" className="grid size-7 place-items-center opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:size-10 pointer-coarse:opacity-100" onClick={() => void removeStep(i)}><X className="size-4 text-muted-foreground" /></button>
               </div>
             ))}
             <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (!newStep.trim()) return; void update({ steps: [...order.steps, { label: newStep.trim(), done: false }] }); setNewStep(''); }}>
@@ -118,11 +157,13 @@ export function OrderSheet({ order }: { order: Order }) {
           <CardHeader title="Devis et factures" icon={<Receipt />} />
           <CardBody className="grid gap-2">
             {docs.map((r) => {
-              const s = displayStatus(r, invoices, w);
+              const sm = summaries.get(r.id);
+              if (!sm) return null;
+              const s = sm.status;
               return (
                 <Link key={r.id} href={`/factures/fiche?id=${r.id}`} className="flex items-center gap-2 border px-3 py-2 text-[13.5px] hover:bg-muted/60">
                   <span className="flex-1">{KIND_LABEL[r.kind]} <span className="font-mono text-[12px]">{r.number ?? '(brouillon)'}</span></span>
-                  <span className="font-mono text-[12.5px]">{money(totalsOf(r, w).ttcCents)}</span>
+                  <span className="text-right font-mono text-[12.5px]">{money(sm.totalCents)}{sm.balanceCents > 0 && sm.balanceCents !== sm.totalCents && r.kind !== 'credit_note' && <span className="block text-[11px] text-muted-foreground">reste {money(sm.balanceCents)}</span>}</span>
                   <StatusPill tone={STATUS_TONE[s]}>{STATUS_LABEL[s]}</StatusPill>
                 </Link>
               );
@@ -142,9 +183,8 @@ export function OrderSheet({ order }: { order: Order }) {
 
         <Button variant="ghost" className="text-danger" onClick={async () => {
           if (docs.some((d) => d.status !== 'draft') || material.length) return void toast.error('Cette commande a des documents émis ou de la matière cliente : passez-la plutôt en « Annulée ».');
-          if (!confirm('Supprimer cette commande ?')) return;
-          await db().remove('orders', order.id);
-          history.back();
+          await removeWithUndo('orders', order.id, `Commande ${order.number} supprimée`);
+          router.replace('/commandes');
         }}><Trash2 />Supprimer la commande</Button>
       </div>
 

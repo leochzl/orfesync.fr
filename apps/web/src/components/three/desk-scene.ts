@@ -22,7 +22,7 @@ export const C = {
   gold: '#d9a441',
 };
 const HOT = '#ff7a2e';
-const COOL = '#d8dbe0';
+const COOL = '#c9ced6';
 
 type V3 = [number, number, number];
 export interface Station { pos: V3; target: V3 }
@@ -30,12 +30,12 @@ export interface Station { pos: V3; target: V3 }
 /**
  * Stations caméra (docs/8 §5) : 0 vue d'ensemble, 1 bocal et balance, 2 creuset et chalumeau, 3 laminoir et fil,
  * 4 cheville, triboulet et scie, 5 plateau et téléphone, 6 boîte de dépôt, 7 livre de police, 8 vue de dessus.
- * 9 = gros plan sur le portable (pages fonctionnalités uniquement).
+ * 9 = gros plan sur le portable, 10 = idem, écran Boutique en ligne (pages fonctionnalités uniquement).
  */
 export const STATIONS: Station[] = [
   { pos: [12.2, 11.8, 16.6], target: [0.3, 0.2, 0.4] },
   { pos: [-1.4, 3.6, 6.0], target: [-4.6, 0.55, 1.4] },
-  { pos: [-1.4, 3.9, 3.4], target: [-5.0, 0.55, -1.3] },
+  { pos: [-0.8, 3.95, 4.1], target: [-4.65, 0.35, -0.95] },
   { pos: [10.8, 5.6, 4.4], target: [5.6, 0.6, -0.6] },
   { pos: [2.2, 4.6, 9.8], target: [2.5, 0.2, 4.1] },
   { pos: [-0.2, 4.9, 7.6], target: [-1.6, 0.5, 2.9] },
@@ -43,15 +43,17 @@ export const STATIONS: Station[] = [
   { pos: [3.4, 3.4, 5.4], target: [2.0, 0.5, -0.2] },
   { pos: [0.01, 23, 7.0], target: [0, 0, 0.6] },
   { pos: [0.95, 3.3, 2.6], target: [0.1, 1.2, -3.7] },
+  { pos: [1.75, 3.25, 2.45], target: [0.1, 1.2, -3.7] },
 ];
 
 /** Moments animés (docs/8 §5) : un par station 0 → 7. */
 export type Moment = 'lamp' | 'weigh' | 'melt' | 'roll' | 'ring' | 'scan' | 'box' | 'registry';
-export const STATION_MOMENT: (Moment | null)[] = ['lamp', 'weigh', 'melt', 'roll', 'ring', 'scan', 'box', 'registry', null, null];
+// station 0 : lampe laissée éteinte (choix de Léo, déc. 2026) ; le moment « lamp » reste disponible mais n'est plus joué.
+export const STATION_MOMENT: (Moment | null)[] = [null, 'weigh', 'melt', 'roll', 'ring', 'scan', 'box', 'registry', null, null, null];
 
 /** Écran affiché sur le portable et le téléphone selon la station. */
-const LAPTOP_AT: LaptopScreen[] = ['journee', 'journee', 'journee', 'batch', 'price', 'deposit', 'deposit', 'registry', 'journee', 'journee'];
-const PHONE_AT: PhoneScreen[] = ['purchase', 'purchase', 'melt', 'melt', 'inventory', 'inventory', 'inventory', 'purchase', 'purchase', 'purchase'];
+const LAPTOP_AT: LaptopScreen[] = ['journee', 'journee', 'journee', 'batch', 'price', 'deposit', 'deposit', 'registry', 'journee', 'journee', 'eshop'];
+const PHONE_AT: PhoneScreen[] = ['purchase', 'purchase', 'melt', 'melt', 'inventory', 'inventory', 'inventory', 'purchase', 'purchase', 'purchase', 'inventory'];
 
 function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, scale = 1) {
   const c = document.createElement('canvas');
@@ -333,7 +335,9 @@ export function createDeskScene(canvas: HTMLCanvasElement) {
   // —— Bocal de vieux bijoux + balance de précision (station 1)
   const JAR: V3 = [-6.0, 0, 0.5];
   const SCALE_POS: V3 = [-4.5, 0, 1.9];
-  const weigh = { jar: null as unknown as THREE.Group, items: [] as { m: THREE.Object3D; from: THREE.Vector3; to: THREE.Vector3; w: number; spin: number }[], draw: (_v: number) => {} };
+  /** Bijou qui glisse du bocal sur le plateau : `rest` = orientation finale (posé à plat), `turns` = tours entiers en vol. */
+  type Item = { m: THREE.Object3D; from: THREE.Vector3; to: THREE.Vector3; rest: THREE.Euler; turns: [number, number]; w: number };
+  const weigh = { jar: null as unknown as THREE.Group, pan: null as unknown as THREE.Mesh, panY: 0, items: [] as Item[], draw: (_v: number, _stable: boolean) => {} };
   {
     const g = group(JAR, 0);
     weigh.jar = g;
@@ -351,50 +355,80 @@ export function createDeskScene(canvas: HTMLCanvasElement) {
     // balance : socle, plateau, afficheur
     const s = group(SCALE_POS, -0.2);
     mesh(rbox(1.3, 0.32, 1.0, 0.06), M.paper, [0, 0.16, 0], [0, 0, 0], { parent: s });
-    mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.04, 40), M.steel, [0, 0.36, -0.05], [0, 0, 0], { parent: s });
+    mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.04, 24), M.creamDeep, [0, 0.33, -0.05], [0, 0, 0], { parent: s, outline: false });
+    weigh.pan = mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.04, 48), M.steel, [0, 0.37, -0.05], [0, 0, 0], { parent: s });
+    weigh.panY = 0.37;
+    const PAN_TOP = 0.39;
     const sc = document.createElement('canvas'); sc.width = 256; sc.height = 80;
     const sg = sc.getContext('2d')!;
     const st = keep(new THREE.CanvasTexture(sc)); st.colorSpace = THREE.SRGBColorSpace;
     let last = '';
-    weigh.draw = (v: number) => {
+    weigh.draw = (v: number, stable: boolean) => {
       const txt = `${v.toFixed(2).replace('.', ',')} g`;
-      if (txt === last) return;
-      last = txt;
+      if (txt + stable === last) return;
+      last = txt + stable;
       sg.fillStyle = C.ink; sg.fillRect(0, 0, 256, 80);
       sg.fillStyle = '#f6efe2'; sg.font = `500 46px ${F.mono}`; sg.textAlign = 'right'; sg.fillText(txt, 240, 58);
+      // témoin de stabilité (petit rond), comme sur une vraie balance
+      sg.fillStyle = stable ? '#7fd39a' : 'rgba(246,239,226,.18)'; sg.beginPath(); sg.arc(22, 40, 7, 0, 7); sg.fill();
       st.needsUpdate = true;
     };
-    weigh.draw(0);
+    weigh.draw(0, true);
     mesh(new THREE.PlaneGeometry(0.62, 0.19), keep(new THREE.MeshBasicMaterial({ map: st })), [0.22, 0.17, 0.502], [0, 0, 0], { parent: s, outline: false, shadow: false });
     mesh(new THREE.CircleGeometry(0.05, 16), M.grenat, [-0.4, 0.17, 0.502], [0, 0, 0], { parent: s, outline: false, shadow: false });
     // les bijoux qui glissent du bocal sur le plateau (poids : 3,12 + 11,40 + 1,95 + 1,95 = 18,42 g)
+    // Arrivée exprimée dans le repère de la balance, à plat sur le plateau : `lift` = demi-épaisseur posée.
     s.updateMatrixWorld(true);
-    const pan = (dx: number, dz: number) => s.localToWorld(new THREE.Vector3(dx, 0.4, -0.05 + dz));
-    const mk = (geo: THREE.BufferGeometry, mat: THREE.Material, from: V3, to: THREE.Vector3, w: number, spin: number) => {
-      const m = mesh(geo, mat, from, [Math.PI / 2, 0, 0], { outline: false });
-      weigh.items.push({ m, from: new THREE.Vector3(...from), to, w, spin });
+    const pan = (dx: number, dz: number, lift: number) => s.localToWorld(new THREE.Vector3(dx, PAN_TOP + lift, -0.05 + dz));
+    const FLAT = (yaw: number) => new THREE.Euler(Math.PI / 2, 0, yaw);
+    const mk = (geo: THREE.BufferGeometry, mat: THREE.Material, from: V3, to: THREE.Vector3, rest: THREE.Euler, w: number, turns: [number, number]) => {
+      const m = mesh(geo, mat, from, [rest.x, rest.y, rest.z], { outline: false });
+      weigh.items.push({ m, from: new THREE.Vector3(...from), to, rest, w, turns });
     };
-    mk(ringGeo(0.1, 0.028), M.paper, [JAR[0] + 0.05, 0.75, JAR[2]], pan(-0.12, 0.05), 3.12, 2.2);
-    // chaîne : maillons alternés
+    // bague (or) : tore couché, à plat
+    mk(ringGeo(0.1, 0.028), M.paper, [JAR[0] + 0.12, 0.4, JAR[2] + 0.05], pan(-0.2, 0.12, 0.028), FLAT(0), 3.12, [1, 1]);
+    // chaîne : maillons alternés, couchés puis sur la tranche, le long d'une courbe douce
     const chain = new THREE.Group();
-    for (let i = 0; i < 7; i++) mesh(new THREE.TorusGeometry(0.05, 0.012, 6, 14), M.steel, [i * 0.075 - 0.22, 0, Math.sin(i) * 0.03], [i % 2 ? Math.PI / 2 : 0, 0, 0], { parent: chain, outline: false });
-    chain.position.set(JAR[0] - 0.05, 0.8, JAR[2] + 0.05);
+    const LINK = 0.045, TUBE = 0.011, N = 11;
+    const linkGeo = keep(new THREE.TorusGeometry(LINK, TUBE, 6, 16));
+    for (let i = 0; i < N; i++) {
+      const u = i / (N - 1), x = (u - 0.5) * 0.54, z = Math.sin(u * Math.PI * 1.4) * 0.06;
+      const dir = Math.atan2(Math.cos(u * Math.PI * 1.4) * 0.06 * Math.PI * 1.4, 0.54);
+      const l = new THREE.Mesh(linkGeo, M.steel);
+      l.castShadow = true; l.receiveShadow = true;
+      if (i % 2) { l.position.set(x, LINK, z); l.rotation.set(0, -dir, 0); } // sur la tranche
+      else { l.position.set(x, 0, z); l.rotation.set(Math.PI / 2, 0, dir); } // à plat
+      l.scale.set(1.35, 1, 1); // maillon ovale
+      chain.add(l);
+    }
+    chain.position.set(JAR[0] - 0.02, 0.37, JAR[2] - 0.12);
     scene.add(chain);
-    weigh.items.push({ m: chain, from: chain.position.clone(), to: pan(0.12, -0.08), w: 11.4, spin: 1.4 });
-    mk(ringGeo(0.06, 0.016), M.paper, [JAR[0] + 0.1, 0.7, JAR[2] - 0.08], pan(0.05, 0.2), 1.95, 3.1);
-    mk(ringGeo(0.06, 0.016), M.paper, [JAR[0] - 0.08, 0.68, JAR[2] - 0.05], pan(0.2, 0.12), 1.95, 2.6);
+    weigh.items.push({ m: chain, from: chain.position.clone(), to: pan(-0.02, -0.17, TUBE), rest: new THREE.Euler(0, -0.2 + 0.25, 0), w: 11.4, turns: [0, 1] });
+    // boucles (paire) : petits anneaux couchés
+    mk(ringGeo(0.06, 0.016), M.paper, [JAR[0] - 0.15, 0.39, JAR[2] + 0.14], pan(0.14, 0.14, 0.016), FLAT(0), 1.95, [1, 2]);
+    mk(ringGeo(0.06, 0.016), M.paper, [JAR[0] + 0.2, 0.36, JAR[2] - 0.2], pan(0.27, 0.04, 0.016), FLAT(0), 1.95, [2, 1]);
   }
 
   // —— Chalumeau, creuset, lingotière, bloc de brasure (station 2)
   const MOLD: V3 = [-4.0, 0, -0.9];
   const melt = {
-    crucible: null as unknown as THREE.Group, restPos: new THREE.Vector3(), pourPos: new THREE.Vector3(),
+    crucible: null as unknown as THREE.Group, restPos: new THREE.Vector3(), restLip: new THREE.Vector3(), pourLip: new THREE.Vector3(),
     bead: null as unknown as THREE.Mesh, beadMat: null as unknown as THREE.MeshToonMaterial,
+    scraps: [] as THREE.Mesh[], scrapMat: null as unknown as THREE.MeshToonMaterial,
+    mold: null as unknown as THREE.Group,
     ingot: null as unknown as THREE.Mesh, ingotMat: null as unknown as THREE.MeshToonMaterial,
     stream: null as unknown as THREE.Mesh, streamMat: null as unknown as THREE.MeshBasicMaterial,
+    splash: null as unknown as THREE.Sprite, splashMat: null as unknown as THREE.SpriteMaterial,
     flame: null as unknown as THREE.Group, flames: [] as THREE.Sprite[], sparks: [] as { s: THREE.Sprite; v: THREE.Vector3; t0: number }[],
     sparkMat: null as unknown as THREE.SpriteMaterial, moldTop: new THREE.Vector3(),
+    steam: [] as { s: THREE.Sprite; m: THREE.SpriteMaterial; dx: number; dz: number; t0: number }[],
+    light: null as unknown as THREE.PointLight,
+    tag: null as unknown as THREE.Sprite, tagMat: null as unknown as THREE.SpriteMaterial, tagPos: new THREE.Vector3(),
   };
+  /** Bec verseur du creuset (repère local) : pivot de la coulée. */
+  const LIP = new THREE.Vector3(0.35, 0.34, 0);
+  /** Lingot démoulé, posé devant la lingotière (repère de la lingotière). */
+  const INGOT_IN = new THREE.Vector3(0, 0.2, 0), INGOT_OUT = new THREE.Vector3(0.1, 0.05, 0.56);
   const cA = new THREE.Color(C.paper), cB = new THREE.Color(C.gold), cC = new THREE.Color(HOT), cD = new THREE.Color(COOL);
   /** Chauffe 0..1 : blanc → or → orange ; refroidissement 0..1 : orange → or → acier. */
   const heatColor = (out: THREE.Color, h: number) => (h < 0.5 ? out.lerpColors(cA, cB, h / 0.5) : out.lerpColors(cB, cC, (h - 0.5) / 0.5));
@@ -406,26 +440,46 @@ export function createDeskScene(canvas: HTMLCanvasElement) {
     const cr = group([-5.45, 0.28, -1.62], 0);
     melt.crucible = cr;
     melt.restPos.copy(cr.position);
+    melt.restLip.copy(cr.position).add(LIP);
     const prof = [[0, 0], [0.22, 0], [0.3, 0.18], [0.36, 0.34], [0.31, 0.34], [0.25, 0.19], [0.17, 0.06], [0, 0.06]].map(([r, y]) => new THREE.Vector2(r, y));
-    mesh(new THREE.LatheGeometry(prof, 28), keep(toon(C.paper, { side: THREE.DoubleSide })), [0, 0, 0], [0, 0, 0], { parent: cr });
-    rod([-0.34, 0.26, 0], [-1.05, 0.5, 0], 0.03, M.ink, cr);
+    mesh(new THREE.LatheGeometry(prof, 32), keep(toon(C.paper, { side: THREE.DoubleSide })), [0, 0, 0], [0, 0, 0], { parent: cr });
+    rod([-0.34, 0.26, 0], [-0.86, 0.4, 0], 0.03, M.ink, cr);
+    // chutes et morceaux de chaîne dans le creuset : ils rougissent, s'affaissent et deviennent une goutte
+    melt.scrapMat = keep(toon(C.paper, { emissive: new THREE.Color(0) }));
+    ([[-0.07, 0.1, 0.04, 0.5, 0.07], [0.08, 0.11, -0.05, 1.7, 0.06], [0.02, 0.15, 0.08, 2.6, 0.05], [-0.04, 0.16, -0.07, 0.9, 0.055], [0.1, 0.13, 0.07, 2.1, 0.045]] as const).forEach(([x, y, z, r, rad]) => {
+      const m = mesh(new THREE.TorusGeometry(rad, 0.014, 6, 14), melt.scrapMat, [x, y, z], [r, r * 1.3, 0], { parent: cr, outline: false });
+      melt.scraps.push(m);
+    });
     melt.beadMat = keep(toon(C.paper, { emissive: new THREE.Color(0) }));
-    melt.bead = mesh(new THREE.SphereGeometry(0.22, 20, 12), melt.beadMat, [0, 0.13, 0], [0, 0, 0], { parent: cr, outline: false });
-    melt.bead.scale.set(1, 0.42, 1);
+    melt.bead = mesh(new THREE.SphereGeometry(0.2, 24, 14), melt.beadMat, [0, 0.1, 0], [0, 0, 0], { parent: cr, outline: false });
+    melt.bead.scale.setScalar(0.001);
     // lingotière (fonte : sombre), rainure, lingot qui se remplit
     const mg = group(MOLD, 0.15);
+    melt.mold = mg;
     mesh(rbox(1.2, 0.24, 0.62, 0.03), M.ink, [0, 0.12, 0], [0, 0, 0], { parent: mg });
     mesh(box(0.86, 0.01, 0.22), M.deep, [0, 0.242, 0], [0, 0, 0], { parent: mg, outline: false, shadow: false });
     melt.ingotMat = keep(toon(HOT, { emissive: new THREE.Color(HOT), emissiveIntensity: 0.9 }));
-    melt.ingot = mesh(box(0.84, 0.1, 0.2), melt.ingotMat, [0, 0.2, 0], [0, 0, 0], { parent: mg, outline: false });
+    melt.ingot = mesh(box(0.84, 0.1, 0.2), melt.ingotMat, [INGOT_IN.x, INGOT_IN.y, INGOT_IN.z], [0, 0, 0], { parent: mg });
     melt.ingot.visible = false;
     mg.updateMatrixWorld(true);
-    melt.moldTop.copy(mg.localToWorld(new THREE.Vector3(-0.1, 0.25, 0)));
-    melt.pourPos.set(melt.moldTop.x - 0.42, 0.72, melt.moldTop.z);
-    melt.streamMat = keep(new THREE.MeshBasicMaterial({ color: HOT }));
-    melt.stream = new THREE.Mesh(keep(unitCyl(0.035, 8)), melt.streamMat);
+    melt.moldTop.copy(mg.localToWorld(new THREE.Vector3(-0.22, 0.25, 0)));
+    // le bec vient se placer juste au-dessus du point de coulée
+    melt.pourLip.set(melt.moldTop.x, melt.moldTop.y + 0.42, melt.moldTop.z);
+    melt.tagPos.copy(mg.localToWorld(INGOT_OUT.clone())).add(new THREE.Vector3(0.55, 0.5, 0.05));
+    melt.streamMat = keep(new THREE.MeshBasicMaterial({ color: '#ffb25e' }));
+    melt.stream = new THREE.Mesh(keep(new THREE.CylinderGeometry(1, 0.7, 1, 10, 1, true)), melt.streamMat);
     melt.stream.visible = false;
+    melt.stream.renderOrder = 2;
     scene.add(melt.stream);
+    melt.splashMat = keep(new THREE.SpriteMaterial({ map: glow, color: HOT, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0 }));
+    melt.splash = new THREE.Sprite(melt.splashMat);
+    melt.splash.position.copy(melt.moldTop).add(new THREE.Vector3(0, 0.02, 0));
+    melt.splash.renderOrder = 6;
+    scene.add(melt.splash);
+    // lueur du métal chaud : une seule lumière ponctuelle, éteinte au repos
+    melt.light = new THREE.PointLight(HOT, 0, 3, 2);
+    melt.light.position.copy(melt.restPos).add(new THREE.Vector3(0, 0.5, 0));
+    scene.add(melt.light);
     // chalumeau sur son support, pointé vers le creuset
     const tip = new THREE.Vector3(-6.05, 0.62, -2.15);
     const torch = new THREE.Group();
@@ -441,27 +495,53 @@ export function createDeskScene(canvas: HTMLCanvasElement) {
     mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.06, 20), M.ink, [mid.x, 0.03, mid.z], [0, 0, 0], { outline: false });
     const hose = new THREE.CatmullRomCurve3([end, end.clone().add(new THREE.Vector3(-0.4, -0.25, -0.3)), new THREE.Vector3(end.x - 0.9, 0.04, end.z - 0.8), new THREE.Vector3(end.x - 0.6, 0.04, -5.0)]);
     mesh(new THREE.TubeGeometry(hose, 40, 0.035, 6), M.ink, [0, 0, 0], [0, 0, 0], { outline: false });
-    // flamme : sprites additifs le long de l'axe de la buse
+    // flamme : dard bleuté au cœur, puis or et orange, le long de l'axe de la buse
     melt.flame = new THREE.Group();
     torch.add(melt.flame);
-    ([[0.08, 0.13, '#fff7e8'], [0.2, 0.24, C.gold], [0.34, 0.38, HOT]] as const).forEach(([z, s, col]) => {
-      const sp = new THREE.Sprite(keep(new THREE.SpriteMaterial({ map: glow, color: col, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false })));
-      sp.position.set(0, 0, z); sp.scale.setScalar(s); sp.renderOrder = 5;
-      sp.userData.s = s;
+    ([[0.05, 0.08, '#cfe2ff'], [0.11, 0.12, '#fff7e8'], [0.2, 0.2, '#ffe1a6'], [0.3, 0.28, C.gold], [0.42, 0.34, HOT]] as const).forEach(([z, sc, colr]) => {
+      const sp = new THREE.Sprite(keep(new THREE.SpriteMaterial({ map: glow, color: colr, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false })));
+      sp.position.set(0, 0, z); sp.scale.setScalar(sc); sp.renderOrder = 5;
+      sp.userData.s = sc;
       melt.flame.add(sp);
       melt.flames.push(sp);
     });
     melt.flame.visible = false;
-    // étincelles : nombre limité selon la machine (docs/8 §6)
-    const N = soft ? 0 : touch ? 12 : 40;
+    // étincelles au point d'impact : nombre limité selon la machine (docs/8 §6)
+    const N = soft ? 0 : touch ? 12 : 36;
     melt.sparkMat = keep(new THREE.SpriteMaterial({ map: glow, color: C.gold, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
     for (let i = 0; i < N; i++) {
-      const s = new THREE.Sprite(melt.sparkMat);
-      s.visible = false; s.renderOrder = 6;
-      const a = i * 2.399, up = 0.9 + ((i * 0.61) % 0.9);
-      melt.sparks.push({ s, v: new THREE.Vector3(Math.cos(a) * (0.5 + (i % 5) * 0.12), up * 1.6, Math.sin(a) * (0.5 + (i % 3) * 0.15)), t0: 2.35 + (i / Math.max(1, N)) * 1.0 });
-      scene.add(s);
+      const sp = new THREE.Sprite(melt.sparkMat);
+      sp.visible = false; sp.renderOrder = 6;
+      const a = i * 2.399, up = 0.7 + ((i * 0.61) % 0.8);
+      melt.sparks.push({ s: sp, v: new THREE.Vector3(Math.cos(a) * (0.35 + (i % 5) * 0.1), up * 1.4, Math.sin(a) * (0.3 + (i % 3) * 0.12)), t0: (i / Math.max(1, N)) * 0.85 });
+      scene.add(sp);
     }
+    // vapeur au refroidissement : quelques bouffées qui montent du lingot
+    const NS = soft ? 0 : 7;
+    for (let i = 0; i < NS; i++) {
+      const m = keep(new THREE.SpriteMaterial({ map: glow, color: '#ffffff', transparent: true, depthWrite: false, opacity: 0 }));
+      const sp = new THREE.Sprite(m);
+      sp.visible = false; sp.renderOrder = 5;
+      scene.add(sp);
+      melt.steam.push({ s: sp, m, dx: (((i * 0.37) % 1) - 0.5) * 0.6, dz: (((i * 0.71) % 1) - 0.5) * 0.12, t0: i * 0.2 });
+    }
+    // étiquette du lingot : apparaît une fois démoulé (poids et perte au feu, comme dans l'app)
+    const Mv = DEMO.melt;
+    const tagTex = keep(canvasTex(360, 168, (x) => {
+      x.fillStyle = 'rgba(90,24,32,.18)'; rr(x, 6, 10, 348, 152, 14); x.fill();
+      x.fillStyle = '#ffffff'; rr(x, 2, 2, 348, 152, 14); x.fill();
+      x.strokeStyle = '#ecd3cf'; x.lineWidth = 2; rr(x, 2, 2, 348, 152, 14); x.stroke();
+      x.fillStyle = C.grenat; x.font = `500 19px ${F.mono}`; x.fillText(`LINGOT · FONTE N° ${Mv.number}`, 24, 42);
+      x.fillStyle = C.ink; x.font = `600 50px ${F.sans}`; x.fillText(Mv.output.grams, 24, 98);
+      x.fillStyle = '#8a7773'; x.font = `400 19px ${F.sans}`; x.fillText(`${Mv.output.metal} · perte au feu ${Mv.loss.grams} (${Mv.loss.pct})`, 24, 134);
+    }, 2));
+    melt.tagMat = keep(new THREE.SpriteMaterial({ map: tagTex, transparent: true, opacity: 0, depthWrite: false }));
+    melt.tag = new THREE.Sprite(melt.tagMat);
+    melt.tag.scale.set(0.95, 0.95 * (168 / 360), 1);
+    melt.tag.position.copy(melt.tagPos);
+    melt.tag.renderOrder = 7;
+    melt.tag.visible = false;
+    scene.add(melt.tag);
   }
 
   // —— Laminoir à manivelle + bobine de fil d'argent (station 3)
@@ -802,9 +882,10 @@ export function createDeskScene(canvas: HTMLCanvasElement) {
   const v3 = new THREE.Vector3();
   const col = new THREE.Color();
 
-  const MOMENTS: Record<Moment, { dur: number; leave: 'reverse' | 'oneshot'; back?: number; apply: (p: number) => void }> = {
+  /** `ambient` : ambiance d'une station (la lampe), jamais conservée ailleurs : son faisceau voilerait les autres vues. */
+  const MOMENTS: Record<Moment, { dur: number; leave: 'reverse' | 'oneshot'; back?: number; ambient?: boolean; apply: (p: number) => void }> = {
     lamp: {
-      dur: 1.6, leave: 'reverse', back: 0.6,
+      dur: 1.6, leave: 'reverse', back: 0.6, ambient: true,
       apply(p) {
         const on = seg(p, 0, 0.18);
         lamp.bulb.color.set(C.ink).lerp(col.set('#fff4d8'), on);
@@ -815,63 +896,135 @@ export function createDeskScene(canvas: HTMLCanvasElement) {
       },
     },
     weigh: {
-      dur: 2.4, leave: 'reverse', back: 0.9,
+      dur: 3.4, leave: 'reverse', back: 1.1,
       apply(p) {
-        const t = p * 2.4;
-        weigh.jar.rotation.z = -0.22 * (seg(t, 0, 0.35) - seg(t, 1.9, 2.3));
-        let w = 0;
+        const t = p * 3.4;
+        // le bocal s'incline vers la balance, verse, se redresse
+        const tilt = -0.24 * (seg(t, 0, 0.4) - seg(t, 2.3, 2.8));
+        weigh.jar.rotation.z = tilt;
+        const ct = Math.cos(tilt), st = Math.sin(tilt);
+        let w = 0, dip = 0, settling = 0;
         weigh.items.forEach((it, i) => {
-          const u = seg(t, 0.25 + i * 0.32, 0.95 + i * 0.32);
-          // arc au-dessus du bord du bocal
-          v3.lerpVectors(it.from, it.to, u);
-          v3.y += Math.sin(u * Math.PI) * 0.9;
+          const t0 = 0.3 + i * 0.42, t1 = t0 + 0.8;
+          const u = clamp01((t - t0) / (t1 - t0));
+          const e = u * u * (3 - 2 * u);
+          // départ : posé sur le tas, il penche avec le bocal (rotation autour du pied du bocal)
+          const ox = it.from.x - JAR[0], oy = it.from.y;
+          tmpA.set(JAR[0] + ox * ct - oy * st, ox * st + oy * ct, it.from.z);
+          // trajectoire de Bézier : monte droit, sort par le goulot (bord à 1,2), redescend sur le plateau
+          const c1x = tmpA.x + 0.1, c1y = 2.05, c2x = it.to.x - 0.25, c2y = it.to.y + 0.9;
+          const a0 = (1 - e) ** 3, a1 = 3 * e * (1 - e) ** 2, a2 = 3 * e * e * (1 - e), a3 = e ** 3;
+          v3.set(
+            a0 * tmpA.x + a1 * c1x + a2 * c2x + a3 * it.to.x,
+            a0 * tmpA.y + a1 * c1y + a2 * c2y + a3 * it.to.y,
+            mix(tmpA.z, it.to.z, e),
+          );
+          // petit rebond à l'atterrissage
+          const l = clamp01((t - t1) / 0.4);
+          if (u >= 1 && l < 1) v3.y += 0.035 * Math.abs(Math.sin(l * Math.PI * 2)) * (1 - l);
           it.m.position.copy(v3);
-          it.m.rotation.set(Math.PI / 2 + u * it.spin, u * it.spin * 0.6, 0);
-          w += it.w * seg(u, 0.92, 1);
+          // tours entiers en vol : l'orientation d'arrivée est exactement celle de repos (à plat)
+          const spin = (1 - e) * Math.PI * 2;
+          it.m.rotation.set(it.rest.x + spin * it.turns[0], it.rest.y + spin * 0.5, it.rest.z + spin * it.turns[1]);
+          const landed = u >= 1 ? 1 : 0;
+          w += it.w * landed;
+          // le plateau s'enfonce un instant à chaque arrivée
+          if (landed && l < 1) { dip += 0.014 * Math.sin(l * Math.PI) * (1 - l * 0.5); settling = Math.max(settling, 1 - l); }
         });
-        weigh.draw(w);
+        weigh.pan.position.y = weigh.panY - dip;
+        // l'afficheur oscille brièvement avant de se stabiliser
+        const shown = Math.max(0, w + (settling > 0 ? 0.37 * settling * Math.sin(t * 38) : 0));
+        weigh.draw(shown, settling === 0);
       },
     },
     melt: {
-      dur: 5.0, leave: 'oneshot',
+      dur: 7.4, leave: 'oneshot',
       apply(p) {
-        const t = p * 5;
-        melt.flame.visible = p > 0 && t < 4.3;
-        melt.flame.scale.setScalar(Math.max(0.001, seg(t, 0, 0.4) * (1 - seg(t, 3.7, 4.3))));
-        // chauffe du métal dans le creuset
-        const heat = seg(t, 0.3, 2.0);
+        const t = p * 7.4;
+        // 1. le chalumeau s'allume, chauffe, s'éteint avant qu'on soulève le creuset
+        const fl = seg(t, 0, 0.35) * (1 - seg(t, 2.35, 2.7));
+        melt.flame.visible = fl > 0.001;
+        melt.flame.scale.setScalar(Math.max(0.001, fl));
+        const heat = seg(t, 0.25, 2.1);
         heatColor(col, heat);
-        melt.beadMat.color.copy(col); melt.beadMat.emissive.copy(col); melt.beadMat.emissiveIntensity = heat * 0.85;
-        // le creuset va au-dessus de la lingotière, verse, revient
-        const go = seg(t, 2.0, 2.5), back = seg(t, 3.4, 3.9), tilt = seg(t, 2.45, 2.85) * (1 - seg(t, 3.2, 3.5));
-        melt.crucible.position.lerpVectors(melt.restPos, melt.pourPos, go * (1 - back));
-        melt.crucible.position.y += Math.sin(go * Math.PI) * 0.25 * (1 - back);
-        melt.crucible.rotation.z = -0.95 * tilt;
-        const pour = seg(t, 2.6, 3.35);
-        melt.bead.visible = pour < 0.98;
-        melt.bead.scale.set(1 - 0.6 * pour, 0.42 * (1 - pour * 0.9), 1 - 0.6 * pour);
-        melt.stream.visible = tilt > 0.6 && pour > 0 && pour < 1;
+        melt.scrapMat.color.copy(col); melt.scrapMat.emissive.copy(col); melt.scrapMat.emissiveIntensity = heat * 0.8;
+        // les chutes s'affaissent et fondent en une goutte qui grossit
+        const fuse = seg(t, 0.9, 2.0);
+        melt.scraps.forEach((m, i) => {
+          const k = 1 - seg(fuse, i * 0.1, 0.55 + i * 0.1);
+          m.visible = k > 0.01;
+          m.scale.set(k, k, Math.max(0.01, k * k));
+        });
+        const pour = seg(t, 3.55, 4.6);
+        const grow = seg(t, 1.0, 2.1);
+        melt.bead.visible = grow > 0 && pour < 0.99;
+        const bs = Math.max(0.001, grow * (1 - pour * 0.95));
+        melt.bead.scale.set(bs, bs * (0.38 + 0.08 * Math.sin(t * 9) * (1 - pour)), bs);
+        melt.beadMat.color.copy(col); melt.beadMat.emissive.copy(col); melt.beadMat.emissiveIntensity = 0.95 * heat;
+        // 2. le creuset (pince) monte, glisse au-dessus de la lingotière, bascule autour de son bec, revient
+        const go = seg(t, 2.55, 3.4), back = seg(t, 4.95, 5.75);
+        const tilt = seg(t, 3.25, 3.75) * (1 - seg(t, 4.55, 5.0));
+        const k = go * (1 - back);
+        v3.lerpVectors(melt.restLip, melt.pourLip, k);
+        v3.y += Math.sin(k * Math.PI) * 0.3 * (go < 1 ? 1 : 0) + Math.sin(back * Math.PI) * 0.3;
+        const ang = 1.15 * tilt, ca = Math.cos(ang), sa = Math.sin(ang);
+        // position = bec − rotation(bec) : le bec reste immobile pendant la bascule
+        melt.crucible.position.set(v3.x - (LIP.x * ca + LIP.y * sa), v3.y - (-LIP.x * sa + LIP.y * ca), v3.z - LIP.z);
+        melt.crucible.rotation.z = -ang;
+        // 3. la coulée : un filet qui s'épaissit puis s'amincit, un éclat au point d'impact
+        const flow = pour > 0 && pour < 1 ? Math.sin(Math.PI * pour) : 0;
+        melt.stream.visible = flow > 0.02 && tilt > 0.5;
         if (melt.stream.visible) {
           melt.crucible.updateMatrixWorld(true);
-          melt.crucible.localToWorld(v3.set(0.36, 0.34, 0));
-          stretch(melt.stream, v3, tmpB.set(v3.x, melt.moldTop.y, melt.moldTop.z));
+          melt.crucible.localToWorld(tmpB.copy(LIP));
+          const top = tmpB.clone(), bottom = tmpB.set(top.x, melt.moldTop.y + 0.01, top.z);
+          stretch(melt.stream, bottom, top);
+          const th = 0.012 + 0.028 * Math.sqrt(flow);
+          melt.stream.scale.x = melt.stream.scale.z = th * (1 + 0.08 * Math.sin(t * 40));
         }
-        // lingot : se remplit, puis refroidit (orange → or → acier)
+        melt.splashMat.opacity = 0.85 * flow;
+        melt.splash.scale.setScalar(0.18 + 0.12 * flow + 0.03 * Math.sin(t * 30));
+        // 4. le lingot se remplit depuis le point de coulée vers les deux bouts, puis refroidit
         melt.ingot.visible = pour > 0;
-        melt.ingot.scale.y = Math.max(0.01, pour);
-        melt.ingot.position.y = 0.15 + 0.05 * pour;
-        const cool = seg(t, 3.3, 4.9);
+        const spread = seg(pour, 0, 0.7);
+        const eject = seg(t, 6.05, 6.7);
+        melt.ingot.scale.set(mix(0.2, 1, spread), Math.max(0.05, pour), mix(0.55, 1, spread));
+        v3.set(mix(-0.22, 0, spread), 0.15 + 0.05 * pour, 0).lerp(INGOT_OUT, eject);
+        v3.y += Math.sin(eject * Math.PI) * 0.35;
+        melt.ingot.position.copy(v3);
+        melt.ingot.rotation.set(eject * Math.PI, 0, 0);
+        const cool = seg(t, 4.5, 6.2);
         coolColor(col, cool);
         melt.ingotMat.color.copy(col); melt.ingotMat.emissive.copy(col); melt.ingotMat.emissiveIntensity = 0.9 * (1 - cool);
+        // lueur : sur le creuset pendant la chauffe, sur la lingotière après la coulée
+        const glowCr = heat * (1 - pour), glowIn = pour * (1 - cool);
+        if (glowCr >= glowIn) melt.light.position.copy(melt.crucible.position).add(tmpA.set(0, 0.55, 0));
+        else melt.light.position.copy(melt.moldTop).add(tmpA.set(0.2, 0.45, 0));
+        melt.light.intensity = 2.2 * Math.max(glowCr, glowIn);
         // étincelles (trajectoires calculées : lecture identique dans les deux sens)
-        for (const s of melt.sparks) {
-          const dt = t - s.t0;
-          const on = dt > 0 && dt < 0.7;
-          s.s.visible = on;
+        for (const sp of melt.sparks) {
+          const dt = t - 3.65 - sp.t0;
+          const on = dt > 0 && dt < 0.6;
+          sp.s.visible = on;
           if (!on) continue;
-          s.s.position.set(melt.moldTop.x + s.v.x * dt, melt.moldTop.y + 0.05 + s.v.y * dt - 4.2 * dt * dt, melt.moldTop.z + s.v.z * dt);
-          s.s.scale.setScalar(0.08 * (1 - dt / 0.7) + 0.02);
+          sp.s.position.set(melt.moldTop.x + sp.v.x * dt, melt.moldTop.y + 0.04 + sp.v.y * dt - 4.5 * dt * dt, melt.moldTop.z + sp.v.z * dt);
+          sp.s.scale.setScalar(0.07 * (1 - dt / 0.6) + 0.015);
         }
+        // 5. vapeur au refroidissement
+        for (const st of melt.steam) {
+          const l = (t - 4.7 - st.t0) / 1.4;
+          const on = l > 0 && l < 1;
+          st.s.visible = on;
+          if (!on) continue;
+          st.s.position.set(melt.moldTop.x + 0.22 + st.dx + 0.15 * l * st.dx, melt.moldTop.y + 0.08 + 0.75 * l, melt.moldTop.z + st.dz);
+          st.s.scale.setScalar(0.14 + 0.4 * l);
+          st.m.opacity = 0.42 * Math.sin(Math.PI * l) * (1 - cool * 0.5);
+        }
+        // 6. démoulé, le lingot reçoit son étiquette : poids pesé, perte au feu
+        const tg = seg(t, 6.55, 7.2);
+        melt.tag.visible = tg > 0;
+        melt.tagMat.opacity = tg;
+        melt.tag.position.copy(melt.tagPos).y += (1 - tg) * -0.12;
       },
     },
     roll: {
@@ -919,21 +1072,24 @@ export function createDeskScene(canvas: HTMLCanvasElement) {
       },
     },
     scan: {
-      dur: 3.0, leave: 'reverse', back: 1.0,
+      dur: 3.9, leave: 'reverse', back: 1.2,
       apply(p) {
-        const t = p * 3;
+        const t = p * 3.9;
         const lift = seg(t, 0, 0.7);
         const sweep = seg(t, 0.75, 2.4);
+        // une fois le plateau scanné, le téléphone revient se poser : l'état final reste lisible (coches)
+        const ret = seg(t, 2.75, 3.75);
         const bx = mix(-1.25, 1.25, sweep);
         // téléphone : du repos au-dessus du plateau, puis suit le rayon
         scan.tray.updateMatrixWorld(true);
         const hover = scan.tray.localToWorld(v3.set(bx - 0.05, 1.45, -0.1));
-        phone.group.position.set(mix(PHONE_REST.x, hover.x, lift), Math.sin(lift * Math.PI) * 0.6 + hover.y * lift, mix(PHONE_REST.z, hover.z, lift));
-        phone.group.rotation.y = mix(PHONE_REST.ry, 0.06, lift);
-        phone.group.rotation.x = -0.12 * lift;
+        const up = lift * (1 - ret);
+        phone.group.position.set(mix(PHONE_REST.x, hover.x, up), Math.sin(lift * Math.PI) * 0.6 * (1 - ret) + Math.sin(ret * Math.PI) * 0.5 + hover.y * up, mix(PHONE_REST.z, hover.z, up));
+        phone.group.rotation.y = mix(PHONE_REST.ry, 0.06, up);
+        phone.group.rotation.x = -0.12 * up;
         phoneShadow.position.set(phone.group.position.x, 0.002, phone.group.position.z);
         phoneShadow.rotation.y = phone.group.rotation.y;
-        (phoneShadow.material as THREE.MeshBasicMaterial).opacity = 0.5 * (1 - 0.7 * lift);
+        (phoneShadow.material as THREE.MeshBasicMaterial).opacity = 0.5 * (1 - 0.7 * up);
         const on = seg(t, 0.7, 0.85) * (1 - seg(t, 2.45, 2.75));
         scan.beamMat.opacity = 0.85 * on;
         scan.fanMat.opacity = 0.1 * on;
@@ -983,7 +1139,8 @@ export function createDeskScene(canvas: HTMLCanvasElement) {
   };
   const KEYS = Object.keys(MOMENTS) as Moment[];
   const prog = Object.fromEntries(KEYS.map((k) => [k, 0])) as Record<Moment, number>;
-  const playing = Object.fromEntries(KEYS.map((k) => [k, false])) as Record<Moment, boolean>;
+  /** Station de chaque moment, dans l'ordre du parcours. */
+  const MOMENT_STATION = Object.fromEntries(KEYS.map((k) => [k, STATION_MOMENT.indexOf(k)])) as Record<Moment, number>;
   /** Moment imposé par la page (station posée) ; undefined = celui de la station active. */
   let forced: Moment | null | undefined;
   let moment: Moment | null = null;
@@ -1012,33 +1169,34 @@ export function createDeskScene(canvas: HTMLCanvasElement) {
     tgtV.set(...STATIONS[active]!.target);
     return cTgt.distanceTo(tgtV) < 0.35;
   }
+  /**
+   * Règle : une animation ne revient jamais en arrière tant qu'on avance.
+   * - station regardée : elle se joue (après l'arrivée de la caméra) et reste dans son état final ;
+   * - commencée : elle va toujours au bout ;
+   * - parcours (scroll) : une station dépassée reste jouée (jouée vite si on l'a survolée), et seul un retour
+   *   AVANT sa station la rembobine (à l'envers si elle s'y prête, sinon remise à zéro une fois hors champ).
+   */
   function stepMoments(dt: number) {
     let moving = false;
     const here = arrived();
     for (const k of KEYS) {
       const def = MOMENTS[k], p = prog[k];
-      let next: number;
-      if (def.leave === 'oneshot') {
-        // se lance en arrivant sur la station et va toujours au bout, même si l'on repart entre-temps
-        if (moment === k && !playing[k] && p === 0 && here) {
-          if (reduced) { prog[k] = 1; def.apply(1); moving = true; continue; }
-          playing[k] = true;
-        }
-        if (!playing[k]) {
-          // hors champ : remise à zéro (la station suivante ne la voit plus)
-          if (moment !== k && p > 0) { prog[k] = 0; def.apply(0); moving = true; }
-          continue;
-        }
-        next = Math.min(1, p + dt / def.dur);
-        if (next === 1) playing[k] = false;
-      } else {
-        const to = moment === k ? 1 : 0;
-        if (p === to) continue;
-        // l'aller attend que la caméra soit posée ; le retour est immédiat
-        if (to === 1 && !here && !reduced) continue;
-        const step = to ? dt / def.dur : dt / (def.back ?? def.dur / 1.3);
-        next = reduced ? to : to ? Math.min(1, p + step) : Math.max(0, p - step);
+      let to = p > 0 ? 1 : 0, rate = 1;
+      if (moment === k) {
+        to = 1;
+        if (p === 0 && !here && !reduced) continue; // attend que la caméra soit posée
+      } else if (def.ambient) {
+        to = 0;
+      } else if (station < 0) {
+        const idx = MOMENT_STATION[k];
+        if (active > idx) { to = 1; if (p === 0) rate = 3; }
+        else if (active < idx && (def.leave === 'reverse' || idx - active >= 2)) to = 0;
       }
+      if (p === to) continue;
+      let next: number;
+      if (reduced) next = to;
+      else if (to > p) next = Math.min(1, p + (dt * rate) / def.dur);
+      else next = def.leave === 'reverse' ? Math.max(0, p - dt / (def.back ?? def.dur / 1.3)) : 0;
       prog[k] = next;
       def.apply(next);
       moving = true;

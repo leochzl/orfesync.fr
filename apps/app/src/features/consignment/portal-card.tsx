@@ -9,6 +9,7 @@ import { publishPortal, unpublishPortal, PORTAL_GRACE_DAYS } from '@/lib/domain/
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { confirmDialog } from '@/components/ui/confirm';
 import { fmtDate, fmtRelative } from '@/lib/utils';
 import { ShopMailDialog } from './shop-mail';
 
@@ -54,7 +55,9 @@ export function PortalCard({ c, shop, st, pieceCount, depositPdf }: {
             <div className="flex flex-wrap gap-2">
               <Button size="sm" variant="outline" onClick={() => setMailing(true)}><Mail /> Envoyer à la boutique</Button>
               <Button size="sm" variant="ghost" disabled={busy} onClick={() => run(() => publishPortal(db(), c.id), 'Portail mis à jour')}><RefreshCw /> Mettre à jour</Button>
-              <Button size="sm" variant="ghost" disabled={busy} onClick={() => confirm('Retirer le lien ? La boutique ne pourra plus l’ouvrir.') && run(() => unpublishPortal(db(), c.id), 'Lien retiré')}><Link2Off /> Retirer</Button>
+              <Button size="sm" variant="ghost" disabled={busy} onClick={async () => {
+                if (await confirmDialog({ title: 'Retirer le lien du portail ?', description: 'La boutique ne pourra plus ouvrir le portail ni y déclarer ses ventes. Vous pourrez republier un nouveau lien.', confirmLabel: 'Retirer le lien' })) await run(() => unpublishPortal(db(), c.id), 'Lien retiré');
+              }}><Link2Off /> Retirer</Button>
             </div>
             <p className="text-[12.5px] text-muted-foreground">
               {c.portalViewedAt ? `Consulté ${fmtRelative(c.portalViewedAt)}.` : 'Pas encore consulté.'} Publié : nom de l’atelier, n° et dates du dépôt, pièces (photo, réf., désignation, prix public), ventes déclarées. Jamais vos coûts ni vos prix pro.

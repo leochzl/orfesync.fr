@@ -2,10 +2,12 @@
 
 export type HelpCategoryId =
   | 'demarrer'
+  | 'routines'
   | 'donnees'
   | 'atelier'
   | 'catalogue'
   | 'ventes'
+  | 'compta'
   | 'administratif'
   | 'compte';
 

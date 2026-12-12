@@ -1,6 +1,7 @@
 'use client';
+import { Suspense } from 'react';
 import { ConsignmentList } from '@/features/consignment/consignment-list';
 
 export default function Page() {
-  return <ConsignmentList />;
+  return <Suspense><ConsignmentList /></Suspense>;
 }

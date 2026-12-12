@@ -1,8 +1,9 @@
 'use client';
 import { DataMenu } from '@/features/import/data-menu';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { AlertTriangle, Download, FileSpreadsheet, Plus, Receipt } from 'lucide-react';
+import { AlertTriangle, Download, FileSpreadsheet, Plus, Receipt, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
 import { PAYMENT_METHOD_LABELS, checkContinuity, formatEuros, periodsFor, type ThresholdLevel } from '@orfesync/finance';
 import type { Expense } from '@orfesync/db-local';
@@ -17,6 +18,9 @@ import { Card, CardBody, CardHeader, EmptyState, Progress } from '@/components/u
 import { Checkbox, Field, NativeSelect } from '@/components/ui/input';
 import { DateInput } from '@/components/ui/date-input';
 import { BlobImage } from '@/components/photo-picker';
+import { FilterChips } from '@/components/ui/filter-chips';
+import { SearchInput, matches } from '@/components/ui/search-input';
+import { useUrlParam } from '@/lib/url-state';
 import { ExpenseDialog } from './expense-dialog';
 import { cn, fmtDate, money } from '@/lib/utils';
 
@@ -41,45 +45,110 @@ function Warnings({ items }: { items: string[] }) {
   );
 }
 
+// ------------------------------------------------------------------ filtres communs (docs/13_ERGONOMIE.md §2)
+const MONTHS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
+
+/** Mois de l'année (`?mois=03`), vide = toute l'année. Partagé par Recettes et Dépenses : on garde la période en changeant d'onglet. */
+function MonthSelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <NativeSelect aria-label="Période" value={value} onChange={(e) => onChange(e.target.value)} className="w-auto min-w-36">
+      <option value="">Toute l’année</option>
+      {MONTHS.map((m, i) => <option key={m} value={String(i + 1).padStart(2, '0')}>{m}</option>)}
+    </NativeSelect>
+  );
+}
+
+/** Ligne « n résultats · total » sous les filtres, avec « Effacer les filtres » quand un filtre est actif. */
+function ViewFooter({ count, noun, totalCents, filtered, onClear }: { count: number; noun: [string, string]; totalCents: number; filtered: boolean; onClear: () => void }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t px-5 py-2 text-[12.5px] text-muted-foreground">
+      <span>{count} {count > 1 ? noun[1] : noun[0]}{filtered ? ' dans cette vue' : ''}</span>
+      <span className="ml-auto font-mono text-[13.5px] font-semibold text-foreground">{money(totalCents)}</span>
+      {filtered && <button type="button" onClick={onClear} className="text-primary-strong hover:underline pointer-coarse:min-h-11">Effacer les filtres</button>}
+    </div>
+  );
+}
+
 // ------------------------------------------------------------------ livre des recettes
+type NatureFilter = 'tout' | 'ventes' | 'prestations';
+
 export function RecettesTab({ year }: { year: number }) {
   const w = useWorkshop();
   const v = useBooksVersion();
   const book = useMemo(() => recettes(db(), year, w), [year, w, ...v]); // eslint-disable-line react-hooks/exhaustive-deps
   const invoices = v[0];
   const byNumber = useMemo(() => new Map(invoices.filter((i) => i.number).map((i) => [i.number!, i.id])), [invoices]);
+  const [month, setMonth] = useUrlParam<string>('mois', '');
+  const [nature, setNature] = useUrlParam<NatureFilter>('nature', 'tout');
+  const [method, setMethod] = useUrlParam<string>('mode', '');
+  const [q, setQ] = useState('');
+  const inMonth = useMemo(() => (month ? book.rows.filter((r) => r.date.slice(5, 7) === month) : book.rows), [book.rows, month]);
+  const counts = useMemo(() => ({
+    tout: inMonth.length,
+    ventes: inMonth.filter((r) => r.nature !== 'service').length,
+    prestations: inMonth.filter((r) => r.nature !== 'sale').length,
+  }), [inMonth]);
+  const methods = useMemo(() => [...new Set(book.rows.map((r) => r.method))], [book.rows]);
+  const shown = useMemo(() => inMonth.filter((r) =>
+    (nature === 'tout' || (nature === 'ventes' ? r.nature !== 'service' : r.nature !== 'sale')) &&
+    (!method || r.method === method) &&
+    (!q.trim() || matches(`${r.ref} ${r.client ?? ''} ${r.source === 'pos' ? 'ticket caisse' : ''}`, q))), [inMonth, nature, method, q]);
+  const filtered = !!month || nature !== 'tout' || !!method || !!q.trim();
+  const clear = () => { setMonth(''); setNature('tout'); setMethod(''); setQ(''); };
   return (
     <div className="grid gap-4">
       <div className="grid gap-3 sm:grid-cols-3">
-        <Stat label="Encaissé" value={money(book.totalCents)} />
+        <Stat label={`Encaissé ${year}`} value={money(book.totalCents)} />
         <Stat label="Dont ventes de bijoux" value={money(book.salesCents)} />
         <Stat label="Dont prestations" value={money(book.servicesCents)} />
       </div>
       <Card>
         <CardHeader title={`Livre des recettes ${year}`} description="Encaissements dans l’ordre chronologique : paiements de factures et d’acomptes, remboursements d’avoirs, tickets de caisse." />
         {book.rows.length === 0 ? (
-          <EmptyState icon={<Receipt />} title="Aucun encaissement" description="Enregistrez les paiements sur vos factures : ils apparaissent ici." />
+          <EmptyState icon={<Receipt />} title="Aucun encaissement" description="Enregistrez les paiements sur vos factures ou vendez en caisse : ils apparaissent ici, dans l’ordre." />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-[13.5px]">
-              <thead><tr className="border-y bg-muted/40 text-left text-[12px] text-muted-foreground"><th className="px-4 py-2 font-medium">Date</th><th className="font-medium">Référence</th><th className="font-medium">Client</th><th className="font-medium">Nature</th><th className="font-medium">Mode</th><th className="px-4 text-right font-medium">Montant</th></tr></thead>
-              <tbody className="divide-y">
-                {book.rows.map((r, i) => {
-                  const id = r.source === 'invoice' ? byNumber.get(r.ref) : undefined;
-                  return (
-                    <tr key={`${r.ref}-${i}`}>
-                      <td className="px-4 py-2 whitespace-nowrap">{fmtDate(r.date, 'dd/MM/yyyy')}</td>
-                      <td className="font-mono text-[12.5px]">{id ? <Link className="hover:underline" href={`/factures/fiche?id=${id}`}>{r.ref}</Link> : r.ref}</td>
-                      <td className="max-w-48 truncate">{r.client || (r.source === 'pos' ? 'Ticket de caisse' : '')}</td>
-                      <td>{NATURE[r.nature]}</td>
-                      <td>{PAYMENT_METHOD_LABELS[r.method]}</td>
-                      <td className={cn('px-4 text-right font-mono', r.amountCents < 0 && 'text-danger')}>{money(r.amountCents)}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <>
+            <div className="flex flex-wrap items-center gap-2 border-t px-5 py-3">
+              <FilterChips label="Nature" value={nature} onChange={setNature} options={[
+                { value: 'tout', label: 'Tout', count: counts.tout },
+                { value: 'ventes', label: 'Ventes', count: counts.ventes },
+                { value: 'prestations', label: 'Prestations', count: counts.prestations },
+              ]} />
+              <div className="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">
+                <MonthSelect value={month} onChange={setMonth} />
+                <NativeSelect aria-label="Mode de paiement" value={method} onChange={(e) => setMethod(e.target.value)} className="w-auto">
+                  <option value="">Tous les modes</option>
+                  {methods.map((m) => <option key={m} value={m}>{PAYMENT_METHOD_LABELS[m]}</option>)}
+                </NativeSelect>
+                <SearchInput value={q} onChange={setQ} placeholder="Référence, client…" className="min-w-44 flex-1 sm:w-52 sm:flex-none" />
+              </div>
+            </div>
+            {shown.length === 0 ? (
+              <EmptyState title="Rien dans ce filtre" action={<Button size="sm" variant="outline" onClick={clear}>Effacer les filtres</Button>} />
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-[13.5px]">
+                  <thead><tr className="border-y bg-muted/40 text-left text-[12px] text-muted-foreground"><th className="px-4 py-2 font-medium">Date</th><th className="font-medium">Référence</th><th className="font-medium">Client</th><th className="font-medium">Nature</th><th className="font-medium">Mode</th><th className="px-4 text-right font-medium">Montant</th></tr></thead>
+                  <tbody className="divide-y">
+                    {shown.map((r, i) => {
+                      const id = r.source === 'invoice' ? byNumber.get(r.ref) : undefined;
+                      return (
+                        <tr key={`${r.ref}-${i}`}>
+                          <td className="px-4 py-2 whitespace-nowrap">{fmtDate(r.date, 'dd/MM/yyyy')}</td>
+                          <td className="font-mono text-[12.5px]">{id ? <Link className="hover:underline" href={`/factures/fiche?id=${id}`}>{r.ref}</Link> : r.ref}</td>
+                          <td className="max-w-48 truncate">{r.client || (r.source === 'pos' ? 'Ticket de caisse' : '')}</td>
+                          <td>{NATURE[r.nature]}</td>
+                          <td>{PAYMENT_METHOD_LABELS[r.method]}</td>
+                          <td className={cn('px-4 text-right font-mono', r.amountCents < 0 && 'text-danger')}>{money(r.amountCents)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <ViewFooter count={shown.length} noun={['encaissement', 'encaissements']} totalCents={shown.reduce((n, r) => n + r.amountCents, 0)} filtered={filtered} onClear={clear} />
+          </>
         )}
       </Card>
     </div>
@@ -87,55 +156,119 @@ export function RecettesTab({ year }: { year: number }) {
 }
 
 // ------------------------------------------------------------------ dépenses et registre des achats
+type ExpenseSort = 'date' | 'montant' | 'fournisseur';
+type ReceiptFilter = 'tout' | 'sans-justificatif';
+
 export function DepensesTab({ year }: { year: number }) {
   const v = useBooksVersion();
   const expenses = v[3];
+  const params = useSearchParams();
+  const router = useRouter();
   const [editing, setEditing] = useState<Expense | 'new' | null>(null);
+  // « Nouveau › Dépense » et ⌘K arrivent avec ?nouveau=1 : on ouvre la saisie puis on retire le paramètre.
+  useEffect(() => {
+    if (params.get('nouveau') !== '1') return;
+    setEditing('new');
+    const next = new URLSearchParams(params.toString());
+    next.delete('nouveau');
+    router.replace(`/compta?${next}`, { scroll: false });
+  }, [params, router]);
+  const [month, setMonth] = useUrlParam<string>('mois', '');
+  const [category, setCategory] = useUrlParam<string>('categorie', '');
+  const [receipt, setReceipt] = useUrlParam<ReceiptFilter>('justificatif', 'tout');
+  const [sort, setSort] = useUrlParam<ExpenseSort>('tri', 'date');
+  const [q, setQ] = useState('');
   const register = useMemo(() => purchases(db(), year), [year, ...v]); // eslint-disable-line react-hooks/exhaustive-deps
-  const mine = useMemo(() => expenses.filter((e) => e.date.startsWith(String(year))).sort((a, b) => b.date.localeCompare(a.date)), [expenses, year]);
+  const mine = useMemo(() => expenses.filter((e) => e.date.startsWith(String(year))), [expenses, year]);
+  const inMonth = useMemo(() => (month ? mine.filter((e) => e.date.slice(5, 7) === month) : mine), [mine, month]);
   const byCategory = useMemo(() => {
     const m = new Map<Expense['category'], number>();
-    for (const e of mine) m.set(e.category, (m.get(e.category) ?? 0) + e.amountCents);
+    for (const e of inMonth) m.set(e.category, (m.get(e.category) ?? 0) + e.amountCents);
     return [...m.entries()].sort((a, b) => b[1] - a[1]);
-  }, [mine]);
+  }, [inMonth]);
+  const noReceipt = useMemo(() => inMonth.filter((e) => !e.receiptBlobId && (!category || e.category === category)).length, [inMonth, category]);
+  const shown = useMemo(() => {
+    const rows = inMonth.filter((e) =>
+      (!category || e.category === category) &&
+      (receipt === 'tout' || !e.receiptBlobId) &&
+      (!q.trim() || matches(`${e.supplier} ${e.label} ${EXPENSE_CATEGORY_LABEL[e.category]}`, q)));
+    return rows.sort(sort === 'montant' ? (a, b) => b.amountCents - a.amountCents : sort === 'fournisseur' ? (a, b) => a.supplier.localeCompare(b.supplier, 'fr') || b.date.localeCompare(a.date) : (a, b) => b.date.localeCompare(a.date));
+  }, [inMonth, category, receipt, q, sort]);
+  const filtered = !!month || !!category || receipt !== 'tout' || !!q.trim();
+  const clear = () => { setMonth(''); setCategory(''); setReceipt('tout'); setQ(''); };
+  const registerRows = useMemo(() => (month ? register.rows.filter((r) => r.date.slice(5, 7) === month) : register.rows), [register.rows, month]);
+  const totalOf = (xs: { amountCents: number }[]) => xs.reduce((n, x) => n + x.amountCents, 0);
+
   return (
     <div className="grid gap-4">
-      <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
-        <Card>
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <Card className="min-w-0">
           <CardHeader title={`Dépenses ${year}`} description="Fournitures, outillage, salons, garantie, envois… avec le justificatif photographié." action={<div className="flex gap-2"><DataMenu entity="expenses" label={false} /><Button size="sm" onClick={() => setEditing('new')}><Plus />Dépense</Button></div>} />
           {mine.length === 0 ? (
-            <EmptyState title="Aucune dépense saisie" description="Les achats de métal et les rachats à des particuliers (Achats & récupérations) sont déjà repris dans le registre ci-dessous." />
+            <EmptyState icon={<Wallet />} title="Aucune dépense saisie" description="Photographiez le ticket à l’achat : la dépense et son justificatif sont prêts pour l’experte-comptable. Les achats de métal et les rachats (Achats & récupérations) sont déjà repris dans le registre ci-dessous." action={<Button size="sm" onClick={() => setEditing('new')}><Plus />Saisir une dépense</Button>} />
           ) : (
-            <div className="divide-y">
-              {mine.map((e) => (
-                <button key={e.id} type="button" onClick={() => setEditing(e)} className="flex w-full items-center gap-3 px-5 py-2.5 text-left text-[14px] hover:bg-muted/60">
-                  <span className="w-20 text-[12.5px] text-muted-foreground">{fmtDate(e.date, 'dd/MM')}</span>
-                  <span className="min-w-0 flex-1 truncate">{e.label}<span className="block truncate text-[12px] text-muted-foreground">{e.supplier} · {EXPENSE_CATEGORY_LABEL[e.category]} · {METHOD_LABEL[e.method]}</span></span>
-                  {e.receiptBlobId ? <BlobImage id={e.receiptBlobId} thumb className="size-8 border object-cover" /> : <span className="text-[11.5px] text-warning">sans justificatif</span>}
-                  <span className="font-mono">{money(e.amountCents)}</span>
-                </button>
-              ))}
-            </div>
+            <>
+              <div className="flex flex-wrap items-center gap-2 border-t px-5 py-3">
+                <FilterChips label="Justificatif" value={receipt} onChange={setReceipt} options={[
+                  { value: 'tout', label: 'Toutes', count: inMonth.filter((e) => !category || e.category === category).length },
+                  { value: 'sans-justificatif', label: 'Sans justificatif', count: noReceipt, tone: 'warning' },
+                ]} />
+                <div className="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">
+                  <MonthSelect value={month} onChange={setMonth} />
+                  <NativeSelect aria-label="Catégorie" value={category} onChange={(e) => setCategory(e.target.value)} className="w-auto">
+                    <option value="">Toutes catégories</option>
+                    {(Object.keys(EXPENSE_CATEGORY_LABEL) as Expense['category'][]).map((k) => <option key={k} value={k}>{EXPENSE_CATEGORY_LABEL[k]}</option>)}
+                  </NativeSelect>
+                  <NativeSelect aria-label="Trier par" value={sort} onChange={(e) => setSort(e.target.value as ExpenseSort)} className="w-auto">
+                    <option value="date">Plus récentes</option>
+                    <option value="montant">Montant</option>
+                    <option value="fournisseur">Fournisseur</option>
+                  </NativeSelect>
+                  <SearchInput value={q} onChange={setQ} placeholder="Fournisseur, libellé…" className="min-w-44 flex-1 sm:w-48 sm:flex-none" />
+                </div>
+              </div>
+              {shown.length === 0 ? (
+                <EmptyState title="Rien dans ce filtre" action={<Button size="sm" variant="outline" onClick={clear}>Effacer les filtres</Button>} />
+              ) : (
+                <div className="divide-y border-t">
+                  {shown.map((e) => (
+                    <button key={e.id} type="button" onClick={() => setEditing(e)} className="flex w-full items-center gap-3 px-5 py-2.5 text-left text-[14px] hover:bg-muted/60 pointer-coarse:min-h-12">
+                      <span className="w-12 shrink-0 text-[12.5px] text-muted-foreground">{fmtDate(e.date, 'dd/MM')}</span>
+                      <span className="min-w-0 flex-1 truncate">{e.label}<span className="block truncate text-[12px] text-muted-foreground">{e.supplier} · {EXPENSE_CATEGORY_LABEL[e.category]} · {METHOD_LABEL[e.method]}</span></span>
+                      {e.receiptBlobId ? <BlobImage id={e.receiptBlobId} thumb className="size-8 shrink-0 border object-cover" /> : <span className="shrink-0 text-[11.5px] text-[oklch(0.5_0.12_65)]">sans justificatif</span>}
+                      <span className="shrink-0 font-mono">{money(e.amountCents)}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              <ViewFooter count={shown.length} noun={['dépense', 'dépenses']} totalCents={totalOf(shown)} filtered={filtered} onClear={clear} />
+            </>
           )}
         </Card>
         <Card>
-          <CardHeader title="Par catégorie" />
-          <CardBody className="grid gap-1.5 text-[13.5px]">
-            {byCategory.length === 0 && <p className="text-muted-foreground">—</p>}
-            {byCategory.map(([k, c]) => <div key={k} className="flex justify-between"><span className="text-muted-foreground">{EXPENSE_CATEGORY_LABEL[k]}</span><span className="font-mono">{money(c)}</span></div>)}
+          <CardHeader title="Par catégorie" description={month ? MONTHS[Number(month) - 1] : `Année ${year}`} />
+          <CardBody className="grid gap-0.5 text-[13.5px]">
+            {byCategory.length === 0 && <p className="text-muted-foreground">Aucune dépense sur la période.</p>}
+            {/* Un clic filtre la liste sur la catégorie (et un second l'enlève). */}
+            {byCategory.map(([k, c]) => (
+              <button key={k} type="button" aria-pressed={category === k} onClick={() => setCategory(category === k ? '' : k)} className={cn('-mx-2 flex justify-between gap-2 px-2 py-1 text-left hover:bg-muted/60 pointer-coarse:min-h-11 pointer-coarse:items-center', category === k && 'bg-primary-soft font-medium text-primary-strong')}>
+                <span className={cn(category !== k && 'text-muted-foreground')}>{EXPENSE_CATEGORY_LABEL[k]}</span><span className="font-mono">{money(c)}</span>
+              </button>
+            ))}
+            {byCategory.length > 1 && <div className="mt-1 flex justify-between border-t pt-1.5 font-medium"><span>Total</span><span className="font-mono">{money(totalOf(inMonth))}</span></div>}
           </CardBody>
         </Card>
       </div>
       <Card>
-        <CardHeader title={`Registre des achats ${year}`} description="Achats de matière (fournisseurs, rachats à des particuliers) et dépenses saisies, par date." action={<span className="font-mono text-[14px] font-semibold">{money(register.totalCents)}</span>} />
-        {register.rows.length === 0 ? (
-          <p className="px-5 pb-5 text-[13.5px] text-muted-foreground">Aucun achat sur l’année.</p>
+        <CardHeader title={`Registre des achats ${year}${month ? ` · ${(MONTHS[Number(month) - 1] ?? '').toLowerCase()}` : ''}`} description="Achats de matière (fournisseurs, rachats à des particuliers) et dépenses saisies, par date." action={<span className="font-mono text-[14px] font-semibold">{money(month ? totalOf(registerRows) : register.totalCents)}</span>} />
+        {registerRows.length === 0 ? (
+          <p className="px-5 pb-5 text-[13.5px] text-muted-foreground">Aucun achat sur la période.</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-[13.5px]">
               <thead><tr className="border-y bg-muted/40 text-left text-[12px] text-muted-foreground"><th className="px-4 py-2 font-medium">Date</th><th className="font-medium">Fournisseur</th><th className="font-medium">Libellé</th><th className="font-medium">Mode</th><th className="font-medium">Pièce</th><th className="px-4 text-right font-medium">Montant</th></tr></thead>
               <tbody className="divide-y">
-                {register.rows.map((r, i) => (
+                {registerRows.map((r, i) => (
                   <tr key={i}>
                     <td className="px-4 py-2 whitespace-nowrap">{fmtDate(r.date, 'dd/MM/yyyy')}</td>
                     <td className="max-w-40 truncate">{r.supplier}</td>
@@ -178,7 +311,7 @@ export function UrssafTab({ year }: { year: number }) {
               {periods.map((p, i) => <option key={p.from} value={i}>{p.label}</option>)}
             </NativeSelect>
           </Field>
-          <p className="text-[13.5px] text-muted-foreground">Du {fmtDate(period.from)} au {fmtDate(period.to)} · à déclarer et payer avant le <span className="font-medium text-foreground">{fmtDate(period.deadline)}</span> (date à vérifier sur votre espace URSSAF). Fréquence et versement libératoire : Réglages › Atelier.</p>
+          <p className="text-[13.5px] text-muted-foreground">Du {fmtDate(period.from)} au {fmtDate(period.to)} · à déclarer et payer avant le <span className="font-medium text-foreground">{fmtDate(period.deadline)}</span> (date à vérifier sur votre espace URSSAF). Fréquence et versement libératoire : Réglages › Mes prix.</p>
         </CardBody>
       </Card>
       <div className="grid gap-4 lg:grid-cols-2">

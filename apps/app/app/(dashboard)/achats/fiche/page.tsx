@@ -2,14 +2,17 @@
 import Link from 'next/link';
 import { Suspense, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { ArrowLeft, Ban, FileDown, Loader2, Printer, ShoppingBag } from 'lucide-react';
+import { Ban, Camera, FileDown, Loader2, MoreHorizontal, Printer, ShoppingBag } from 'lucide-react';
 import { toast } from 'sonner';
 import { useById, useRecord, useTable, useWorkshop } from '@/lib/hooks';
-import { cancelPurchase, PURCHASE_KIND_LABEL } from '@/lib/domain/purchases';
+import { addPurchasePhotos, cancelPurchase, PURCHASE_KIND_LABEL } from '@/lib/domain/purchases';
+import { purchaseMissing } from '@/lib/domain/atelier-views';
 import { EmptyState, PageHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { StatusPill } from '@/components/metal';
-import { BlobImage } from '@/components/photo-picker';
+import { BlobImage, PhotoPicker } from '@/components/photo-picker';
+import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/ui/overlay';
+import { BackToList } from '@/components/ui/list-tools';
 import { PurchaseReceipt } from '@/features/purchases/receipt';
 import { ReasonDialog } from '@/features/materials/reason-dialog';
 import { downloadBlob } from '@/lib/download';
@@ -35,6 +38,14 @@ function PurchaseSheet() {
 
   if (!purchase) return <EmptyState icon={<ShoppingBag />} title="Achat introuvable" action={<Button asChild variant="outline"><Link href="/achats">Retour aux achats</Link></Button>} />;
   const cp = counterparties.get(purchase.counterpartyId);
+  const cpName = cp ? [cp.firstName, cp.name].filter(Boolean).join(' ') : '';
+  const missingPhotos = purchaseMissing(purchase) === 'photos';
+  const addPhotos = async (ids: string[]) => {
+    try {
+      await addPurchasePhotos(purchase.id, ids);
+      toast.success('Photo ajoutée à l’achat.');
+    } catch (e) { toast.error((e as Error).message); }
+  };
   const downloadPdf = async () => {
     setPdfBusy(true);
     try {
@@ -50,16 +61,31 @@ function PurchaseSheet() {
   return (
     <div className="space-y-5">
       <div className="no-print space-y-5">
-        <Link href="/achats" className="inline-flex items-center gap-1 text-[13px] text-muted-foreground hover:text-foreground"><ArrowLeft className="size-3.5" /> Achats & récupérations</Link>
+        <BackToList href="/achats" label="Achats & récupérations" className="" />
         <PageHeader
           title={<span className="font-mono">{purchase.number}</span>}
-          description={<span className="inline-flex items-center gap-2">{PURCHASE_KIND_LABEL[purchase.kind]} · {fmtDate(purchase.at, 'd MMMM yyyy')}{purchase.cancelledAt && <StatusPill tone="danger">Annulé</StatusPill>}</span>}
+          description={<span className="inline-flex flex-wrap items-center gap-2">{PURCHASE_KIND_LABEL[purchase.kind]} · {fmtDate(purchase.at, 'd MMMM yyyy')}{cpName && <> · <Link href={`/achats?contrepartie=${purchase.counterpartyId}`} className="text-primary-strong underline-offset-4 hover:underline" title="Tous les achats de cette contrepartie">{cpName}</Link></>}{purchase.cancelledAt && <StatusPill tone="danger">Annulé</StatusPill>}</span>}
           actions={<>
             <Button onClick={downloadPdf} disabled={pdfBusy}>{pdfBusy ? <Loader2 className="animate-spin" /> : <FileDown />} Télécharger le PDF</Button>
             <Button variant="outline" onClick={() => window.print()}><Printer /> Imprimer le {purchase.kind === 'client_material' ? 'bon' : 'reçu'}</Button>
-            {!purchase.cancelledAt && <Button variant="outline" className="text-danger" onClick={() => setCancelling(true)}><Ban /> Annuler l’achat</Button>}
+            {!purchase.cancelledAt && (
+              <Menu>
+                <MenuTrigger asChild><Button variant="ghost" size="icon" aria-label="Autres actions"><MoreHorizontal /></Button></MenuTrigger>
+                <MenuContent>
+                  <MenuItem className="text-danger" onSelect={() => setCancelling(true)}><Ban /> Annuler l’achat…</MenuItem>
+                </MenuContent>
+              </Menu>
+            )}
           </>}
         />
+        {/* À faire pour cet achat (docs/13 §5) */}
+        {missingPhotos && (
+          <div className="border border-warning/40 bg-warning-soft p-4 text-[13.5px]">
+            <p className="flex items-center gap-2 font-medium"><Camera className="size-4 shrink-0" /> Pas de photo des objets</p>
+            <p className="mt-1 text-muted-foreground">Photographiez les bijoux achetés ou reçus : la photo reste avec l’achat, consultable en cas de contrôle ou de réclamation.</p>
+            <PhotoPicker className="mt-3" ids={[]} onChange={addPhotos} max={1} label="Ajouter" />
+          </div>
+        )}
         {purchase.cancelledAt && <p className="border border-danger/30 bg-danger-soft p-3 text-[13.5px] text-danger">Annulé le {fmtDate(purchase.cancelledAt, 'd MMMM yyyy')} : {purchase.cancelReason}. Les contre-mouvements et contre-écritures sont au journal et au livre.</p>}
       </div>
 
@@ -71,6 +97,7 @@ function PurchaseSheet() {
           <div className="flex flex-wrap gap-2">
             {purchase.photoBlobIds?.map((b) => <BlobImage key={b} id={b} thumb className="size-24 border object-cover" />)}
             {purchase.kind === 'individual' && cp?.idPhotoBlobId && <BlobImage id={cp.idPhotoBlobId} thumb className="size-24 border object-cover" alt="Pièce d’identité" />}
+            {!missingPhotos && !purchase.cancelledAt && <PhotoPicker ids={[]} onChange={addPhotos} max={1} label="Ajouter" />}
           </div>
         </div>
       ) : null}

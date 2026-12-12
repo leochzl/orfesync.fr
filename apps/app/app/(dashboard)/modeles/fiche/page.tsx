@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { AlertTriangle, Archive, ArchiveRestore, ArrowLeft, Copy, Hammer, Package, Pencil, Plus, Tag, Wand2 } from 'lucide-react';
+import { AlertTriangle, Archive, ArchiveRestore, Copy, Hammer, Package, Pencil, Plus, Printer, Tag, Wand2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatGrams } from '@orfesync/metals';
 import type { BomLine, Model, Variant } from '@orfesync/db-local';
@@ -10,8 +10,10 @@ import { db } from '@/lib/data';
 import { useById, useRecord, useTable, useWorkshop } from '@/lib/hooks';
 import { useMetalPrices } from '@/lib/prices';
 import { MODEL_CATEGORIES, applyComputedPrice, archiveModel, duplicateVariant, effectiveLabor, updateModel, updateVariant, variantPricing } from '@/lib/domain/catalog';
-import { refPrefixFor } from '@/lib/domain/pieces';
+import { modelPieceStats, refPrefixFor } from '@/lib/domain/pieces';
 import { usePieceStates } from '@/features/pieces/piece-status';
+import { BackToList } from '@/components/ui/list-tools';
+import { confirmDialog } from '@/components/ui/confirm';
 import { BomEditor, cleanBom } from '@/features/catalog/bom-editor';
 import { VariantDialog } from '@/features/catalog/model-dialogs';
 import { PhotoPicker } from '@/components/photo-picker';
@@ -59,6 +61,7 @@ function ModelDetail({ model }: { model: Model }) {
   const pieces = useTable('pieces');
   const batches = useTable('productionBatches');
   const states = usePieceStates();
+  const movements = useTable('movements');
   const [form, setForm] = useState<Form>(() => toForm(model));
   const [bom, setBom] = useState<BomLine[]>(model.bom);
   const [editing, setEditing] = useState<Variant | 'new' | null>(null);
@@ -79,6 +82,36 @@ function ModelDetail({ model }: { model: Model }) {
   }, [pieces, states, model.id]);
   const modelBatches = useMemo(() => batches.filter((b) => !b.deletedAt && b.modelId === model.id).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 8), [batches, model.id]);
   const totalStock = [...stockByVariant.values()].reduce((s, n) => s + n, 0);
+  const stats = useMemo(() => {
+    const own = pieces.filter((p) => p.modelId === model.id);
+    const ids = new Set(own.map((p) => p.id));
+    return modelPieceStats(own, states, movements.filter((m) => !m.deletedAt && m.pieceId && ids.has(m.pieceId))).get(model.id);
+  }, [pieces, states, movements, model.id]);
+  const pricing = useMemo(() => new Map(variants.map((v) => [v.id, variantPricing(model, v, materials, prices, w.pricing)])), [variants, model, materials, prices, w.pricing]);
+  const toReprice = variants.filter((v) => !v.archived && pricing.get(v.id)?.alert);
+  const activeVariants = variants.filter((v) => !v.archived).length;
+  const noBom = activeVariants > 0 && model.bom.length === 0 && !variants.some((v) => !v.archived && v.bom?.length);
+
+  const applyPrice = async (v: Variant, p: { proCents: number; publicCents: number }) => {
+    const before = { proCents: v.priceProCents, publicCents: v.pricePublicCents };
+    await applyComputedPrice(db(), v.id, p);
+    toast(`Prix de « ${v.label} » : ${money(p.publicCents)}`, { duration: 8000, action: { label: 'Annuler', onClick: () => void applyComputedPrice(db(), v.id, before) } });
+  };
+  const repriceAll = async () => {
+    const ok = await confirmDialog({
+      title: `Appliquer le prix calculé à ${toReprice.length} déclinaison${toReprice.length > 1 ? 's' : ''} ?`,
+      description: 'Les prix pro et public de ces déclinaisons sont remplacés par le prix calculé. Les pièces déjà fabriquées gardent leur prix (et leur étiquette).',
+      confirmLabel: 'Appliquer',
+    });
+    if (!ok) return;
+    for (const v of toReprice) await applyComputedPrice(db(), v.id, pricing.get(v.id)!);
+    toast.success(`${toReprice.length} prix mis à jour`);
+  };
+  const toggleArchive = async () => {
+    const archived = !model.archived;
+    await archiveModel(db(), model.id, archived);
+    toast(archived ? 'Modèle archivé : il n’apparaît plus dans les listes' : 'Modèle réactivé', { duration: 8000, action: { label: 'Annuler', onClick: () => void archiveModel(db(), model.id, !archived) } });
+  };
 
   const dirty = JSON.stringify(toForm(model)) !== JSON.stringify(form);
   const bomDirty = JSON.stringify(cleanBom(bom)) !== JSON.stringify(model.bom);
@@ -106,18 +139,59 @@ function ModelDetail({ model }: { model: Model }) {
 
   return (
     <div className="space-y-5">
-      <Link href="/modeles" className="inline-flex items-center gap-1 text-[13px] text-muted-foreground hover:text-foreground"><ArrowLeft className="size-3.5" /> Modèles</Link>
+      <BackToList path="/modeles" label="Modèles" />
       <PageHeader
         title={model.name}
         description={[MODEL_CATEGORIES.find(([v]) => v === model.category)?.[1], model.collection, model.archived ? 'archivé' : null].filter(Boolean).join(' · ')}
         actions={
           <>
             <Button asChild variant="outline"><Link href={`/pieces?modele=${model.id}`}><Package /> {totalStock} en stock</Link></Button>
-            <Button variant="outline" onClick={() => archiveModel(db(), model.id, !model.archived)}>{model.archived ? <><ArchiveRestore /> Désarchiver</> : <><Archive /> Archiver</>}</Button>
+            <Button variant="outline" onClick={toggleArchive}>{model.archived ? <><ArchiveRestore /> Désarchiver</> : <><Archive /> Archiver</>}</Button>
             <Button asChild><Link href={`/fabrication/lot?modele=${model.id}`}><Hammer /> Nouveau lot</Link></Button>
           </>
         }
       />
+
+      <div className="grid grid-cols-2 gap-px border bg-border sm:grid-cols-4">
+        {[
+          { label: 'En stock', value: totalStock, hint: stats?.away ? `dont ${stats.away} hors atelier` : stats?.valueCents ? money(stats.valueCents) : undefined, href: `/pieces?modele=${model.id}` },
+          { label: 'Vendues', value: stats?.sold ?? 0, hint: stats?.lastSoldAt ? `dernière le ${fmtDate(stats.lastSoldAt.slice(0, 10))}` : undefined, href: `/pieces?modele=${model.id}&statut=sold` },
+          { label: 'Étiquettes à imprimer', value: stats?.toLabel ?? 0, href: `/pieces?modele=${model.id}&statut=etiquettes`, warn: !!stats?.toLabel },
+          { label: 'Manquantes', value: stats?.missing ?? 0, href: `/pieces?modele=${model.id}&statut=missing`, danger: !!stats?.missing },
+        ].map((k) => (
+          <Link key={k.label} href={k.href} className="bg-surface px-4 py-3 hover:bg-muted/50">
+            <p className="text-[12px] text-muted-foreground">{k.label}</p>
+            <p className={cn('font-mono text-[20px] tabular-nums', k.warn && 'text-warning', k.danger && 'text-danger')}>{k.value}</p>
+            {k.hint && <p className="truncate text-[11.5px] text-muted-foreground">{k.hint}</p>}
+          </Link>
+        ))}
+      </div>
+
+      {(activeVariants === 0 || toReprice.length > 0 || !!stats?.toLabel || noBom) && !model.archived && (
+        <div className="divide-y border border-warning/40 bg-warning-soft text-[13.5px]">
+          {activeVariants === 0 && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2">
+              <span className="mr-auto font-medium">Aucune déclinaison : ajoutez-en une (taille, métal, finition) pour fabriquer ce modèle.</span>
+              <Button size="sm" onClick={() => setEditing('new')}><Plus /> Déclinaison</Button>
+            </div>
+          )}
+          {toReprice.length > 0 && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2">
+              <span className="mr-auto font-medium">{toReprice.length} déclinaison{toReprice.length > 1 ? 's' : ''} vendue{toReprice.length > 1 ? 's' : ''} sous le prix calculé ({toReprice.map((v) => v.label).join(', ')})</span>
+              <Button size="sm" variant="outline" onClick={repriceAll}><Wand2 /> Appliquer le prix calculé</Button>
+            </div>
+          )}
+          {!!stats?.toLabel && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2">
+              <span className="mr-auto font-medium">{stats.toLabel} pièce{stats.toLabel > 1 ? 's' : ''} en stock sans étiquette à jour</span>
+              <Button asChild size="sm" variant="outline"><Link href={`/pieces/etiquettes?modele=${model.id}`}><Printer /> Imprimer</Link></Button>
+            </div>
+          )}
+          {noBom && (
+            <div className="px-3 py-2">Nomenclature vide : le prix calculé ne compte que le temps de travail. Ajoutez la matière et les fournitures ci-dessous.</div>
+          )}
+        </div>
+      )}
 
       <div className="grid gap-5 lg:grid-cols-[1fr_1fr]">
         <Card>
@@ -189,7 +263,7 @@ function ModelDetail({ model }: { model: Model }) {
               </thead>
               <tbody className="divide-y">
                 {variants.map((v) => {
-                  const p = variantPricing(model, v, materials, prices, w.pricing);
+                  const p = pricing.get(v.id)!;
                   return (
                     <tr key={v.id} className={cn(v.archived && 'opacity-50')}>
                       <td className="px-4 py-2.5">
@@ -217,7 +291,7 @@ function ModelDetail({ model }: { model: Model }) {
                       <td className="px-3 py-2.5">
                         <div className="flex justify-end gap-0.5">
                           {(p.publicCents !== v.pricePublicCents || p.proCents !== v.priceProCents) && p.costCents > 0 && (
-                            <Button size="icon-sm" variant="ghost" title="Appliquer le prix calculé" aria-label="Appliquer le prix calculé" onClick={async () => { await applyComputedPrice(db(), v.id, p); toast.success(`Prix de « ${v.label} » mis à jour`); }}><Wand2 /></Button>
+                            <Button size="icon-sm" variant="ghost" title="Appliquer le prix calculé" aria-label="Appliquer le prix calculé" onClick={() => applyPrice(v, p)}><Wand2 /></Button>
                           )}
                           <Button size="icon-sm" variant="ghost" title="Modifier" aria-label="Modifier" onClick={() => setEditing(v)}><Pencil /></Button>
                           <Button size="icon-sm" variant="ghost" title="Dupliquer" aria-label="Dupliquer" onClick={() => duplicateVariant(db(), v.id)}><Copy /></Button>

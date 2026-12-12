@@ -77,13 +77,13 @@ Routes publiques (dynamiques, hors précache) : `/depot/[jeton]` (portail boutiq
 ### 5.1 Configuration guidée (`/bienvenue`)
 1. Votre atelier : nom, SIRET (recherche automatique de l'adresse), statut, TVA.
 2. **Travaillez-vous l'or, l'argent ou le platine ?** Oui → module métaux précieux : poinçon de maître, bureau de garantie, n° de déclaration d'existence. Non → atelier fantaisie.
-3. Où vivent vos données ? (Cloud OrfèSync recommandé / Google Drive / Sur cet appareil).
+3. Où vivent vos données ? (Cloud OrfèSync recommandé / Google Drive / OneDrive / Nextcloud / Sur cet appareil seulement). Un service en ligne se **connecte dans l'étape** : Google Drive et OneDrive partent sur la page du service (« Connecter maintenant ») et reviennent à cette étape (`/bienvenue?drive=ok`, réponses gardées en `sessionStorage` le temps de l'aller-retour) ; Nextcloud se connecte sur place (même formulaire que Réglages). Tant que le service choisi n'est pas connecté, « Continuer » reste grisé : jamais de mode choisi sans connexion. Un service non configuré sur le serveur est grisé.
 4. Vos prix : taux horaire, coefficient pro, coefficient public (valeurs d'exemple expliquées).
 5. Qui fait votre compta ? (moi seule / expert-comptable).
 6. Premières matières : cases à cocher (Argent 925, Or 750…) avec stock de départ = mouvement `adjustment` « stock initial ».
 
 ### 5.2 Ma journée
-Cartes empilées, dans l'ordre : commandes à avancer (prochaine étape), dépôts arrivant à échéance (< 14 j), factures impayées (> échéance), prochain salon (lot à préparer), alertes matière (sous le seuil), cours du jour (or, argent, variation), rappel URSSAF (du 1er au 10 si mensuelle, sur le mois/trimestre selon réglage). Une carte vide n'apparaît pas.
+Cartes empilées, dans l'ordre : commandes à avancer (prochaine étape), dépôts arrivant à échéance (< 14 j), factures à relancer (relance due : J+7, J+15, J+30 après l'échéance, même règle que la fiche facture, voir §5.9), prochain salon (lot à préparer), alertes matière (sous le seuil), cours du jour (or, argent, variation ; « Modifier » / « Saisir » mène à Réglages › Mes prix › Cours des métaux, ancre `#cours`), rappel URSSAF (du 1er au 10 si mensuelle, sur le mois/trimestre selon réglage). Une carte vide n'apparaît pas.
 
 ### 5.3 Achat à un particulier (téléphone)
 Une page, de haut en bas : vendeur (recherche ou nouveau : nom, adresse, **photo de la pièce d'identité**), lignes (désignation, métal, titre, **pesée**), prix (suggéré : poids fin × cours × taux de rachat réglable), paiement (virement, chèque ; espèces signalées : plafond légal à paramétrer), signature à l'écran. Validation → mouvement + écriture au livre de police + reçu PDF.
@@ -92,13 +92,17 @@ Une page, de haut en bas : vendeur (recherche ou nouveau : nom, adresse, **photo
 Entrées (scan de pièces ou choix de matières, pesées), sortie (forme, poids, titre obtenu), perte au feu affichée en g et en % (alerte si > seuil réglable, 3 % par défaut). Valider génère les mouvements.
 
 ### 5.5 Lot de fabrication
-Modèle → déclinaisons × quantités → matière pesée (g) + fournitures → temps passé → coût de revient par pièce, prix calculé vs prix actuel. Valider crée les pièces et propose l'impression des étiquettes.
+Modèle → déclinaisons × quantités → matière pesée (g) + fournitures → temps passé → coût de revient par pièce, prix calculé vs prix actuel. Valider crée les pièces et propose « Imprimer les étiquettes de ces N pièces » (`/pieces/etiquettes?lot=`). Même proposition à la fin d'un import qui crée des pièces (`?import=`).
 
 ### 5.6 Fiche pièce
-Photo, référence + QR, déclinaison, poids réel, titre, poinçonnée oui/non, emplacement et statut, historique de ses mouvements, prix (public / pro / revient), actions : vendre, mettre en dépôt, réserver, certificat, étiquette.
+Photo, référence + QR, déclinaison, poids réel, titre, poinçonnée oui/non, emplacement et statut, historique de ses mouvements, prix (public / pro / revient), actions : vendre, mettre en dépôt, réserver, certificat, étiquette. Ligne « Étiquette » : imprimée le … / jamais imprimée ; bandeau si l'étiquette n'a jamais été imprimée ou si le prix a changé depuis.
+
+**Pièce manquante → « Retrouvée »** : sur la fiche d'une pièce au statut « Manquante » (inventaire, retour de salon ou de dépôt), bouton « Retrouvée » : emplacement « Retrouvée à » (atelier par défaut), « Raison » (reprise dans l'historique). Écrit le contre-mouvement de la sortie « manquante » (la pièce retrouve son statut d'avant), puis un transfert si elle est retrouvée ailleurs que là d'où elle était sortie. Rien n'est effacé du journal.
 
 ### 5.7 Scanner
 Plein écran caméra, retour haptique et sonore à chaque code lu, liste qui se remplit en bas. Modes : chercher (ouvre la fiche), inventaire (coche les pièces attendues, signale les inattendues), caisse (panier), dépôt (ajoute au dépôt en préparation). Saisie manuelle de la référence toujours possible.
+
+Inventaire : compteur trouvées / attendues, liste repliable « Encore à trouver (N) », scan en cours gardé sur l'appareil jusqu'à « Terminer l'inventaire » (écran verrouillé, page rechargée). Une pièce « Manquante » scannée affiche « Retrouvée » (emplacement par défaut : celui de l'inventaire) ; en mode caisse ou dépôt, la fenêtre « Retrouvée » s'ouvre directement (atelier par défaut).
 
 ### 5.8 Caisse de salon (téléphone, hors ligne)
 Panier (scan), total, remise éventuelle, encaissement (espèces / carte via son terminal / virement / autre), ticket par e-mail (mis en file `outbox` si hors ligne), facture sur demande. Clôture de journée : total par mode de paiement.
@@ -106,10 +110,22 @@ Panier (scan), total, remise éventuelle, encaissement (espèces / carte via son
 ### 5.9 Factures
 Liste par statut, éditeur de lignes avec **nature** obligatoire (Vente de bijou / Prestation : réparation, transformation, gravure), mentions légales générées selon statut et TVA, aperçu PDF, émettre (fige et numérote), envoyer par e-mail, enregistrer un paiement, relances.
 
+**Retard et relances (règle unique, `reminderDue` dans `apps/app/src/lib/domain/invoices.ts`)** : une facture (ou un acompte) émise et non soldée est **« En retard »** dans la liste dès J+1 après l'échéance. Une **relance est due** aux paliers J+7, J+15 et J+30 (`DEFAULT_REMINDER_STEPS`) : la fiche affiche « Relance n° N à envoyer » et Ma journée « Relancer … » **au même moment**, puis plus rien une fois la relance envoyée, jusqu'au palier suivant. Une relance envoyée en retard couvre le palier déjà passé (envoyée à J+20 → la suivante à J+30). N = nombre de relances déjà envoyées + 1.
+
+**Cours des métaux (Réglages › Mes prix, carte « Cours des métaux », ateliers métaux précieux)** : pour l'or, l'argent, le platine et le palladium, cours automatique (date, source) s'il existe, saisie en € par gramme de fin datée du jour (enregistrée sur l'appareil, marche hors ligne), bouton « Revenir au cours automatique » (« Effacer ma saisie » sans cours automatique). Règle (`effectivePrices`, `apps/app/src/lib/domain/metal-prices.ts`) : **le cours le plus récent l'emporte ; à date égale, la saisie manuelle**. Un badge dit lequel est utilisé.
+
 ## 6. Composants à ajouter à `packages/ui`
 
 `WeightInput` (g avec 2 décimales, mg en interne), `FinenessSelect` (750, 585, 375, 925, 999, autre), `MetalBadge`, `MoneyInput`, `PieceCard`, `QrLabel` (aperçu étiquette), `ScanView`, `SignaturePad`, `StatusPill` (statuts de pièce et de dépôt), `PhotoPicker` (caméra + redimensionnement).
 
 ## 7. Étiquettes
 
-Formats proposés : étiquette bijou « queue de rat » 22 × 10 mm (QR + réf. + prix) pour imprimante thermique, et planche A4 d'étiquettes autocollantes. Le QR encode `ofs:p:{ref}` (court, lisible hors ligne, sans URL publique). À tester avec Juliette (taille du QR lisible à l'appareil photo).
+Formats proposés : étiquette bijou « Queue de rat 22 × 10 mm » (QR + réf. + prix) pour imprimante thermique, et « Planche A4 · 65 étiquettes » 38,1 × 21,2 mm autocollantes. Le QR encode `ofs:p:{ref}` (court, lisible hors ligne, sans URL publique). À tester avec Juliette (taille du QR lisible à l'appareil photo).
+
+**Impression en nombre** (`/pieces/etiquettes`) :
+- Source : `?ids=` (sélection dans la liste), `?lot=` (lot validé), `?import=` (pièces créées par un import) ; sans paramètre, les **étiquettes à imprimer** : pièces en stock jamais étiquetées ou dont le prix a changé depuis l'étiquette (« Afficher » : Étiquettes à imprimer / Toutes les pièces en stock). Filtres Emplacement, Modèle, Lot (`emplacement`, `modele` repris de la liste).
+- Liste des pièces cochables (« Tout cocher »), état de l'étiquette (Jamais imprimée / Prix changé / Imprimée le …), nombre d'étiquettes par pièce (1, ou une par exemplaire en stock pour une série) ; « Exemplaires par pièce » les règle toutes.
+- Planche A4 : « Commencer à l'étiquette n° » (cases déjà utilisées d'une planche entamée), plusieurs planches numérotées « Planche 1 / N ». Après une impression confirmée, la case suivante est retenue pour la prochaine fois.
+- « Imprimer » (« Tout imprimer » sans sélection) ouvre la fenêtre d'impression puis demande **« Les étiquettes sont-elles bien sorties ? »** : « Oui, elles sont sorties » pose `labelPrintedAt` (et `labelPriceCents` si le prix est imprimé) ; « Non, rien à marquer » ne touche à rien (impression annulée ou ratée).
+- « Déjà étiquetées » : marque sans imprimer (stock étiqueté avant OrfèSync).
+- Pièces & stock : bouton « Étiquettes à imprimer (N) » (filtre de statut du même nom) et, dans ce filtre, « Tout imprimer (N) » ; mention « prix changé depuis l'étiquette » sur la ligne.

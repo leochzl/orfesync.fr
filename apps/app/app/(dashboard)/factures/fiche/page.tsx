@@ -1,15 +1,13 @@
 'use client';
 import { Suspense, useMemo } from 'react';
-import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { ChevronLeft } from 'lucide-react';
 import { db } from '@/lib/data';
 import { useRecord, useWorkshop } from '@/lib/hooks';
 import { KIND_LABEL, type InvoiceDraft, type InvoiceKind } from '@/lib/domain/invoices';
 import { InvoiceEditor } from '@/features/invoices/invoice-editor';
 import { InvoiceView } from '@/features/invoices/invoice-view';
 import { EmptyState, PageHeader } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
+import { BackToList } from '@/components/ui/list-tools';
 
 export default function Page() {
   return <Suspense><Fiche /></Suspense>;
@@ -54,9 +52,7 @@ function Fiche() {
     return { kind, ...(clientId ? { clientId } : {}), ...(order ? { orderId: order.id } : {}), lines };
   }, [rec?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const back = (
-    <Button asChild variant="ghost" size="sm" className="-ml-2 mb-2"><Link href="/factures"><ChevronLeft />Factures</Link></Button>
-  );
+  const back = <BackToList path="/factures" label="Factures" className="mb-2" />;
 
   if (!isNew && !rec) {
     return (

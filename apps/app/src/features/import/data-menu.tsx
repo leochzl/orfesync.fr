@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '@/components/ui/overlay';
 import { useData } from '@/lib/data';
 import { downloadTemplate, exportEntity } from './export';
+import { PLATFORM_GUIDE } from './eshop';
 import { useRouter } from 'next/navigation';
 import { useWorkshop } from '@/lib/hooks';
 import { entityForPath, useImportWizard } from './store';
@@ -39,7 +40,7 @@ export function DataMenu({ entity, records, label = true }: { entity: ImportTabl
             <MenuLabel>Importer : {spec.plural.toLowerCase()}</MenuLabel>
             <MenuItem onSelect={() => open({ entity, mode: 'file' })}><FileUp /> Depuis un fichier Excel ou CSV</MenuItem>
             <MenuItem onSelect={() => open({ entity, mode: 'paste' })}><ClipboardPaste /> Coller un tableau</MenuItem>
-            {entity === 'catalog' && w.eshop?.enabled && w.eshop.platform !== 'etsy' && <MenuItem onSelect={() => open({ entity, mode: 'shop' })}><Globe /> Depuis ma boutique en ligne</MenuItem>}
+            {entity === 'catalog' && w.eshop?.enabled && (!w.eshop.platform || PLATFORM_GUIDE[w.eshop.platform].readsUrl) && <MenuItem onSelect={() => open({ entity, mode: 'shop' })}><Globe /> Depuis ma boutique en ligne</MenuItem>}
             <MenuItem onSelect={() => void downloadTemplate(entity)}><Download /> Modèle Excel à remplir</MenuItem>
             <MenuSeparator />
           </>

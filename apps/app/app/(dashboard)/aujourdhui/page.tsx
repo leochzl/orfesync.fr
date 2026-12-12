@@ -1,20 +1,27 @@
 'use client';
 import Link from 'next/link';
-import { useMemo } from 'react';
+import { Suspense, useMemo, useState } from 'react';
 import {
-  AlertTriangle, ArrowRight, CalendarClock, CheckCircle2, ClipboardList, Coins, FilePlus2, FileText, Gem, Gift, Globe, Hammer, PackageCheck, Receipt,
+  AlertTriangle, ArrowRight, CalendarClock, ChevronDown, PackageSearch, Printer, CheckCircle2, ClipboardList, Coins, FilePlus2, FileText, Gem, Gift, Globe, Hammer, Landmark, PackageCheck, Receipt,
   ScanLine, ShoppingBag, Sparkles, Store, Tent, Wallet,
 } from 'lucide-react';
 import { METAL_LABEL, type PreciousMetal } from '@orfesync/metals';
 import { stockAlerts } from '@orfesync/stock';
 import { periodsFor } from '@orfesync/finance';
-import { activeDeclarations } from '@orfesync/consignment';
+import { activeDeclarations, consignmentState } from '@orfesync/consignment';
+import { consignmentTodo, type ConsignmentTodo } from '@/lib/domain/consignments';
 import { formatGrams } from '@orfesync/metals';
 import { db } from '@/lib/data';
 import { useTable, useWorkshop } from '@/lib/hooks';
 import { useMetalPrices } from '@/lib/prices';
 import { recettes } from '@/lib/domain/accounting';
+import { reminderDue } from '@/lib/domain/invoices';
+import { MANUAL_SOURCE } from '@/lib/domain/metal-prices';
+import { METAL_PRICES_HREF } from '@/features/settings/metal-prices-settings';
 import { pieceStates } from '@/lib/domain/pieces';
+import { needsLabel } from '@/lib/domain/labels';
+import { FilterChips } from '@/components/ui/filter-chips';
+import { useUrlParam } from '@/lib/url-state';
 import { hiddenModules, workshopName } from '@/lib/domain/workshop';
 import { Badge, Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -25,13 +32,22 @@ const daysBetween = (a: string, b: string) => Math.round((new Date(b + 'T12:00:0
 const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 
 type Tone = 'danger' | 'warning' | 'info';
-interface Todo { key: string; tone: Tone; icon: React.ReactNode; title: string; sub?: string; href: string; when?: string; rank: number }
+/** Thème d'une chose à faire : pastilles de filtre en tête de « À faire » (docs/13_ERGONOMIE.md). */
+type Theme = 'atelier' | 'ventes' | 'depots' | 'compta';
+const THEME_LABEL: Record<Theme, string> = { atelier: 'Atelier', ventes: 'Ventes', depots: 'Dépôts', compta: 'Compta' };
+interface Todo { key: string; tone: Tone; theme: Theme; icon: React.ReactNode; title: string; sub?: string; href: string; when?: string; rank: number }
+/** Repliée au-delà : le plus urgent reste visible, le reste s'ouvre d'un geste. */
+const FOLDED = 6;
 
 /**
  * Ma journée (docs/4_UI_UX.md §5.2, revue docs/9_PROPAGATION.md §2) :
  * actions rapides, repères du mois, une seule liste « À faire » triée par urgence, puis l'activité (boutiques, salon, commandes, cours).
  */
-export default function Today() {
+export default function Page() {
+  return <Suspense><Today /></Suspense>;
+}
+
+function Today() {
   const w = useWorkshop();
   const hidden = hiddenModules(w);
   const today = localToday();
@@ -45,6 +61,9 @@ export default function Today() {
   const movements = useTable('movements');
   const pieces = useTable('pieces');
   const locations = useTable('locations');
+  const bankLines = useTable('bankLines');
+  const meltBatches = useTable('meltBatches');
+  const productionBatches = useTable('productionBatches');
   const { byMetal } = useMetalPrices();
   const clientName = useMemo(() => new Map(clients.map((c) => [c.id, [c.firstName, c.name].filter(Boolean).join(' ')])), [clients]);
   const pieceById = useMemo(() => new Map(pieces.map((p) => [p.id, p])), [pieces]);
@@ -67,7 +86,12 @@ export default function Today() {
     let atWorkshop = 0;
     let onDeposit = 0;
     let depositValue = 0;
+    let toLabel = 0;
+    let missing = 0;
     for (const [id, s] of states) {
+      if (s.status === 'missing') missing += 1;
+      const piece = pieceById.get(id);
+      if (piece && needsLabel(piece, s)) toLabel += 1;
       if (!s.inStock) continue;
       if (s.status === 'workshop' || s.status === 'reserved') atWorkshop += s.qty;
       else if (s.status === 'consigned') {
@@ -76,7 +100,7 @@ export default function Today() {
       }
     }
     // Comparaison à date : du 1er au même jour du mois précédent (pas « 0 € ▼ 100 % » le 2 du mois).
-    return { cash: sum(month), cashPrev: sum(prevMonth), cashPrevToDate: sum(prevMonth, today.slice(8, 10)), soldThisMonth, atWorkshop, onDeposit, depositValue };
+    return { cash: sum(month), cashPrev: sum(prevMonth), cashPrevToDate: sum(prevMonth, today.slice(8, 10)), soldThisMonth, atWorkshop, onDeposit, depositValue, toLabel, missing };
     // `invoices` et `posSales` : recettes() lit le store, on recalcule quand ils changent.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [invoices, posSales, liveMoves, pieces, locations, month, prevMonth, today, w.vatRegime, pieceById]);
@@ -96,48 +120,114 @@ export default function Today() {
   const todos = useMemo(() => {
     const out: Todo[] = [];
     const live = <T extends { deletedAt?: string }>(xs: T[]) => xs.filter((x) => !x.deletedAt);
-    for (const i of live(invoices)) {
-      if (i.kind === 'invoice' && i.status === 'issued' && i.dueAt && i.dueAt < today) {
-        out.push({ key: `inv-${i.id}`, tone: 'danger', icon: <Receipt />, title: `Relancer ${i.clientSnapshot?.name ?? 'le client'}`, sub: `Facture ${i.number} impayée`, href: `/factures/fiche?id=${i.id}`, when: `depuis le ${fmtDate(i.dueAt, 'd MMM')}`, rank: 0 });
-      }
+    // Même règle que la fiche facture (« Relance n° … à envoyer ») : une ligne seulement quand une relance est due
+    // (J+7, J+15, J+30 après l'échéance), et plus rien une fois la relance envoyée. La liste Factures, elle, dit « En retard » dès J+1.
+    const liveInvoices = live(invoices);
+    for (const i of liveInvoices) {
+      if (i.kind !== 'invoice' && i.kind !== 'deposit') continue;
+      const r = reminderDue(i, liveInvoices, w, today);
+      if (!r) continue;
+      out.push({ key: `inv-${i.id}`, tone: 'danger', theme: 'ventes', icon: <Receipt />, title: `Relancer ${i.clientSnapshot?.name ?? 'le client'}`, sub: `${i.kind === 'deposit' ? 'Acompte' : 'Facture'} ${i.number} · relance n° ${r.level} · reste ${money(r.balanceCents)}`, href: `/factures/fiche?id=${i.id}`, when: `${r.daysOverdue} j de retard`, rank: 0 });
     }
     if (!hidden.has('confies')) {
+      // Même règle que la liste Confiés et la fiche dépôt (consignmentTodo) : échu, retour à finir, à facturer, à préparer, à signer, portail.
+      const invoiceOk = new Set(live(invoices).filter((i) => i.status !== 'cancelled').map((i) => i.id));
+      const TITLE: Record<ConsignmentTodo['kind'], (shop: string, n: string) => string> = {
+        overdue: (shop) => `Récupérer le dépôt chez ${shop}`,
+        returning: (shop) => `Terminer le retour de ${shop}`,
+        to_invoice: (shop) => `Facturer le dépôt de ${shop}`,
+        due_soon: (shop) => `Préparer le retour de ${shop}`,
+        draft: (_shop, n) => `Faire signer le dépôt ${n}`,
+        no_portal: (shop) => `Envoyer le portail à ${shop}`,
+      };
+      const deps: Todo[] = [];
       for (const c of live(consignments)) {
-        if (c.status !== 'active') continue;
+        const st = consignmentState(c, c.declarations, c.returnedIds, c.missingIds, today);
+        const t = consignmentTodo(c, st, !!c.settlementInvoiceId && invoiceOk.has(c.settlementInvoiceId));
+        if (!t) continue;
         const shop = clientName.get(c.shopId) ?? 'la boutique';
-        if (c.dueDate <= addDays(today, 14)) {
-          const late = c.dueDate < today;
-          out.push({ key: `dep-${c.id}`, tone: late ? 'danger' : 'warning', icon: <Store />, title: late ? `Récupérer le dépôt chez ${shop}` : `Préparer le retour de ${shop}`, sub: `Dépôt ${c.number} · ${c.pieces.length - c.returnedIds.length} pièce(s)`, href: `/confies/depot?id=${c.id}`, when: late ? `échu le ${fmtDate(c.dueDate, 'd MMM')}` : `le ${fmtDate(c.dueDate, 'd MMM')}`, rank: late ? 1 : 3 });
-        } else if (!c.portalPublished) {
-          out.push({ key: `portal-${c.id}`, tone: 'info', icon: <Globe />, title: `Envoyer le portail à ${shop}`, sub: 'La boutique déclarera ses ventes elle-même, sans tableau à remplir.', href: `/confies/depot?id=${c.id}`, rank: 6 });
-        }
+        const left = c.pieces.length - c.returnedIds.length;
+        deps.push({
+          key: `dep-${c.id}`, theme: 'depots', icon: t.kind === 'no_portal' ? <Globe /> : <Store />,
+          tone: t.tone === 'danger' ? 'danger' : t.tone === 'warning' ? 'warning' : 'info',
+          title: TITLE[t.kind](shop, c.number),
+          sub: t.kind === 'no_portal' ? 'La boutique déclarera ses ventes elle-même, sans tableau à remplir.' : t.kind === 'to_invoice' ? `Dépôt ${c.number} clos · ${st.sold.length} vendue(s) à facturer` : `Dépôt ${c.number} · ${left} pièce(s)`,
+          href: `/confies/depot?id=${c.id}`,
+          when: t.kind === 'overdue' ? `échu le ${fmtDate(c.dueDate, 'd MMM')}` : t.kind === 'due_soon' ? `le ${fmtDate(c.dueDate, 'd MMM')}` : undefined,
+          rank: [1, 2, 3, 3, 5, 6][t.rank] ?? 6,
+        });
       }
+      // Plus de 3 dépôts à traiter : une ligne vers la vue « À traiter » de Confiés (le plus urgent donne la couleur).
+      if (deps.length > 3) {
+        const worst = deps.reduce((m, d) => (d.rank < m.rank ? d : m));
+        const urgentDeps = deps.filter((d) => d.tone === 'danger').length;
+        out.push({ key: 'deps', theme: 'depots', icon: <Store />, tone: worst.tone, title: `${deps.length} dépôts à traiter`, sub: urgentDeps ? `dont ${urgentDeps} échu${urgentDeps > 1 ? 's' : ''} · ${worst.title}` : worst.title, href: '/confies?statut=atraiter', rank: worst.rank });
+      } else out.push(...deps);
+    }
+    if (!hidden.has('salons')) {
+      // Salon terminé mais pas clos : inventaire de retour à faire (même phase « À clore » que la liste Salons).
+      const toClose = live(fairs).filter((f) => f.status !== 'closed' && f.endDate < today);
+      if (toClose.length > 1) out.push({ key: 'fairs', tone: 'warning', theme: 'ventes', icon: <Tent />, title: `Clore ${toClose.length} salons`, sub: 'Inventaire de retour : ce qui n’est pas revenu est vendu ou manquant.', href: '/salons?vue=aclore', rank: 3 });
+      else if (toClose[0]) out.push({ key: `fair-${toClose[0].id}`, tone: 'warning', theme: 'ventes', icon: <Tent />, title: `Clore le salon ${toClose[0].name}`, sub: 'Inventaire de retour : ce qui n’est pas revenu est vendu ou manquant.', href: `/salons/fiche?id=${toClose[0].id}`, when: `fini le ${fmtDate(toClose[0].endDate, 'd MMM')}`, rank: 3 });
     }
     if (!hidden.has('commandes')) {
-      for (const o of live(orders)) {
-        if (o.status === 'ready') out.push({ key: `ord-${o.id}`, tone: 'warning', icon: <PackageCheck />, title: `Livrer « ${o.title} »`, sub: `${clientName.get(o.clientId) ?? ''} · prête`, href: `/commandes/fiche?id=${o.id}`, rank: 2 });
-        else if (o.status === 'open' && o.dueDate && o.dueDate < today) out.push({ key: `ord-${o.id}`, tone: 'danger', icon: <ClipboardList />, title: `En retard : ${o.title}`, sub: clientName.get(o.clientId), href: `/commandes/fiche?id=${o.id}`, when: `prévue le ${fmtDate(o.dueDate, 'd MMM')}`, rank: 1 });
+      // Plus de 2 commandes prêtes ou en retard : une seule ligne vers la vue filtrée de Commandes (pas de « sapin »).
+      const liveOrders = live(orders);
+      const ready = liveOrders.filter((o) => o.status === 'ready');
+      const lateOrders = liveOrders.filter((o) => o.status === 'open' && o.dueDate && o.dueDate < today);
+      if (ready.length > 2) out.push({ key: 'ord-ready', tone: 'warning', theme: 'ventes', icon: <PackageCheck />, title: `Livrer ${ready.length} commandes prêtes`, sub: ready.slice(0, 3).map((o) => o.title).join(' · '), href: '/commandes?onglet=pretes', rank: 2 });
+      if (lateOrders.length > 2) out.push({ key: 'ord-late', tone: 'danger', theme: 'atelier', icon: <ClipboardList />, title: `${lateOrders.length} commandes en retard`, sub: lateOrders.slice(0, 3).map((o) => o.title).join(' · '), href: '/commandes?onglet=retard', rank: 1 });
+      for (const o of liveOrders) {
+        if (o.status === 'ready' && ready.length > 2) continue;
+        if (o.status === 'open' && lateOrders.length > 2) continue;
+        if (o.status === 'ready') out.push({ key: `ord-${o.id}`, tone: 'warning', theme: 'ventes', icon: <PackageCheck />, title: `Livrer « ${o.title} »`, sub: `${clientName.get(o.clientId) ?? ''} · prête`, href: `/commandes/fiche?id=${o.id}`, rank: 2 });
+        else if (o.status === 'open' && o.dueDate && o.dueDate < today) out.push({ key: `ord-${o.id}`, tone: 'danger', theme: 'atelier', icon: <ClipboardList />, title: `En retard : ${o.title}`, sub: clientName.get(o.clientId), href: `/commandes/fiche?id=${o.id}`, when: `prévue le ${fmtDate(o.dueDate, 'd MMM')}`, rank: 1 });
       }
       const answered = new Set(live(invoices).map((i) => i.quoteId).filter(Boolean));
       for (const q of live(invoices)) {
         if (q.kind === 'quote' && q.status === 'issued' && q.issuedAt && q.issuedAt <= addDays(today, -7) && !answered.has(q.id)) {
-          out.push({ key: `quote-${q.id}`, tone: 'info', icon: <FileText />, title: `Devis sans réponse : ${q.clientSnapshot?.name ?? ''}`, sub: `${q.number} · envoyé il y a ${daysBetween(q.issuedAt, today)} j`, href: `/factures/fiche?id=${q.id}`, rank: 5 });
+          out.push({ key: `quote-${q.id}`, tone: 'info', theme: 'ventes', icon: <FileText />, title: `Devis sans réponse : ${q.clientSnapshot?.name ?? ''}`, sub: `${q.number} · envoyé il y a ${daysBetween(q.issuedAt, today)} j`, href: `/factures/fiche?id=${q.id}`, rank: 5 });
         }
       }
     }
-    for (const a of alerts) {
+    if (alerts.length > 2) out.push({ key: 'mat', tone: 'warning', theme: 'atelier', icon: <Gem />, title: `Racheter ${alerts.length} matières`, sub: alerts.slice(0, 3).map((a) => materials.find((x) => x.id === a.materialId)?.name).filter(Boolean).join(' · ') + ' : sous le seuil', href: '/matieres?filtre=racheter', rank: 4 });
+    else for (const a of alerts) {
       const m = materials.find((x) => x.id === a.materialId);
-      out.push({ key: `mat-${a.materialId}`, tone: 'warning', icon: <Gem />, title: `Racheter ${m?.name ?? 'une matière'}`, sub: `Reste ${m?.unit === 'mg' ? formatGrams(a.qty) : a.qty}, sous le seuil`, href: `/matieres/fiche?id=${a.materialId}`, rank: 4 });
+      out.push({ key: `mat-${a.materialId}`, tone: 'warning', theme: 'atelier', icon: <Gem />, title: `Racheter ${m?.name ?? 'une matière'}`, sub: `Reste ${m?.unit === 'mg' ? formatGrams(a.qty) : a.qty}, sous le seuil`, href: `/matieres/fiche?id=${a.materialId}`, rank: 4 });
     }
     if (!hidden.has('compta') && urssaf) {
-      out.push({ key: 'urssaf', tone: urssaf.daysLeft <= 7 ? 'danger' : 'warning', icon: <CalendarClock />, title: `Déclarer ${urssaf.label} à l’URSSAF`, sub: 'Le montant est prêt dans Ma compta.', href: '/compta?onglet=urssaf', when: `avant le ${fmtDate(urssaf.deadline, 'd MMM')}`, rank: urssaf.daysLeft <= 7 ? 1 : 4 });
+      out.push({ key: 'urssaf', tone: urssaf.daysLeft <= 7 ? 'danger' : 'warning', theme: 'compta', icon: <CalendarClock />, title: `Déclarer ${urssaf.label} à l’URSSAF`, sub: 'Le montant est prêt dans Ma compta.', href: '/compta?onglet=urssaf', when: `avant le ${fmtDate(urssaf.deadline, 'd MMM')}`, rank: urssaf.daysLeft <= 7 ? 1 : 4 });
+    }
+    if (!hidden.has('compta')) {
+      const live = bankLines.filter((l) => !l.deletedAt);
+      const pending = live.filter((l) => l.status === 'new').length;
+      const last = live.reduce<string | undefined>((m, l) => (!m || l.date > m ? l.date : m), undefined);
+      if (pending) out.push({ key: 'bank', tone: 'info', theme: 'compta', icon: <Landmark />, title: `Classer ${pending} opération${pending > 1 ? 's' : ''} du relevé`, sub: 'Paiements de factures, dépenses, versements : validez les propositions.', href: '/compta?onglet=releve', rank: 6 });
+      else if (last && daysBetween(last, today) > 35) out.push({ key: 'bank', tone: 'info', theme: 'compta', icon: <Landmark />, title: 'Importer le relevé bancaire', sub: `Dernière opération importée le ${fmtDate(last, 'd MMM')}.`, href: '/compta?onglet=releve', rank: 7 });
     }
     if (w.preciousMetals) {
-      const stale = (['au', 'ag'] as PreciousMetal[]).map((m) => byMetal[m]).filter((r) => r && r.source === 'saisie manuelle' && daysBetween(r.date, today) > 3);
-      if (stale.length) out.push({ key: 'prices', tone: 'info', icon: <Coins />, title: 'Mettre à jour les cours', sub: `Saisis le ${fmtDate(stale[0]!.date, 'd MMM')} : les prix de rachat suggérés en dépendent.`, href: '/reglages?onglet=prix', rank: 7 });
+      const stale = (['au', 'ag'] as PreciousMetal[]).map((m) => byMetal[m]).filter((r) => r && r.source === MANUAL_SOURCE && daysBetween(r.date, today) > 3);
+      if (stale.length) out.push({ key: 'prices', tone: 'info', theme: 'atelier', icon: <Coins />, title: 'Mettre à jour les cours', sub: `Saisis le ${fmtDate(stale[0]!.date, 'd MMM')} : les prix de rachat suggérés en dépendent.`, href: METAL_PRICES_HREF, rank: 7 });
     }
+    // Pièces : manquantes à l'inventaire (à retrouver ou à sortir du stock), étiquettes à imprimer (nouvelles ou prix changé).
+    if (kpi.missing) out.push({ key: 'missing', tone: 'danger', theme: 'atelier', icon: <PackageSearch />, title: `${kpi.missing} pièce${kpi.missing > 1 ? 's' : ''} manquante${kpi.missing > 1 ? 's' : ''}`, sub: 'Introuvable(s) à l’inventaire : retrouvez-les ou constatez la perte.', href: '/pieces?statut=missing', rank: 2 });
+    if (kpi.toLabel) out.push({ key: 'labels', tone: 'info', theme: 'atelier', icon: <Printer />, title: `Imprimer ${kpi.toLabel} étiquette${kpi.toLabel > 1 ? 's' : ''}`, sub: 'Pièces nouvelles ou dont le prix a changé.', href: '/pieces?statut=etiquettes', rank: 6 });
+    // Brouillons : rien n'est écrit au journal tant qu'ils ne sont pas validés.
+    const draftLots = live(productionBatches).filter((b) => b.status === 'draft').length;
+    if (draftLots) out.push({ key: 'lots', tone: 'info', theme: 'atelier', icon: <Hammer />, title: `Valider ${draftLots} lot${draftLots > 1 ? 's' : ''} de fabrication`, sub: 'En brouillon : les pièces et la matière ne sont pas encore au stock.', href: '/fabrication?statut=brouillon', rank: 5 });
+    const draftMelts = hidden.has('fontes') ? 0 : live(meltBatches).filter((b) => b.status === 'draft').length;
+    if (draftMelts) out.push({ key: 'melts', tone: 'info', theme: 'atelier', icon: <Hammer />, title: `Valider ${draftMelts} fonte${draftMelts > 1 ? 's' : ''}`, sub: 'En brouillon : rien n’est encore écrit au journal ni au livre de police.', href: '/fontes?statut=brouillon', rank: 5 });
     return out.sort((a, b) => a.rank - b.rank);
-  }, [invoices, consignments, orders, alerts, materials, urssaf, hidden, clientName, today, w.preciousMetals, byMetal]);
+  }, [invoices, consignments, orders, alerts, materials, urssaf, hidden, clientName, today, w, byMetal, bankLines, kpi.missing, kpi.toLabel, productionBatches, meltBatches, fairs]);
+  const [theme, setTheme] = useUrlParam<Theme | 'tout'>('theme', 'tout');
+  const [unfolded, setUnfolded] = useState(false);
+  const themeCounts = useMemo(() => {
+    const c = new Map<Theme, { n: number; urgent: number }>();
+    for (const t of todos) { const x = c.get(t.theme) ?? { n: 0, urgent: 0 }; x.n += 1; if (t.tone === 'danger') x.urgent += 1; c.set(t.theme, x); }
+    return c;
+  }, [todos]);
+  const themed = theme === 'tout' ? todos : todos.filter((t) => t.theme === theme);
+  const visible = unfolded ? themed : themed.slice(0, FOLDED);
 
   // ------------------------------------------------------------ activité
   const shopSales = useMemo(() => {
@@ -196,8 +286,8 @@ export default function Today() {
       {/* Repères du mois */}
       <section aria-label={`Repères de ${MONTHS[Number(month.slice(5, 7)) - 1]}`} className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi label={`Encaissé en ${MONTHS[Number(month.slice(5, 7)) - 1]}`} value={moneyRound(kpi.cash)} hint={kpi.cashPrev ? `${MONTHS[Number(prevMonth.slice(5, 7)) - 1]} entier : ${moneyRound(kpi.cashPrev)}` : undefined} delta={kpi.cashPrevToDate && kpi.cash ? Math.round(((kpi.cash - kpi.cashPrevToDate) / kpi.cashPrevToDate) * 100) : undefined} href="/compta" />
-        <Kpi label="Pièces vendues ce mois" value={String(kpi.soldThisMonth)} href="/pieces" />
-        <Kpi label="Pièces à l’atelier" value={String(kpi.atWorkshop)} hint="prêtes à vendre ou réservées" href="/pieces" />
+        <Kpi label="Pièces vendues ce mois" value={String(kpi.soldThisMonth)} href="/pieces?statut=sold" />
+        <Kpi label="Pièces à l’atelier" value={String(kpi.atWorkshop)} hint="prêtes à vendre ou réservées" href="/pieces?statut=workshop" />
         {!hidden.has('confies') ? <Kpi label="En dépôt en boutique" value={String(kpi.onDeposit)} hint={kpi.onDeposit ? `${moneyRound(kpi.depositValue)} au prix public` : 'aucune pièce confiée'} href="/confies" /> : null}
       </section>
 
@@ -205,9 +295,19 @@ export default function Today() {
         {/* Colonne principale : à faire */}
         <Card className="min-w-0">
           <CardHeader title="À faire" icon={<CheckCircle2 />} description={todos.length ? 'Le plus urgent en premier.' : undefined} />
+          {/* Pastilles par thème dès que la liste s'allonge ; le compteur rouge signale l'urgent du thème. */}
+          {todos.length > 3 && themeCounts.size > 1 && (
+            <div className="border-t px-5 py-2.5">
+              <FilterChips label="Thème" value={theme} onChange={(v) => { setTheme(v); setUnfolded(false); }} options={[
+                { value: 'tout' as const, label: 'Tout', count: todos.length, tone: urgent ? 'danger' as const : undefined },
+                ...(Object.keys(THEME_LABEL) as Theme[]).filter((k) => themeCounts.has(k)).map((k) => ({ value: k, label: THEME_LABEL[k], count: themeCounts.get(k)!.n, tone: themeCounts.get(k)!.urgent ? 'danger' as const : undefined })),
+              ]} />
+            </div>
+          )}
           {todos.length ? (
-            <CardBody className="divide-y p-0">
-              {todos.slice(0, 9).map((t) => (
+            <CardBody className="divide-y border-t p-0">
+              {themed.length === 0 && <p className="px-5 py-4 text-[13.5px] text-muted-foreground">Rien dans ce thème. <button type="button" className="text-primary-strong hover:underline" onClick={() => setTheme('tout')}>Tout voir</button></p>}
+              {visible.map((t) => (
                 <Link key={t.key} href={t.href} className="group flex min-w-0 items-center gap-3 px-5 py-3 hover:bg-muted/60">
                   <span className={cn('grid size-8 shrink-0 place-items-center border [&_svg]:size-4', t.tone === 'danger' ? 'border-danger/25 bg-danger-soft text-danger' : t.tone === 'warning' ? 'border-warning/30 bg-warning-soft text-[oklch(0.5_0.12_65)]' : 'border-lav-200 bg-lav-50 text-lav-600')}>{t.icon}</span>
                   <span className="min-w-0 flex-1">
@@ -219,7 +319,11 @@ export default function Today() {
                   <ArrowRight className="size-4 shrink-0 text-muted-foreground/50 transition group-hover:translate-x-0.5 group-hover:text-foreground" />
                 </Link>
               ))}
-              {todos.length > 9 ? <p className="px-5 py-2.5 text-[12.5px] text-muted-foreground">Et {todos.length - 9} autre(s)…</p> : null}
+              {themed.length > FOLDED && (
+                <button type="button" onClick={() => setUnfolded(!unfolded)} aria-expanded={unfolded} className="flex w-full items-center justify-center gap-1.5 px-5 py-2.5 text-[13px] text-primary-strong hover:bg-muted/60 pointer-coarse:min-h-11">
+                  {unfolded ? 'Replier' : `Voir les ${themed.length - FOLDED} autres`} <ChevronDown className={cn('size-4 transition-transform', unfolded && 'rotate-180')} />
+                </button>
+              )}
             </CardBody>
           ) : (
             <CardBody>
@@ -286,9 +390,14 @@ export default function Today() {
             </Card>
           )}
 
+          {w.preciousMetals && metals.length === 0 && (
+            <Card>
+              <CardHeader title="Cours du jour" icon={<Coins />} description="Aucun cours sur cet appareil. Saisissez-le pour les prix de rachat suggérés." action={<Button asChild size="sm" variant="ghost"><Link href={METAL_PRICES_HREF}>Saisir</Link></Button>} />
+            </Card>
+          )}
           {w.preciousMetals && metals.length > 0 && (
             <Card>
-              <CardHeader title="Cours du jour" icon={<Coins />} description="Gramme de métal pur, à vérifier avant un rachat." action={<Button asChild size="sm" variant="ghost"><Link href="/reglages?onglet=prix">Modifier</Link></Button>} />
+              <CardHeader title="Cours du jour" icon={<Coins />} description="Gramme de métal pur, à vérifier avant un rachat." action={<Button asChild size="sm" variant="ghost"><Link href={METAL_PRICES_HREF}>Modifier</Link></Button>} />
               <CardBody className="divide-y p-0">
                 {metals.map((m) => {
                   const r = byMetal[m]!;

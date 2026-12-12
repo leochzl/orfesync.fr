@@ -11,7 +11,7 @@ export const REMOTE_PROVIDERS: RemoteProvider[] = ['drive', 'onedrive', 'nextclo
 export const isRemote = (m: string): m is RemoteProvider => (REMOTE_PROVIDERS as string[]).includes(m);
 export const PROVIDER_LABEL: Record<RemoteProvider, string> = { drive: 'Google Drive', onedrive: 'OneDrive', nextcloud: 'Nextcloud' };
 /** Connexion par redirection (OAuth) ; Nextcloud se connecte depuis un formulaire dans l'app. */
-export const connectHref = (p: RemoteProvider) => (p === 'nextcloud' ? null : `/api/${p}/connect`);
+export const connectHref = (p: RemoteProvider, retour?: 'bienvenue') => (p === 'nextcloud' ? null : `/api/${p}/connect${retour ? `?retour=${retour}` : ''}`);
 
 export class RemoteError extends Error {
   constructor(public code: 'not-connected' | 'revoked' | 'not-configured' | 'unavailable' | 'api', msg?: string) {

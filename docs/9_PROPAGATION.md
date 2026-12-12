@@ -28,7 +28,8 @@ Constats sur l'atelier d'exemple (bureau et téléphone) :
 | Devis envoyés sans réponse, commandes prêtes non livrées : invisibles | Ajoutés à la carte « À faire » (devis > 7 j, commandes prêtes) |
 | Cartes de hauteurs différentes étirées (carte « Prochain salon » vide aux deux tiers) | Colonnes indépendantes (pas d'étirement) |
 | Quand tout est fait, la page est vide | Message « Tout est à jour » + suggestion utile (publier la vitrine, parrainer un atelier) |
-| Cours du jour : grande carte même saisie à la main il y a des jours | Carte compacte, date en évidence ; « à mettre à jour » si > 3 j |
+| Cours du jour : grande carte même saisie à la main il y a des jours | Carte compacte, date en évidence ; « à mettre à jour » si > 3 j ; « Modifier » et « Mettre à jour les cours » ouvrent la carte **Cours des métaux** (Réglages › Mes prix, ancre `#cours`) |
+| « Relancer … » dès J+1 alors que la fiche facture ne propose la relance qu'à J+7 | Une seule règle (`reminderDue`) : la ligne apparaît quand une relance est due (J+7, J+15, J+30) et disparaît une fois envoyée ; « En retard » reste affiché dans Factures dès J+1 |
 | Salon : pas de compte à rebours ni d'état du lot | « Dans 18 jours · lot de 12 pièces prêt / à préparer » |
 
 ## 3. Documents PDF à la marque de l'atelier

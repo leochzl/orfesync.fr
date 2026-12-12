@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { Check } from 'lucide-react';
+import { Check, CheckCheck } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import type { Piece } from '@orfesync/db-local';
 import { BlobImage } from '@/components/photo-picker';
 import { cn } from '@/lib/utils';
@@ -44,13 +45,20 @@ export function ScanChecklist({ expected, scanned, onAdd, onRemove }: { expected
   return (
     <div className="space-y-3">
       <RefInput autoFocus onRefs={(r) => { vibrate(); onAdd(r); }} placeholder="Scannez ou saisissez une référence" />
-      <p className="text-[13px] text-muted-foreground"><strong className="font-mono text-foreground">{count}</strong> / {expected.length} revenue{count > 1 ? 's' : ''} · touchez une ligne pour la cocher à la main.</p>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <p className="min-w-0 flex-1 text-[13px] text-muted-foreground"><strong className="font-mono text-foreground">{count}</strong> / {expected.length} revenue{count > 1 ? 's' : ''} · touchez une ligne pour la cocher à la main.</p>
+        {count < expected.length && (
+          <Button size="sm" variant="outline" onClick={() => onAdd(expected.filter((e) => !isSeen(e)).map((e) => e.ref))}>
+            <CheckCheck /> Tout est revenu
+          </Button>
+        )}
+      </div>
       <div className="divide-y border">
         {expected.map((e) => {
           const ok = isSeen(e);
           return (
             <button key={e.pieceId} type="button" onClick={() => (ok ? onRemove(scanned.find((s) => s.toUpperCase() === e.ref.toUpperCase() || s.toUpperCase() === e.pieceId.toUpperCase()) ?? e.ref) : onAdd([e.ref]))}
-              className={cn('flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-muted/60', ok && 'bg-success-soft/60')}>
+              className={cn('flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-muted/60 pointer-coarse:min-h-14', ok && 'bg-success-soft/60')}>
               <span className={cn('grid size-6 shrink-0 place-items-center border', ok ? 'border-success bg-success text-white' : 'border-foreground/20')}>{ok && <Check className="size-4" />}</span>
               <BlobImage id={e.piece?.photoBlobIds[0]} thumb className="size-9 shrink-0 border object-cover" />
               <span className="min-w-0 flex-1">

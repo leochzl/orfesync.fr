@@ -199,7 +199,7 @@ export function ScanView({
         </div>
       )}
       {torch.available && (
-        <button type="button" onClick={toggleTorch} aria-label={torch.on ? 'Éteindre la lampe' : 'Allumer la lampe'} className={cn('absolute right-3 top-3 grid size-11 place-items-center rounded-full border border-white/30 text-white', torch.on ? 'bg-white/30' : 'bg-black/40')}>
+        <button type="button" onClick={toggleTorch} aria-label={torch.on ? 'Éteindre la lampe' : 'Allumer la lampe'} className={cn('absolute right-3 top-3 grid size-11 place-items-center border border-white/30 text-white', torch.on ? 'bg-white/30' : 'bg-black/40')}>
           <Flashlight className="size-5" />
         </button>
       )}

@@ -1,5 +1,5 @@
 /**
- * Fonctionnalités d'OrfèSync (docs/1_PRD.md §5–6, docs/8_SITE_SCENE_3D.md §1) : 8 blocs sur /fonctionnalites,
+ * Fonctionnalités d'OrfèSync (docs/1_PRD.md §5–6, docs/8_SITE_SCENE_3D.md §1) : 9 blocs sur /fonctionnalites,
  * une page détaillée par bloc. `station` = vue de la scène 3D (components/three/desk-scene.ts), `moment` = animation.
  *
  * Règles de rédaction : aucun nom de concurrent ; aucune règle juridique ou fiscale présentée comme certaine
@@ -322,6 +322,53 @@ export const FEATURE_PAGES: FeaturePage[] = [
   },
   // ——————————————————————————————————————————— 7
   {
+    slug: 'boutique-en-ligne',
+    nav: 'Boutique en ligne',
+    pitch: 'WooCommerce, Shopify, Squarespace, Etsy : les ventes en ligne sortent la bonne pièce du stock.',
+    eyebrow: 'boutique en ligne',
+    title: 'Vendu en ligne,',
+    accent: 'sorti du stock.',
+    intro: 'Vous vendez aussi sur WooCommerce, Shopify, Squarespace ou Etsy ? Importez l’export de vos commandes : chaque vente sort la bonne pièce de votre stock, compte dans vos recettes et, pour les métaux précieux, s’inscrit au livre de police. Dans l’autre sens, OrfèSync prépare le fichier produits à envoyer à votre boutique, prix et pièces disponibles à jour.',
+    aside: 'par fichiers, sans installation',
+    station: 10,
+    seo: { title: 'Boutique en ligne WooCommerce, Shopify, Squarespace, Etsy : stock et ventes pour créateurs de bijoux', description: 'Importez les commandes de votre boutique en ligne (WooCommerce, Shopify, Squarespace, Etsy) : pièces sorties du stock, recettes, livre de police. Renvoyez un fichier produits à jour. Échanges par fichiers, sans installation.' },
+    summary: 'La pièce existe une seule fois : à l’atelier, en dépôt, au salon ou vendue en ligne. Les commandes de votre boutique entrent dans OrfèSync par fichier ; le fichier produits repart vers la boutique avec les prix et les pièces disponibles.',
+    points: ['Catalogue repris depuis l’export de la boutique, déclinaisons comprises', 'Commandes importées : stock, recettes, livre de police', 'Fichier produits WooCommerce, Shopify ou Squarespace ; liste à reporter pour Etsy'],
+    steps: [
+      { title: 'Reprendre le catalogue', text: 'L’export produits de votre boutique (ou son adresse, pour Squarespace et Shopify) : modèles, tailles, prix et quantités arrivent dans OrfèSync. Vous complétez le métal et le poids.' },
+      { title: 'Importer les commandes', text: 'Chaque semaine, l’export des commandes : le jonc T54 vendu à Lucie M. sort du stock, avec son ticket « en ligne n° 1042 ».' },
+      { title: 'Renvoyer le fichier produits', text: 'La bague T52 partie au salon passe « à mettre à jour » : le fichier au format de votre boutique se télécharge, vous l’importez chez elle.' },
+      { title: 'Retrouver vos chiffres', text: 'Les ventes en ligne du mois comptent dans vos recettes, à côté du comptoir, des salons et des dépôts.' },
+    ],
+    shots: [],
+    sectionsTitle: 'Une seule pièce, un seul stock.',
+    sections: [
+      { title: 'Quatre plateformes', text: 'WooCommerce, Shopify et Squarespace : fichiers produits et commandes. Etsy : commandes importées, et la liste des quantités à reporter sur vos annonces.', items: ['WooCommerce : produits variables et variations, en-têtes en français ou en anglais', 'Une autre plateforme : l’assistant d’import associe vos colonnes'] },
+      { title: 'Le catalogue repris', text: 'Les déclinaisons (tour de doigt, longueur) sont reconnues ; la collection se lit dans le titre si elle y est. Une fiche déjà présente est complétée, pas dupliquée.', items: ['Depuis l’adresse publique de la boutique', 'Ou depuis son export produits'] },
+      { title: 'Les commandes, sans double saisie', text: 'Une ligne par article : la pièce disponible à l’atelier sort du stock, un ticket est créé au nom de l’acheteur, avec le numéro de commande.', items: ['Une commande déjà importée n’est jamais comptée deux fois', 'Commandes remboursées ou annulées signalées'] },
+      { title: 'Le fichier produits', text: 'Chaque modèle a son interrupteur « En ligne » et son état : à ajouter, à mettre à jour, à jour. Seuls les modèles en ligne partent dans le fichier ; les nouveaux arrivent en brouillon sur la boutique.', items: ['WooCommerce : seuls nom, prix, stock et déclinaisons sont envoyés, vos photos et descriptions restent intactes'] },
+      { title: 'Rien à installer', text: 'Les échanges passent par les fichiers que votre boutique sait déjà exporter et importer. OrfèSync n’a pas d’accès à votre compte de boutique.' },
+      { title: 'Module facultatif', text: 'Vous ne vendez pas en ligne ? Le module reste masqué. Il s’active dans les réglages et apparaît alors dans le menu Ventes.' },
+    ],
+    before: [
+      ['Le stock tenu deux fois : sur la boutique et dans un carnet.', 'Une seule pièce, vendue une seule fois.'],
+      ['Une bague vendue au salon, encore en vente sur le site.', 'Un modèle « à mettre à jour » et son fichier prêt.'],
+      ['Recopier les commandes du mois dans un tableur.', 'L’export des commandes importé, tickets créés.'],
+      ['Des ventes en ligne absentes des recettes.', 'Le numéro de commande dans le livre des recettes.'],
+    ],
+    goodToKnow: 'Les formats de fichiers des plateformes peuvent changer ; OrfèSync suit ceux qu’elles publient. Sur WooCommerce, l’export standard des commandes (Statistiques) ne détaille pas les quantités par produit : un export « une ligne par article » est plus précis. L’inscription des ventes à distance au livre de police (identité, adresse de l’acheteur) et la date à retenir sont à faire valider par votre bureau de garantie et votre experte-comptable.',
+    guides: ['exporter-ses-donnees', 'livre-de-police'],
+    articles: [],
+    faq: [
+      ['OrfèSync se connecte-t-il à ma boutique ?', 'Non : les échanges passent par des fichiers. Vous exportez les commandes depuis votre boutique, vous importez le fichier produits préparé par OrfèSync. Rien à installer, aucun accès à votre compte.'],
+      ['Que se passe-t-il si j’importe deux fois les mêmes commandes ?', 'Rien : une commande déjà importée est reconnue par son numéro et son article, et n’est jamais revendue une seconde fois.'],
+      ['Et si une commande est remboursée après l’import ?', 'OrfèSync la signale au prochain import ; vous enregistrez le retour de la pièce. La vente n’est pas modifiée sans vous.'],
+      ['Je vends avec WooCommerce : comment exporter mes commandes ?', 'Dans WooCommerce, Statistiques → Commandes → Télécharger : OrfèSync reconnaît ce fichier. Si vous utilisez un export « une ligne par article » (avec référence et quantité), il est reconnu aussi, et il est plus précis.'],
+      ['Je vends sur une autre plateforme.', 'L’assistant d’import accepte aussi un tableau à colonnes libres : vous associez les colonnes une fois, il s’en souvient.'],
+    ],
+  },
+  // ——————————————————————————————————————————— 8
+  {
     slug: 'livre-de-police',
     nav: 'Livre de police',
     pitch: 'Votre livre de police se remplit tout seul.',
@@ -366,7 +413,7 @@ export const FEATURE_PAGES: FeaturePage[] = [
       ['Puis-je reprendre mon ancien registre ?', 'Vous pouvez saisir un report de départ et garder votre ancien registre papier à côté. Les nouvelles lignes s’ajoutent ensuite toutes seules.'],
     ],
   },
-  // ——————————————————————————————————————————— 8
+  // ——————————————————————————————————————————— 9
   {
     slug: 'factures-compta',
     nav: 'Factures & compta',
@@ -413,12 +460,12 @@ export const FEATURE_PAGES: FeaturePage[] = [
   },
 ];
 
-/** Les 8 blocs de /fonctionnalites et la sous-navigation, dans l'ordre du menu de l'app. */
+/** Les 9 blocs de /fonctionnalites et la sous-navigation, dans l'ordre du menu de l'app. */
 export interface FeatureNavItem { slug: string; nav: string; /** Libellé de la sous-navigation (tient sur une ligne à 1280 px). */ short: string; href: string; pitch: string }
 
 const SHORT: Record<string, string> = {
   'achat-vieux-bijoux': 'Achats', fonte: 'Fonte', 'fabrication-prix': 'Fabrication & prix', 'etiquettes-inventaire': 'Étiquettes',
-  'confies-portail': 'Confiés', 'salons-caisse': 'Salons', 'livre-de-police': 'Livre de police', 'factures-compta': 'Factures & compta',
+  'confies-portail': 'Confiés', 'salons-caisse': 'Salons', 'boutique-en-ligne': 'En ligne', 'livre-de-police': 'Livre de police', 'factures-compta': 'Factures & compta',
 };
 const item = (f: FeaturePage): FeatureNavItem => ({ slug: f.slug, nav: f.nav, short: SHORT[f.slug] ?? f.nav, href: `/fonctionnalites/${f.slug}`, pitch: f.pitch });
 

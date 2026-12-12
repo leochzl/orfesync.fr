@@ -100,7 +100,7 @@ const NAV: [string | null, [string, number][]][] = [
   [null, [['Ma journée', 0]]],
   ['ATELIER', [['Matières', 1], ['Achats', 2], ['Fontes', 3], ['Fabrication', 4]]],
   ['CATALOGUE', [['Modèles', 1], ['Pièces & stock', 2]]],
-  ['VENTES', [['Commandes', 4], ['Clients', 5], ['Confiés', 2], ['Salons', 3], ['Factures', 4]]],
+  ['VENTES', [['Commandes', 4], ['Clients', 5], ['Confiés', 2], ['Salons', 3], ['Boutique en ligne', 5], ['Factures', 4]]],
   ['ADMINISTRATIF', [['Registres', 4], ['Ma compta', 2], ['Ma vitrine', 1]]],
 ];
 
@@ -437,6 +437,63 @@ export function drawRegistryScreen(g: G, F: Fonts) {
   text(g, 'Format à faire valider par votre bureau de garantie', L + W, fy + 4, S(400, 10), MUTED, 'right');
 }
 
+/** Station 10 : Boutique en ligne (échanges par fichiers, docs/11_ESHOP.md). */
+export function drawEshopScreen(g: G, F: Fonts) {
+  const S = (w: number, px: number) => `${w} ${px}px ${F.sans}`;
+  const M = (px: number, w = 500) => `${w} ${px}px ${F.mono}`;
+  const E = DEMO.eshop;
+  shell(g, F, 'Boutique en ligne', 'Ventes › Boutique en ligne');
+  head(g, F, `${E.platform} · module facultatif`, 'Boutique en ligne', 'Une seule pièce, un seul stock : à l’atelier, en dépôt, au salon ou vendue en ligne.');
+
+  // deux cartes : ventes en ligne → OrfèSync, OrfèSync → boutique
+  const card = (x: number, over: string, title: string, sub: string, cta: string, fill: boolean) => {
+    box(g, x, 140, 486, 118, BORDER);
+    text(g, over, x + 18, 164, M(9), GARNET);
+    text(g, title, x + 18, 190, S(600, 15));
+    text(g, sub, x + 18, 210, S(400, 10.5), SUB);
+    const w = width(g, cta, S(500, 10.5)) + 28;
+    if (fill) { g.fillStyle = GARNET; g.fillRect(x + 18, 222, w, 26); } else box(g, x + 18, 222, w, 26, BORDER);
+    text(g, cta, x + 18 + w / 2, 239, S(500, 10.5), fill ? '#fff' : INK, 'center');
+    text(g, 'Où cliquer ?', x + 486 - 18, 239, S(400, 10), MUTED, 'right');
+  };
+  card(192, `1 · VENTES EN LIGNE → ORFÈSYNC`, `Dernier import : ${E.lastImport}`, `${E.orders} commandes · pièces sorties du stock · livre de police à jour`, 'Importer les commandes', true);
+  card(694, `2 · ORFÈSYNC → ${E.platform.toUpperCase()}`, `${E.online} modèles en ligne · ${E.toSend} à envoyer`, 'Prix et pièces disponibles repris de vos fiches', `Fichier produits ${E.platform}`, false);
+
+  // onglets + tableau des produits
+  text(g, 'Produits', 192, 292, S(600, 12)); g.fillStyle = GARNET; g.fillRect(192, 300, 52, 2);
+  text(g, 'Ventes en ligne', 268, 292, S(400, 12), MUTED);
+  let fx = 1180;
+  ['Hors ligne', 'À ajouter', 'À mettre à jour', 'Tous'].forEach((f, i) => {
+    const w = width(g, f, S(500, 9.5)) + 20; fx -= w;
+    rr(g, fx, 278, w, 20, 10); g.fillStyle = i === 3 ? SOFT2 : '#fff'; g.fill();
+    g.strokeStyle = i === 3 ? '#ecd3cf' : BORDER; g.lineWidth = 1; g.stroke();
+    text(g, f, fx + w / 2, 291.5, S(500, 9.5), i === 3 ? DEEP : SUB, 'center'); fx -= 6;
+  });
+  const L = 192, W = 988, top = 312;
+  box(g, L, top, W, 34 + E.products.length * 44, BORDER);
+  g.fillStyle = '#fcfaf8'; g.fillRect(L + 1, top + 1, W - 2, 32);
+  ([['Modèle', 0], ['Déclinaison', 330], ['Prix public', 470], ['Disponibles', 600], ['État', 730], ['En ligne', 900]] as [string, number][]).forEach(([h, x]) => text(g, h, L + 16 + x, top + 21, S(500, 9.5), MUTED));
+  const STATE = { ok: ['À jour', OK, OK_SOFT], update: ['À mettre à jour', WARN, WARN_SOFT], add: ['À ajouter', GARNET, SOFT2], off: ['Hors ligne', MUTED, '#f3efed'] } as const;
+  E.products.forEach((p, i) => {
+    const y = top + 34 + i * 44, yy = y + 27;
+    g.fillStyle = LINE; g.fillRect(L + 1, y, W - 2, 1);
+    text(g, p.model, L + 16, yy, S(500, 11));
+    text(g, p.variant, L + 346, yy, M(10.5), SUB);
+    text(g, p.price, L + 486, yy, M(10.5), INK);
+    text(g, String(p.left), L + 616, yy, M(10.5), p.left ? INK : MUTED);
+    const [label, fg, bg] = STATE[p.state];
+    badge(g, L + 746, yy, label, fg, bg, 9.5, F);
+    // interrupteur
+    const on = p.state !== 'off';
+    rr(g, L + 916, yy - 12, 30, 16, 8); g.fillStyle = on ? GARNET : '#e6ddd9'; g.fill();
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(L + 916 + (on ? 22 : 8), yy - 4, 6, 0, 7); g.fill();
+  });
+  const fy = top + 34 + E.products.length * 44 + 28;
+  tick(g, L + 2, fy - 4, OK, 2, 0.8);
+  text(g, `Ventes en ligne de décembre : ${E.month.count} · ${E.month.total} · comptées dans vos recettes`, L + 20, fy, S(500, 10.5), OK);
+  text(g, 'Rythme conseillé : chaque semaine et après chaque salon', L + W, fy, S(400, 10), MUTED, 'right');
+}
+
 // ———————————————————————————————————————————————————————————— Téléphone (440 × 880)
 
 function phoneHeader(g: G, F: Fonts, title: string, right?: string) {
@@ -567,7 +624,7 @@ export function drawQr(g: G, x: number, y: number, size: number, seed: number, b
   fp(0, 0); fp(n - 3, 0); fp(0, n - 3);
 }
 
-export const LAPTOP_SCREENS = { journee: drawJourneeScreen, batch: drawBatchScreen, price: drawPriceScreen, deposit: drawDepositScreen, registry: drawRegistryScreen } as const;
+export const LAPTOP_SCREENS = { journee: drawJourneeScreen, batch: drawBatchScreen, price: drawPriceScreen, deposit: drawDepositScreen, registry: drawRegistryScreen, eshop: drawEshopScreen } as const;
 export const PHONE_SCREENS = { purchase: drawPurchaseScreen, melt: drawMeltScreen, inventory: drawInventoryScreen } as const;
 export type LaptopScreen = keyof typeof LAPTOP_SCREENS;
 export type PhoneScreen = keyof typeof PHONE_SCREENS;

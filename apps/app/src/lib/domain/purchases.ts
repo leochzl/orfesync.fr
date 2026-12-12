@@ -178,3 +178,17 @@ export async function cancelPurchase(id: string, reason: string): Promise<void> 
     b.update('purchases', id, { cancelledAt: new Date().toISOString(), cancelReason: reason.trim() });
   });
 }
+
+/**
+ * Ajoute des photos des objets à un achat déjà enregistré (photo oubliée au moment de l'achat).
+ * Ajout seulement : une photo déjà jointe ne se retire pas d'un document émis.
+ */
+export async function addPurchasePhotos(id: string, blobIds: Id[]): Promise<void> {
+  const store = db();
+  const p = store.get('purchases', id);
+  if (!p) throw new Error('Achat introuvable.');
+  const next = [...(p.photoBlobIds ?? [])];
+  for (const b of blobIds) if (!next.includes(b)) next.push(b);
+  if (next.length === (p.photoBlobIds?.length ?? 0)) return;
+  await store.update('purchases', id, { photoBlobIds: next });
+}

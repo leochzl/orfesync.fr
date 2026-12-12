@@ -61,7 +61,7 @@ const EXPENSE_CATEGORIES: EnumOption[] = [
   o('garantie', 'Garantie et poinçonnage', 'garantie', 'poinconnage', 'poincon', 'bureau de garantie', 'essai'),
   o('emballage', 'Emballages', 'emballage', 'packaging', 'ecrins', 'ecrin', 'pochettes', 'boites'),
   o('transport', 'Transport, envois', 'transport', 'envoi', 'envois', 'poste', 'la poste', 'colissimo', 'livraison', 'frais de port', 'carburant', 'essence', 'train', 'deplacement'),
-  o('logiciel', 'Logiciels, abonnements', 'logiciel', 'abonnement', 'abonnements', 'site', 'site internet', 'hebergement', 'shopify', 'etsy', 'squarespace'),
+  o('logiciel', 'Logiciels, abonnements', 'logiciel', 'abonnement', 'abonnements', 'site', 'site internet', 'hebergement', 'shopify', 'etsy', 'squarespace', 'woocommerce', 'wordpress'),
   o('banque', 'Frais bancaires', 'banque', 'frais bancaires', 'commission', 'frais'),
   o('autre', 'Autre', 'divers', 'autres'),
 ];
@@ -357,20 +357,20 @@ const eshopOrders: EntitySpec = {
   table: 'eshopOrders',
   label: 'Article vendu',
   plural: 'Ventes en ligne',
-  description: 'Commandes de votre boutique en ligne (export Squarespace, Shopify, Etsy…) : les pièces vendues sortent du stock.',
+  description: 'Commandes de votre boutique en ligne (export Squarespace, Shopify, WooCommerce, Etsy…) : les pièces vendues sortent du stock.',
   detect: ['commandes', 'orders', 'ventes', 'ventes en ligne', 'e shop', 'eshop'],
   fields: [
     f('externalRef', 'N° de commande', 'text', ['n de commande', 'numero de commande', 'commande', 'order id', 'order number', 'order', 'name', 'order no', 'receipt id'], { required: true, example: '1042' }),
     f('_date', 'Date', 'text', ['date', 'date de commande', 'paid at', 'created at', 'order date', 'date de paiement', 'sale date', 'date paid'], { hint: 'Fichier Etsy : mois/jour/année', example: '05/12/2026' }),
-    f('buyerName', 'Client', 'text', ['client', 'cliente', 'billing name', 'shipping name', 'nom', 'customer', 'acheteur', 'buyer', 'ship name', 'full name'], { example: 'Camille Durand' }),
+    f('buyerName', 'Client', 'text', ['client', 'cliente', 'billing name', 'shipping name', 'nom', 'customer', 'acheteur', 'buyer', 'ship name', 'full name', 'customer name', 'billing full name'], { example: 'Camille Durand' }),
     f('_email', 'E-mail', 'email', ['email', 'e mail', 'mail', 'courriel'], { example: 'camille.durand@example.fr' }),
     f('_item', 'Article', 'text', ['article', 'lineitem name', 'product name', 'produit', 'item', 'designation', 'line item name', 'item name', 'title'], { required: true, example: 'Créoles Lune' }),
     f('_variant', 'Déclinaison', 'text', ['declinaison', 'lineitem variant', 'variant', 'variante', 'taille', 'lineitem options', 'variations'], { example: 'Argent' }),
-    f('_sku', 'Référence (SKU)', 'text', ['sku', 'lineitem sku', 'reference', 'ref'], { hint: 'Retrouve la déclinaison du catalogue', example: 'CRL-AG' }),
+    f('_sku', 'Référence (SKU)', 'text', ['sku', 'lineitem sku', 'reference', 'ref', 'item sku', 'product sku', 'ugs'], { hint: 'Retrouve la déclinaison du catalogue', example: 'CRL-AG' }),
     f('_qty', 'Quantité', 'int', ['quantite', 'lineitem quantity', 'quantity', 'qte', 'qty'], { example: 1 }),
-    f('_price', 'Prix unitaire TTC', 'money', ['prix', 'lineitem price', 'prix unitaire', 'unit price', 'price', 'item price'], { example: '69' }),
-    f('_method', 'Paiement', 'text', ['paiement', 'payment method', 'moyen de paiement', 'gateway', 'mode de paiement', 'payment type'], { hint: 'Virement, chèque, espèces reconnus ; tout le reste = carte (paiement en ligne)' }),
-    f('_status', 'Statut du paiement', 'text', ['financial status', 'payment status', 'statut', 'statut du paiement', 'etat', 'status'], { hint: 'Remboursée, annulée : ignorée' }),
+    f('_price', 'Prix unitaire TTC', 'money', ['prix', 'lineitem price', 'prix unitaire', 'unit price', 'price', 'item price', 'item cost'], { example: '69' }),
+    f('_method', 'Paiement', 'text', ['paiement', 'payment method', 'moyen de paiement', 'gateway', 'mode de paiement', 'payment type', 'payment method title'], { hint: 'Virement, chèque, espèces reconnus ; tout le reste = carte (paiement en ligne)' }),
+    f('_status', 'Statut du paiement', 'text', ['financial status', 'payment status', 'statut', 'statut du paiement', 'etat', 'status', 'order status'], { hint: 'Remboursée, annulée : ignorée' }),
     f('_canceled', 'Annulée le', 'text', ['canceled at', 'cancelled at', 'annulee le', 'annulation']),
   ],
   inherit: { by: 'externalRef', keys: ['_date', 'buyerName', '_email', '_method', '_status', '_canceled'] },
@@ -384,7 +384,7 @@ const eshopOrders: EntitySpec = {
     const status = norm(v._status);
     if (/refunded|rembours|voided|annul|cancel|failed|echou/.test(status) && !/partial|partiel/.test(status)) errors.push('Commande remboursée ou annulée : ignorée');
     else if (!isBlank(v._canceled)) errors.push('Commande annulée : ignorée');
-    if (/pending|attente|unpaid|impaye/.test(status)) errors.push('Paiement non reçu : ignorée');
+    if (/pending|attente|unpaid|impaye|on hold/.test(status)) errors.push('Paiement non reçu : ignorée');
     const qty = typeof v._qty === 'number' ? v._qty : 1;
     if (qty < 1) errors.push('Quantité nulle');
     if (typeof rec.externalRef === 'string') rec.externalRef = rec.externalRef.replace(/^#/, '').trim();

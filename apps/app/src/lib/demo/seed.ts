@@ -22,7 +22,8 @@ import { createFair, packPieces, updateFair, validateFairReturn } from '../domai
 import { recordPosSale } from '../domain/pos';
 import { saveClient } from '../domain/clients';
 import { createOrder, toggleStep } from '../domain/orders';
-import { depositFromQuote, issueDocument, recordPayment, saveDraft } from '../domain/invoices';
+import { depositFromQuote, issueDocument, netBalance, recordPayment, saveDraft, workshopOrDefault } from '../domain/invoices';
+import { importStatement } from '../domain/bank';
 
 /** Petite image PNG valide (1 × 1 px) : signature et photo de pièce d'identité factices. */
 export const DEMO_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
@@ -403,6 +404,20 @@ async function fill(store: LocalStore, { go, day }: { go: (daysAgo: number, h?: 
   await declareSale(store, depId, MAI[0]!, day(4), 'portal');
   go(1, 12);
   await declareSale(store, depId, ECU[0]!, day(1), 'portal');
+
+  // ---------------------------------------------------------------- relevé bancaire importé (Ma compta › Relevé)
+  go(1, 9);
+  const settled = store.get('invoices', settlement)!;
+  const due = netBalance(settled, store.all('invoices'), workshopOrDefault(store));
+  await importStatement(store, [
+    { date: day(31), label: 'SUMUP PAYOUT VENTES CARTE', amountCents: lorPiece.pricePublicCents },
+    ...(due > 0 ? [{ date: day(12), label: `VIR SEPA RECU ${(settled.clientSnapshot?.name ?? 'BOUTIQUE').toUpperCase()} REGLEMENT DEPOT`, amountCents: due }] : []),
+    { date: day(15), label: 'FRAIS TENUE DE COMPTE', amountCents: -900 },
+    { date: day(9), label: 'CB LA POSTE COLISSIMO 0412', amountCents: -1_260 },
+    { date: day(8), label: 'PRLV SEPA URSSAF COTISATIONS', amountCents: -8_600 },
+    { date: day(5), label: 'RETRAIT DAB RENNES', amountCents: -4_000 },
+    { date: day(3), label: 'CB CAFE DU MARCHE', amountCents: -420 },
+  ]);
 
   // ---------------------------------------------------------------- fin
   go(1, 18);

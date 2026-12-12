@@ -9,6 +9,7 @@ import { useTable, useWorkshop } from '@/lib/hooks';
 import {
   KIND_LABEL,
   METHOD_LABEL,
+  depositFromQuote,
   isoDay,
   issueDocument,
   netBalance,
@@ -16,6 +17,7 @@ import {
   printData,
   recordPayment,
   reminderDue,
+  totalsOf,
 } from '@/lib/domain/invoices';
 import { blobToBase64, isEmail, sendOrQueue, type MailPayload } from '@/lib/domain/outbox';
 import { workshopName } from '@/lib/domain/workshop';
@@ -25,7 +27,7 @@ import { Checkbox, Field, Input, NativeSelect, Textarea } from '@/components/ui/
 import { DateInput } from '@/components/ui/date-input';
 import { Dialog, DialogContent, DialogFooter } from '@/components/ui/overlay';
 import { MoneyInput } from '@/components/metal';
-import { fmtDate, money } from '@/lib/utils';
+import { cn, fmtDate, money } from '@/lib/utils';
 
 // ------------------------------------------------------------------ PDF
 export async function invoicePdf(rec: InvoiceRecord): Promise<Blob> {
@@ -150,6 +152,56 @@ export function PaymentDialog({ rec, open, onOpenChange }: { rec: InvoiceRecord;
               toast.success(refund ? 'Remboursement enregistré' : 'Paiement enregistré');
               onOpenChange(false);
             }}>Enregistrer</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ------------------------------------------------------------------ acompte depuis un devis
+/** Facture d'acompte (brouillon) : pourcentage du devis, montant affiché avant de créer (remplace `prompt`). */
+export function DepositDialog({ rec, open, onOpenChange, onCreated }: { rec: InvoiceRecord; open: boolean; onOpenChange: (v: boolean) => void; onCreated: (id: string) => void }) {
+  const w = useWorkshop();
+  const [pct, setPct] = useState('30');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (open) setPct('30');
+  }, [open]);
+  const value = Number(pct.replace(',', '.'));
+  const valid = value > 0 && value <= 100;
+  const t = totalsOf(rec, w);
+  const amountHt = valid ? Math.round((t.htCents * value) / 100) : 0;
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent title="Facture d’acompte" description={`Sur le devis ${rec.number ?? ''} (${money(t.htCents)}${w.vatRegime === 'assujetti' ? ' HT' : ''}). Elle sera déduite de la facture finale.`}>
+        <form className="grid gap-4 p-4 sm:p-6" onSubmit={async (e) => {
+          e.preventDefault();
+          if (!valid || busy) return;
+          setBusy(true);
+          try {
+            const r = await depositFromQuote(db(), rec.id, value);
+            onOpenChange(false);
+            onCreated(r.id);
+          } catch (err) {
+            toast.error((err as Error).message);
+          } finally {
+            setBusy(false);
+          }
+        }}>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Pourcentages courants">
+            {['30', '40', '50'].map((v) => (
+              <button key={v} type="button" aria-pressed={pct === v} onClick={() => setPct(v)}
+                className={cn('min-h-9 border px-3 text-[13px] pointer-coarse:min-h-11', pct === v ? 'border-primary bg-primary-soft font-medium text-primary-strong' : 'text-muted-foreground hover:text-foreground')}>{v} %</button>
+            ))}
+          </div>
+          <Field label="Pourcentage du devis" hint={valid ? `Acompte : ${money(amountHt)}${w.vatRegime === 'assujetti' ? ' HT' : ''}` : 'Entre 1 et 100 %.'}>
+            <Input autoFocus inputMode="decimal" value={pct} onChange={(e) => setPct(e.target.value)} />
+          </Field>
+          <p className="text-[12.5px] text-muted-foreground">Créée en brouillon : vérifiez-la puis émettez-la.</p>
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Annuler</Button>
+            <Button type="submit" disabled={!valid || busy}>Créer l’acompte</Button>
           </DialogFooter>
         </form>
       </DialogContent>

@@ -48,7 +48,9 @@ export function PurchaseForm({ kind }: { kind: PurchaseKind }) {
 
   const [cpId, setCpId] = useState('');
   const [cp, setCp] = useState<CounterpartyInput>(emptyCp);
-  const [lines, setLines] = useState<Line[]>(() => [newLine(kind)]);
+  // Arrivée depuis une fiche matière (« À racheter ») : `?matiere=` préremplit la ligne fournisseur.
+  const presetMaterial = kind === 'supplier' ? params.get('matiere') : null;
+  const [lines, setLines] = useState<Line[]>(() => [{ ...newLine(kind), ...(presetMaterial ? { materialId: presetMaterial } : {}) }]);
   const [ratePct, setRatePct] = useState<number>(w.buyBackRatePct);
   const [method, setMethod] = useState<PaymentMethod | undefined>(kind === 'individual' ? undefined : 'transfer');
   const [payRef, setPayRef] = useState('');

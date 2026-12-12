@@ -12,7 +12,8 @@ import { cn } from '@/lib/utils';
 import { Logo, LogoMark } from './logo';
 import { CommandPalette } from './command-palette';
 import { Button } from './ui/button';
-import { Menu, MenuContent, MenuItem, MenuTrigger } from './ui/overlay';
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from './ui/overlay';
+import { confirmDialog } from './ui/confirm';
 import { BackupBanner } from './backup-banner';
 import { AnnouncementBar } from './announcement-bar';
 import { DemoBanner, useDemo } from '@/features/demo/demo';
@@ -95,10 +96,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [cmdOpen, setCmdOpen] = useState(false);
   const wide = useWide();
   const help = useHelpBadge();
+  const hidden = useMemo(() => hiddenModules(workshop), [workshop]);
   const navGroups = useMemo(() => {
-    const hidden = hiddenModules(workshop);
     return NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => !isHiddenPath(i.href, hidden)) })).filter((g) => g.items.length);
-  }, [workshop]);
+  }, [hidden]);
   const invoices = useTable('invoices');
   const consignments = useTable('consignments');
   const orders = useTable('orders');
@@ -259,7 +260,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
         {!collapsed && accountStatus === 'authenticated' && (
           <button type="button" className="mt-1 flex w-full items-center gap-2 px-2 py-1.5 text-left text-[12.5px] text-muted-foreground hover:bg-muted hover:text-foreground pointer-coarse:min-h-11" onClick={async () => {
-            if (!confirm('Se déconnecter de votre compte OrfèSync ?\n\nVos données restent sur cet appareil et dans votre sauvegarde.')) return;
+            if (!(await confirmDialog({ title: 'Se déconnecter ?', description: 'Vos données restent sur cet appareil et dans votre sauvegarde. Il faudra votre e-mail et votre mot de passe pour revenir.', confirmLabel: 'Se déconnecter' }))) return;
             useData.getState().close(); await signOut(); router.replace('/login');
           }}>
             <LogOut className="size-3.5" /> Se déconnecter
@@ -315,12 +316,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <MenuItem onSelect={() => router.push('/factures/fiche?nouveau=1')}>
                     <FilePlus2 /> Facture ou devis
                   </MenuItem>
-                  <MenuItem onSelect={() => router.push('/confies/depot?nouveau=1')}>
-                    <Store /> Dépôt en boutique
-                  </MenuItem>
-                  <MenuItem onSelect={() => router.push('/commandes/fiche?nouveau=1')}>
-                    <ClipboardList /> Commande
-                  </MenuItem>
+                  {!hidden.has('confies') && (
+                    <MenuItem onSelect={() => router.push('/confies/depot?nouveau=1')}>
+                      <Store /> Dépôt en boutique
+                    </MenuItem>
+                  )}
+                  {!hidden.has('commandes') && (
+                    <MenuItem onSelect={() => router.push('/commandes/fiche?nouveau=1')}>
+                      <ClipboardList /> Commande
+                    </MenuItem>
+                  )}
+                  {!hidden.has('compta') && <MenuSeparator />}
+                  {!hidden.has('compta') && (
+                    <MenuItem onSelect={() => router.push('/compta?onglet=depenses&nouveau=1')}>
+                      <Wallet /> Dépense
+                    </MenuItem>
+                  )}
                 </MenuContent>
               </Menu>
               {/* Téléphone : l'aide est dans « Plus » (place laissée à la recherche) */}

@@ -2,17 +2,18 @@
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, FileDown, FileText, PackageOpen, PenLine, Plus, Receipt, Trash2, Undo2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, FileDown, FileText, Globe, PackageOpen, PenLine, Plus, Receipt, Trash2, Undo2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { consignmentState, type ConsignmentTerms } from '@orfesync/consignment';
 import { db } from '@/lib/data';
 import { useById, useRecord, useTable, useWorkshop } from '@/lib/hooks';
 import { saveDataUrl } from '@/lib/blobs';
 import { downloadBlob } from '@/lib/download';
-import { refreshPortal } from '@/lib/domain/portal';
+import { publishPortal, refreshPortal } from '@/lib/domain/portal';
 import {
   cancelDraft,
   cancelSale,
+  consignmentTodo,
   createSettlementInvoice,
   declareSale,
   depositRows,
@@ -28,6 +29,10 @@ import { Card, CardBody, CardHeader, EmptyState, KpiCard, PageHeader } from '@/c
 import { Button } from '@/components/ui/button';
 import { Checkbox, DateInput, Field, Input, Textarea } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogFooter } from '@/components/ui/overlay';
+import { confirmDialog } from '@/components/ui/confirm';
+import { FilterChips } from '@/components/ui/filter-chips';
+import { SearchInput, matches } from '@/components/ui/search-input';
+import { useUrlParam } from '@/lib/url-state';
 import { MetalBadge, StatusPill } from '@/components/metal';
 import { SignaturePad } from '@/components/signature-pad';
 import { BlobImage } from '@/components/photo-picker';
@@ -38,15 +43,19 @@ import { PortalCard } from './portal-card';
 import { ShopMailButtons } from './shop-mail';
 import { TermsFields } from './depot-prepare';
 import { usePortalSync } from './use-portal-sync';
+import { useListHref } from '@/lib/url-state';
 
 const fail = (e: unknown) => toast.error((e as Error).message);
+type RowFilter = 'tous' | DepositRow['state'];
 
-/** Fiche d'un dépôt : bon, signature, transferts, portail, ventes déclarées, relevé, règlement. */
+/** Fiche d'un dépôt : à faire en tête, bon, signature, transferts, portail, ventes déclarées, relevé, règlement. */
 export function DepotView({ id }: { id: string }) {
   usePortalSync();
   const router = useRouter();
+  const listHref = useListHref('/confies');
   const c = useRecord('consignments', id);
   const shop = useRecord('clients', c?.shopId);
+  const settlement = useRecord('invoices', c?.settlementInvoiceId);
   const pieces = useById('pieces');
   const blobs = useTable('blobs');
   const w = useWorkshop();
@@ -55,6 +64,8 @@ export function DepotView({ id }: { id: string }) {
   const [signing, setSigning] = useState(false);
   const [selling, setSelling] = useState<DepositRow | null>(null);
   const [includeMissing, setIncludeMissing] = useState(false);
+  const [rowFilter, setRowFilter] = useUrlParam<RowFilter>('etat', 'tous');
+  const [q, setQ] = useState('');
 
   const rows = useMemo(() => (c ? depositRows(c, pieces) : []), [c, pieces]);
   const st = useMemo(() => (c ? consignmentState(c, c.declarations, c.returnedIds, c.missingIds, today) : null), [c, today]);
@@ -63,7 +74,7 @@ export function DepotView({ id }: { id: string }) {
   if (!c || !st) {
     return (
       <Card>
-        <EmptyState title="Dépôt introuvable" action={<Button asChild variant="outline"><Link href="/confies">Retour aux confiés</Link></Button>} />
+        <EmptyState title="Dépôt introuvable" action={<Button asChild variant="outline"><Link href={listHref}>Retour aux confiés</Link></Button>} />
       </Card>
     );
   }
@@ -88,16 +99,83 @@ export function DepotView({ id }: { id: string }) {
   async function pdfStatement() {
     downloadBlob(`releve-${c!.number}.pdf`, await statementBlob());
   }
+  async function prepareReturn() {
+    await startReturn(db(), c!.id);
+    void refreshPortal(db(), c!.id);
+    router.push(`/confies/retour?id=${c!.id}`);
+  }
+  async function settle() {
+    const inv = await createSettlementInvoice(db(), c!.id, { includeMissing }).catch(fail);
+    if (inv) { toast.success('Brouillon de facture créé'); router.push(`/factures/fiche?id=${inv}`); }
+  }
+  async function askCancelSale(r: DepositRow) {
+    const ok = await confirmDialog({
+      title: 'Annuler cette vente ?',
+      description: `${r.piece?.label ?? r.ref} (${r.ref}) revient « en boutique » : un contre-mouvement annule la sortie du stock et la ligne du livre de police. Rien n’est effacé.`,
+      confirmLabel: 'Annuler la vente',
+      cancelLabel: 'Garder la vente',
+    });
+    if (!ok) return;
+    await cancelSale(db(), c!.id, r.pieceId).catch(fail);
+    void refreshPortal(db(), c!.id);
+  }
+  async function askCancelDraft() {
+    const ok = await confirmDialog({
+      title: 'Annuler ce brouillon de dépôt ?',
+      description: 'Aucune pièce n’a quitté l’atelier. Le dépôt reste visible dans « Clos », marqué annulé, et ne pourra plus être signé.',
+      confirmLabel: 'Annuler le brouillon',
+      cancelLabel: 'Garder',
+    });
+    if (!ok) return;
+    await cancelDraft(db(), c!.id).catch(fail);
+    router.push(listHref);
+  }
+  async function removeRow(pieceId: string) {
+    const before = c!.pieces.map((p) => p.pieceId);
+    try {
+      await removeFromDraft(db(), c!.id, pieceId);
+      toast('Pièce retirée du brouillon', { duration: 8000, action: { label: 'Annuler', onClick: () => void updateDraft(db(), c!.id, { pieceIds: before }).catch(fail) } });
+    } catch (e) {
+      fail(e);
+    }
+  }
 
   const editable = c.status === 'draft';
   const open = c.status === 'active';
+  const hasInvoice = !!settlement && !settlement.deletedAt && settlement.status !== 'cancelled';
+  const todo = consignmentTodo(c, st, hasInvoice);
+
+  // Pièces : filtre par état (URL ?etat=) et recherche locale, compteurs sur toute la liste.
+  const stateCount = (k: DepositRow['state']) => rows.filter((r) => r.state === k).length;
+  const stateOptions = (['deposit', 'sold', 'returned', 'missing'] as const).filter((k) => stateCount(k) > 0);
+  const showRowFilters = !editable && rows.length > 6 && stateOptions.length > 1;
+  const visibleRows = rows.filter((r) => (!showRowFilters || rowFilter === 'tous' || r.state === rowFilter) && matches(`${r.ref} ${r.piece?.label ?? ''}`, q));
+
+  const settlementCard = c.status === 'closed' && (
+    <Card className={cn(todo?.kind === 'to_invoice' && 'border-warning/50')}>
+      <CardHeader title={todo?.kind === 'to_invoice' ? 'À faire : facturer la boutique' : 'Règlement'} icon={<Receipt />} description={`${st.sold.length} vendue(s) → ${money(st.dueCents)} au prix net${c.missingIds.length ? ` · ${c.missingIds.length} manquante(s)` : ''}`} />
+      <CardBody className="space-y-3">
+        {hasInvoice && (
+          <Button asChild variant="outline"><Link href={`/factures/fiche?id=${c.settlementInvoiceId}`}><Receipt /> Ouvrir la facture de règlement</Link></Button>
+        )}
+        {!hasInvoice && (
+          <>
+            {c.missingIds.length > 0 && <Checkbox checked={includeMissing} onChange={(e) => setIncludeMissing(e.target.checked)} label="Facturer aussi les pièces manquantes au prix net" />}
+            <Button disabled={!st.sold.length && !(includeMissing && c.missingIds.length)} onClick={settle}><Receipt /> Préparer la facture de règlement</Button>
+            <p className="text-[12.5px] text-muted-foreground">Brouillon au prix net, une ligne par pièce ; vous l’émettez depuis Factures.</p>
+          </>
+        )}
+        {c.unexpectedRefs?.length ? <p className="text-[12.5px] text-warning">Scans hors dépôt au retour : {c.unexpectedRefs.join(', ')}</p> : null}
+      </CardBody>
+    </Card>
+  );
 
   return (
     <div className="space-y-5">
-      <Link href="/confies" className="inline-flex min-h-10 items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" /> Confiés</Link>
+      <Link href={listHref} className="inline-flex min-h-10 items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" /> Confiés</Link>
       <PageHeader
         title={<span className="flex flex-wrap items-center gap-3">Dépôt <span className="font-mono text-[0.8em]">{c.number}</span> <ConsignmentStatusPill status={c.status} /></span>}
-        description={`${shop?.name ?? 'Boutique'} · ${termsLabel(c.terms)} · du ${fmtDate(c.startDate)} au ${fmtDate(c.dueDate)}`}
+        description={<>{shop ? <Link href={`/clients/fiche?id=${shop.id}`} className="hover:underline">{shop.name}</Link> : 'Boutique'} · {termsLabel(c.terms)} · du {fmtDate(c.startDate)} au {fmtDate(c.dueDate)}</>}
         actions={
           <>
             <Button variant="outline" onClick={() => pdfBon()}><FileDown /> Bon de dépôt</Button>
@@ -107,11 +185,33 @@ export function DepotView({ id }: { id: string }) {
         }
       />
 
+      {/* À faire en tête (docs/13_ERGONOMIE.md §5) : une phrase, le bouton qui règle. */}
+      {todo && todo.kind !== 'to_invoice' && (
+        <div className={cn('flex flex-wrap items-center gap-3 border px-4 py-3', todo.tone === 'danger' ? 'border-danger/40 bg-danger-soft/50' : todo.tone === 'warning' ? 'border-warning/40 bg-warning-soft/50' : 'bg-surface')}>
+          <AlertTriangle className={cn('size-4 shrink-0', todo.tone === 'danger' ? 'text-danger' : todo.tone === 'warning' ? 'text-warning' : 'text-primary')} />
+          <p className="min-w-0 flex-1 text-[14px]">
+            {todo.kind === 'overdue' && <><strong>Échu depuis {-st.daysToDue} j</strong> : {st.onDeposit.length} pièce{st.onDeposit.length > 1 ? 's' : ''} encore en boutique ({money(st.valuePublicCents)}). Récupérez le lot ou prolongez avec la boutique.</>}
+            {todo.kind === 'due_soon' && <><strong>Échéance {st.daysToDue === 0 ? 'aujourd’hui' : `dans ${st.daysToDue} j`}</strong> ({fmtDate(c.dueDate, 'd MMMM')}) : préparez le retour, ou envoyez un rappel à la boutique.</>}
+            {todo.kind === 'returning' && <><strong>Retour commencé</strong> : terminez l’inventaire pour remettre les invendus en stock et clore le dépôt.</>}
+            {todo.kind === 'draft' && (rows.length ? <><strong>Brouillon</strong> : faites signer le bon, les {rows.length} pièce{rows.length > 1 ? 's' : ''} partiront alors à la boutique.</> : <><strong>Brouillon vide</strong> : ajoutez les pièces à déposer.</>)}
+            {todo.kind === 'no_portal' && <><strong>Portail pas encore publié</strong> : avec le lien, la boutique déclare ses ventes elle-même.</>}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {(todo.kind === 'overdue' || todo.kind === 'due_soon') && <Button onClick={prepareReturn}><Undo2 /> Préparer le retour</Button>}
+            {todo.kind === 'returning' && <Button asChild><Link href={`/confies/retour?id=${c.id}`}><Undo2 /> Continuer le retour</Link></Button>}
+            {todo.kind === 'draft' && (rows.length ? <Button onClick={() => setSigning(true)}><PenLine /> Faire signer et remettre</Button> : <Button onClick={() => setPicker(true)}><Plus /> Ajouter des pièces</Button>)}
+            {todo.kind === 'draft' && <Button variant="ghost" onClick={askCancelDraft}>Annuler le brouillon</Button>}
+            {todo.kind === 'no_portal' && <Button variant="outline" onClick={async () => { await publishPortal(db(), c.id).then(() => toast.success('Portail publié')).catch(fail); }}><Globe /> Publier le portail</Button>}
+          </div>
+        </div>
+      )}
+      {todo?.kind === 'to_invoice' && settlementCard}
+
       {c.status !== 'draft' && (
-        <div className="grid gap-3 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <KpiCard icon={<PackageOpen />} label="En boutique" value={st.onDeposit.length} hint={money(st.valuePublicCents) + ' public'} />
           <KpiCard icon={<Receipt />} label="Vendues" value={st.sold.length} hint={`${money(st.dueCents)} dû au prix net`} />
-          <KpiCard icon={<Undo2 />} label="Revenues" value={st.returned.length} />
+          <KpiCard icon={<Undo2 />} label="Revenues" value={st.returned.length} hint={st.missing.length ? `${st.missing.length} manquante(s)` : undefined} />
           <KpiCard icon={<FileText />} label={st.daysToDue < 0 ? 'Échu depuis' : 'Échéance dans'} value={`${Math.abs(st.daysToDue)} j`} tone={open && st.daysToDue <= 14 ? 'danger' : undefined} />
         </div>
       )}
@@ -123,9 +223,25 @@ export function DepotView({ id }: { id: string }) {
             description={`${rows.length} pièce${rows.length > 1 ? 's' : ''} · ${money(rows.reduce((n, r) => n + r.pricePublicCents, 0))} public · ${money(rows.reduce((n, r) => n + r.netCents, 0))} net`}
             action={(editable || open) && <Button size="sm" variant="outline" onClick={() => setPicker(true)}><Plus /> {open ? 'Réassort' : 'Ajouter'}</Button>}
           />
-          <CardBody className="divide-y p-0">
+          {(showRowFilters || rows.length > 12) && (
+            <div className="space-y-2 border-t px-5 py-3">
+              {showRowFilters && (
+                <FilterChips label="État des pièces" value={rowFilter} onChange={setRowFilter} options={[
+                  { value: 'tous', label: 'Toutes', count: rows.length },
+                  ...stateOptions.map((k) => ({ value: k, label: ROW_LABEL[k], count: stateCount(k), ...(k === 'missing' ? { tone: 'danger' as const } : {}) })),
+                ]} />
+              )}
+              {rows.length > 12 && <SearchInput value={q} onChange={setQ} placeholder="Référence ou désignation…" />}
+            </div>
+          )}
+          <CardBody className="divide-y border-t p-0">
             {rows.length === 0 && <p className="p-5 text-center text-sm text-muted-foreground">Aucune pièce : ajoutez-en avant de faire signer.</p>}
-            {rows.map((r) => (
+            {rows.length > 0 && visibleRows.length === 0 && (
+              <div className="p-5 text-center text-sm text-muted-foreground">
+                Aucune pièce dans ce filtre. <Button size="sm" variant="link" onClick={() => { setQ(''); setRowFilter('tous'); }}>Effacer les filtres</Button>
+              </div>
+            )}
+            {visibleRows.map((r) => (
               <div key={r.pieceId} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-2.5">
                 <BlobImage id={r.piece?.photoBlobIds[0]} thumb className="size-10 shrink-0 border object-cover" />
                 <div className="min-w-0 flex-1">
@@ -142,14 +258,10 @@ export function DepotView({ id }: { id: string }) {
                 </div>
                 <StatusPill tone={ROW_TONE[r.state]} className="w-24 justify-center">{ROW_LABEL[r.state]}</StatusPill>
                 <div className="w-28 text-right">
-                  {editable && <Button size="icon-sm" variant="ghost" aria-label="Retirer" onClick={() => removeFromDraft(db(), c.id, r.pieceId).catch(fail)}><Trash2 /></Button>}
+                  {editable && <Button size="icon-sm" variant="ghost" aria-label="Retirer du brouillon" onClick={() => removeRow(r.pieceId)}><Trash2 /></Button>}
                   {open && r.state === 'deposit' && <Button size="sm" variant="outline" onClick={() => setSelling(r)}>Vendue</Button>}
                   {(open || c.status === 'returning') && r.state === 'sold' && (
-                    <Button size="sm" variant="ghost" onClick={async () => {
-                      if (!confirm('Annuler cette vente ? Un contre-mouvement remet la pièce en boutique.')) return;
-                      await cancelSale(db(), c.id, r.pieceId).catch(fail);
-                      void refreshPortal(db(), c.id);
-                    }}>Annuler</Button>
+                    <Button size="sm" variant="ghost" onClick={() => askCancelSale(r)}>Annuler</Button>
                   )}
                 </div>
               </div>
@@ -159,51 +271,16 @@ export function DepotView({ id }: { id: string }) {
 
         <div className="space-y-5">
           {editable && <DraftCard id={c.id} terms={c.terms} startDate={c.startDate} dueDate={c.dueDate} conditions={c.conditions ?? ''} />}
-          {editable && (
-            <Card>
-              <CardHeader title="Remise à la boutique" icon={<PenLine />} description="La signature du bon fait partir les pièces de l’atelier vers la boutique." />
-              <CardBody className="flex flex-wrap gap-2">
-                <Button disabled={!rows.length} onClick={() => setSigning(true)}><PenLine /> Faire signer et remettre</Button>
-                <Button variant="ghost" onClick={async () => { if (!confirm('Annuler ce brouillon ?')) return; await cancelDraft(db(), c.id).catch(fail); router.push('/confies'); }}>Annuler le brouillon</Button>
-              </CardBody>
-            </Card>
-          )}
           {(open || c.status === 'returning') && <PortalCard c={c} shop={shop} st={st} pieceCount={rows.length} depositPdf={() => bonBlob()} />}
-          {open && (
+          {open && todo?.kind !== 'overdue' && todo?.kind !== 'due_soon' && (
             <Card>
               <CardHeader title="Fin du dépôt" icon={<Undo2 />} description="À l’échéance (ou avant), récupérez le lot : scan des pièces revenues, rapprochement avec les ventes." />
               <CardBody>
-                <Button variant="outline" onClick={async () => { await startReturn(db(), c.id); void refreshPortal(db(), c.id); router.push(`/confies/retour?id=${c.id}`); }}>Préparer le retour</Button>
+                <Button variant="outline" onClick={prepareReturn}>Préparer le retour</Button>
               </CardBody>
             </Card>
           )}
-          {c.status === 'returning' && (
-            <Card>
-              <CardHeader title="Retour en cours" icon={<Undo2 />} />
-              <CardBody><Button asChild><Link href={`/confies/retour?id=${c.id}`}>Continuer le retour</Link></Button></CardBody>
-            </Card>
-          )}
-          {c.status === 'closed' && (
-            <Card>
-              <CardHeader title="Règlement" icon={<Receipt />} description={`${st.sold.length} vendue(s) → ${money(st.dueCents)} au prix net${c.missingIds.length ? ` · ${c.missingIds.length} manquante(s)` : ''}`} />
-              <CardBody className="space-y-3">
-                {c.settlementInvoiceId && (
-                  <Button asChild variant="outline"><Link href={`/factures/fiche?id=${c.settlementInvoiceId}`}><Receipt /> Ouvrir la facture de règlement</Link></Button>
-                )}
-                {!c.settlementInvoiceId && (
-                  <>
-                    {c.missingIds.length > 0 && <Checkbox checked={includeMissing} onChange={(e) => setIncludeMissing(e.target.checked)} label="Facturer aussi les pièces manquantes au prix net" />}
-                    <Button disabled={!st.sold.length && !(includeMissing && c.missingIds.length)} onClick={async () => {
-                      const inv = await createSettlementInvoice(db(), c.id, { includeMissing }).catch(fail);
-                      if (inv) { toast.success('Brouillon de facture créé'); router.push(`/factures/fiche?id=${inv}`); }
-                    }}><Receipt /> Préparer la facture de règlement</Button>
-                    <p className="text-[12.5px] text-muted-foreground">Brouillon au prix net, une ligne par pièce ; vous l’émettez depuis Factures.</p>
-                  </>
-                )}
-                {c.unexpectedRefs?.length ? <p className="text-[12.5px] text-warning">Scans hors dépôt au retour : {c.unexpectedRefs.join(', ')}</p> : null}
-              </CardBody>
-            </Card>
-          )}
+          {todo?.kind !== 'to_invoice' && settlementCard}
           {(c.signature || addenda.length > 0 || c.conditions) && c.status !== 'draft' && (
             <Card>
               <CardHeader title="Documents" icon={<FileText />} />

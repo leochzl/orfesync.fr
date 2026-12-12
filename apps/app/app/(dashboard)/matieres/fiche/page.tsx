@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { Suspense, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { Archive, ArchiveRestore, ArrowLeft, Gem, History, Pencil, Scale } from 'lucide-react';
+import { AlertTriangle, Archive, ArchiveRestore, Gem, History, MoreHorizontal, Pencil, Scale, ShoppingBag } from 'lucide-react';
 import { toast } from 'sonner';
 import { fineWeightMg, formatGrams, isPrecious, valueAtMarketCents } from '@orfesync/metals';
 import { OUTSIDE, WORKSHOP, materialStock } from '@orfesync/stock';
@@ -11,11 +11,13 @@ import { useMetalPrices } from '@/lib/prices';
 import { updateMaterial } from '@/lib/domain/materials';
 import { Card, CardBody, CardHeader, EmptyState, PageHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/ui/overlay';
 import { MetalBadge, StatusPill } from '@/components/metal';
 import { MaterialDialog } from '@/features/materials/material-dialog';
 import { AdjustDialog } from '@/features/materials/adjust-dialog';
 import { MovementJournal } from '@/features/materials/movement-journal';
 import { FORM_LABEL, KIND_LABEL, formatQty, locationLabel } from '@/features/materials/labels';
+import { BackToList } from '@/components/ui/list-tools';
 import { cn, fmtDate, money } from '@/lib/utils';
 
 export default function Page() {
@@ -53,28 +55,63 @@ function MaterialSheet() {
   const isMetal = material.kind === 'metal';
   const price = isPrecious(material.metal) ? byMetal[material.metal] : undefined;
   const valueCents = isMetal && material.metal && material.fineness && price ? valueAtMarketCents({ metal: material.metal, fineness: material.fineness, weightMg: Math.max(0, total.weightMg) }, { [material.metal]: price.pricePerGramCents }) : 0;
-  const alert = material.alertThreshold != null && workshopQty <= material.alertThreshold;
+  const alert = !material.archived && material.alertThreshold != null && workshopQty <= material.alertThreshold;
+  const negative = perLocation.some((r) => r.own.qty < 0);
+  const lastAt = movements.reduce<string | undefined>((d, m) => (!d || m.at > d ? m.at : d), undefined);
+  const buyHref = `/achats/nouveau?type=fournisseur&matiere=${material.id}`;
+  const toggleArchive = async () => { await updateMaterial(material.id, { archived: !material.archived }); toast.success(material.archived ? 'Matière réactivée.' : 'Matière archivée : elle reste au journal.'); };
 
   return (
     <div className="space-y-5">
-      <Link href="/matieres" className="no-print inline-flex items-center gap-1 text-[13px] text-muted-foreground hover:text-foreground"><ArrowLeft className="size-3.5" /> Matières</Link>
+      <BackToList href="/matieres" label="Matières" />
       <PageHeader
         title={material.name}
         description={<span className="inline-flex flex-wrap items-center gap-2">{KIND_LABEL[material.kind]}{material.form ? ` · ${FORM_LABEL[material.form]}` : ''}{material.dimensions ? ` · ${material.dimensions}` : ''} <MetalBadge metal={material.metal} fineness={material.fineness} />{material.archived && <StatusPill>Archivée</StatusPill>}</span>}
         actions={<>
+          {!material.archived && <Button variant="outline" asChild><Link href={buyHref}><ShoppingBag /> Acheter</Link></Button>}
           <Button variant="outline" onClick={() => setAdjusting(true)}><Scale /> Inventaire</Button>
           <Button variant="outline" onClick={() => setEditing(true)}><Pencil /> Modifier</Button>
-          <Button variant="ghost" onClick={async () => { await updateMaterial(material.id, { archived: !material.archived }); toast.success(material.archived ? 'Matière réactivée.' : 'Matière archivée : elle reste au journal.'); }}>
-            {material.archived ? <><ArchiveRestore /> Réactiver</> : <><Archive /> Archiver</>}
-          </Button>
+          <Menu>
+            <MenuTrigger asChild><Button variant="ghost" size="icon" aria-label="Autres actions"><MoreHorizontal /></Button></MenuTrigger>
+            <MenuContent>
+              <MenuItem onSelect={toggleArchive}>{material.archived ? <><ArchiveRestore /> Réactiver</> : <><Archive /> Archiver</>}</MenuItem>
+            </MenuContent>
+          </Menu>
         </>}
       />
+
+      {/* À faire pour cette matière (docs/13 §5) */}
+      {(negative || alert || material.archived) && (
+        <div className="space-y-2">
+          {negative && (
+            <div className="flex flex-wrap items-center gap-3 border border-danger/30 bg-danger-soft px-4 py-3 text-[13.5px] text-danger">
+              <AlertTriangle className="size-4 shrink-0" />
+              <span className="min-w-0 flex-1">Stock négatif : un achat ou un stock de départ manque probablement. Pesez ou comptez, l’inventaire écrit l’écart.</span>
+              <Button size="sm" variant="outline" onClick={() => setAdjusting(true)}><Scale /> Faire l’inventaire</Button>
+            </div>
+          )}
+          {alert && !negative && (
+            <div className="flex flex-wrap items-center gap-3 border border-danger/30 bg-danger-soft px-4 py-3 text-[13.5px] text-danger">
+              <AlertTriangle className="size-4 shrink-0" />
+              <span className="min-w-0 flex-1">À racheter : {formatQty(material.unit, workshopQty)} à l’atelier, seuil d’alerte {formatQty(material.unit, material.alertThreshold!)}.</span>
+              <Button size="sm" variant="outline" asChild><Link href={buyHref}><ShoppingBag /> Enregistrer un achat</Link></Button>
+            </div>
+          )}
+          {material.archived && (
+            <div className="flex flex-wrap items-center gap-3 border bg-muted/40 px-4 py-3 text-[13.5px]">
+              <Archive className="size-4 shrink-0 text-muted-foreground" />
+              <span className="min-w-0 flex-1">Matière archivée : elle n’apparaît plus dans les listes ni dans les choix, son journal reste consultable.</span>
+              <Button size="sm" variant="outline" onClick={toggleArchive}><ArchiveRestore /> Réactiver</Button>
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Card className={cn('p-4', alert && 'border-danger/40')}>
           <p className="text-[12.5px] text-muted-foreground">Stock à l’atelier</p>
           <p className={cn('mt-1 font-mono text-xl font-semibold tabular-nums', (alert || workshopQty < 0) && 'text-danger')}>{formatQty(material.unit, workshopQty)}</p>
-          <p className="text-[12.5px] text-muted-foreground">{material.alertThreshold != null ? `Seuil d’alerte : ${formatQty(material.unit, material.alertThreshold)}` : 'Pas de seuil d’alerte'}</p>
+          <p className="text-[12.5px] text-muted-foreground">{material.alertThreshold != null ? `Seuil d’alerte : ${formatQty(material.unit, material.alertThreshold)}` : <button type="button" className="underline-offset-4 hover:text-foreground hover:underline" onClick={() => setEditing(true)}>Pas de seuil d’alerte : en fixer un</button>}</p>
         </Card>
         <Card className="p-4">
           <p className="text-[12.5px] text-muted-foreground">Tous emplacements</p>
@@ -112,12 +149,11 @@ function MaterialSheet() {
             </tbody>
           </table>
           {totalClient > 0 && <p className="border-t px-5 py-2.5 text-[12.5px] text-muted-foreground">Matière des clientes ({formatGrams(totalClient)}) : propriété des clientes, non comptée dans le stock ni dans la valeur.</p>}
-          {perLocation.some((r) => r.own.qty < 0) && <p className="border-t px-5 py-2.5 text-[12.5px] text-danger">Stock négatif : un achat ou un stock de départ manque probablement. Faites un inventaire pour le constater.</p>}
         </CardBody>
       </Card>
 
       <Card>
-        <CardHeader title="Journal des mouvements" icon={<History />} description="Immuable : une erreur se corrige par un contre-mouvement, l’original reste visible." />
+        <CardHeader title="Journal des mouvements" icon={<History />} description={`Immuable : une erreur se corrige par un contre-mouvement, l’original reste visible.${lastAt ? ` Dernier mouvement le ${fmtDate(lastAt, 'd MMMM yyyy')}.` : ''}`} />
         <MovementJournal material={material} movements={movements} />
       </Card>
 

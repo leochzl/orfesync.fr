@@ -189,15 +189,26 @@ export function displayStatus(rec: InvoiceRecord, all: readonly InvoiceRecord[],
   return paidOf(rec) > 0 ? 'partial' : 'unpaid';
 }
 
-/** Relance due aujourd'hui (niveau, retard), en tenant compte des relances déjà envoyées. */
+/**
+ * Relance due aujourd'hui — règle unique, partagée par la fiche facture (« Relance n° … à envoyer ») et Ma journée
+ * (« Relancer … ») : paliers à J+7, J+15 et J+30 après l'échéance (`DEFAULT_REMINDER_STEPS` de `@orfesync/finance`).
+ * Une relance est due quand un palier est atteint et qu'elle n'a pas encore été envoyée ; une relance envoyée
+ * après un palier le couvre (envoyée à J+20, la suivante attend J+30). `level` = numéro de la relance à envoyer.
+ * Le statut « En retard » de la liste Factures, lui, s'affiche dès le lendemain de l'échéance (`displayStatus`).
+ */
 export function reminderDue(rec: InvoiceRecord, all: readonly InvoiceRecord[], w: Pick<Workshop, 'vatRegime'>, today = isoDay()) {
   if (netBalance(rec, all, w) <= 0) return null;
   const numbers = new Map(all.map((r) => [r.id, r.number]));
-  return reminderSchedule(toFinanceInvoice(rec, numbers), today, undefined, {
+  const sent = rec.remindersSent ?? [];
+  const r = reminderSchedule(toFinanceInvoice(rec, numbers), today, undefined, {
     workshop: w,
     deposits: depositsOf(rec, all).map((d) => toFinanceInvoice(d, numbers)),
-    sentCount: rec.remindersSent?.length ?? 0,
+    sentCount: sent.length,
   });
+  if (!r) return null;
+  const last = sent.length ? sent.reduce((a, b) => (a > b ? a : b)).slice(0, 10) : null;
+  if (last && last >= r.dueOn) return null;
+  return { ...r, level: sent.length + 1 };
 }
 
 // ------------------------------------------------------------------ brouillons
@@ -559,4 +570,78 @@ export function printData(store: LocalStore, rec: InvoiceRecord): DocPrintData {
     ...(w.branding ? { branding: w.branding } : {}),
     ...(snap?.b2b || rec.consignmentId || client?.kind === 'b2b' ? { pro: true } : {}),
   };
+}
+
+/**
+ * Annule une suppression de brouillon (`deleteDraft`) : le brouillon revient, rattaché à sa commande.
+ * `cur` = le brouillon lu AVANT la suppression (le magasin ne relit pas les lignes supprimées).
+ */
+export async function restoreDraft(store: LocalStore, cur: InvoiceRecord) {
+  const id = cur.id;
+  const order = cur.orderId ? store.get('orders', cur.orderId) : undefined;
+  await store.batch((b) => {
+    b.update('invoices', id, { deletedAt: undefined } as Partial<InvoiceRecord>);
+    if (!order) return;
+    if (cur.kind === 'quote') {
+      if (!order.quoteId) b.update('orders', order.id, { quoteId: id });
+    } else if (!order.invoiceIds.includes(id)) b.update('orders', order.id, { invoiceIds: [...order.invoiceIds, id] });
+  });
+}
+
+// ------------------------------------------------------------------ listes (docs/13_ERGONOMIE.md §4)
+export interface InvoiceSummary {
+  status: DisplayStatus;
+  /** Total TTC du document (positif, y compris pour un avoir). */
+  totalCents: number;
+  /** Reste dû (facture, acompte) ou à rembourser (avoir) ; 0 pour un brouillon ou un devis. */
+  balanceCents: number;
+  /** Encaissé (ou remboursé pour un avoir). */
+  paidCents: number;
+}
+
+/**
+ * Statut, total et reste dû de tous les documents en un seul passage : mêmes règles que `displayStatus` et
+ * `netBalance`, mais sans reparcourir toute la liste pour chaque document (listes Factures, Clients, Commandes).
+ */
+export function invoiceSummaries(all: readonly InvoiceRecord[], w: Pick<Workshop, 'vatRegime'>, today = isoDay()): Map<string, InvoiceSummary> {
+  const numbers = new Map(all.map((r) => [r.id, r.number]));
+  const byId = new Map(all.map((r) => [r.id, r]));
+  const credits = new Map<string, InvoiceRecord[]>();
+  const quoteDone = new Set<string>();
+  for (const x of all) {
+    if (x.deletedAt) continue;
+    if (x.kind === 'credit_note' && x.creditFor && x.status !== 'draft' && x.status !== 'cancelled') credits.set(x.creditFor, [...(credits.get(x.creditFor) ?? []), x]);
+    if (x.kind === 'invoice' && x.quoteId) quoteDone.add(x.quoteId);
+  }
+  const out = new Map<string, InvoiceSummary>();
+  for (const rec of all) {
+    const totalCents = invoiceTotals({ lines: rec.lines }, w).ttcCents;
+    const paidCents = paidOf(rec);
+    let balance = 0;
+    let status: DisplayStatus;
+    if (rec.status === 'draft') status = 'draft';
+    else if (rec.status === 'cancelled') status = 'cancelled';
+    else if (rec.kind === 'quote') status = quoteDone.has(rec.id) ? 'quote_done' : 'quote';
+    else {
+      const deposits = [...new Set(rec.depositIds ?? [])]
+        .map((id) => byId.get(id))
+        .filter((d): d is InvoiceRecord => !!d && d.status !== 'draft')
+        .map((d) => toFinanceInvoice(d, numbers));
+      balance = balanceCents(toFinanceInvoice(rec, numbers), { workshop: w, deposits });
+      const cns = rec.kind === 'invoice' || rec.kind === 'deposit' ? (credits.get(rec.id) ?? []) : [];
+      for (const cn of cns) balance -= invoiceTotals(cn, w).ttcCents - paidOf(cn);
+      if (rec.kind === 'credit_note') status = balance <= 0 ? 'refunded' : 'refund_due';
+      else if (balance <= 0) status = cns.length && paidCents === 0 ? 'credited' : 'paid';
+      else if (rec.dueAt && today > rec.dueAt) status = 'overdue';
+      else status = paidCents > 0 ? 'partial' : 'unpaid';
+    }
+    out.set(rec.id, { status, totalCents, balanceCents: balance, paidCents });
+  }
+  return out;
+}
+
+/** Jours de retard d'une échéance (0 si pas encore échue). */
+export function daysLate(dueAt: string | undefined, today = isoDay()): number {
+  if (!dueAt || today <= dueAt) return 0;
+  return Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${dueAt.slice(0, 10)}T00:00:00Z`)) / 86_400_000);
 }

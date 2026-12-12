@@ -2,13 +2,12 @@
 import { Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { ChevronLeft } from 'lucide-react';
 import { useRecord } from '@/lib/hooks';
 import { clientName } from '@/lib/domain/clients';
 import { ORDER_STATUS_LABEL, ORDER_STATUS_TONE, ORDER_TYPE_LABEL } from '@/lib/domain/orders';
 import { NewOrderForm } from '@/features/orders/new-order';
 import { OrderSheet } from '@/features/orders/order-sheet';
-import { Button } from '@/components/ui/button';
+import { BackToList } from '@/components/ui/list-tools';
 import { EmptyState, PageHeader } from '@/components/ui/card';
 import { StatusPill } from '@/components/metal';
 
@@ -20,7 +19,7 @@ function Fiche() {
   const params = useSearchParams();
   const order = useRecord('orders', params.get('id'));
   const client = useRecord('clients', order?.clientId);
-  const back = <Button asChild variant="ghost" size="sm" className="-ml-2 mb-2"><Link href="/commandes"><ChevronLeft />Commandes</Link></Button>;
+  const back = <BackToList path="/commandes" label="Commandes" className="mb-2" />;
   if (params.get('nouveau') === '1') {
     return (
       <div className="min-w-0">

@@ -32,16 +32,17 @@ export function BatchView({ batch, justValidated }: { batch: ProductionBatch; ju
   const moved = useMemo(() => batchPiecesMoved(batch, movements.filter((m) => !m.deletedAt), pieceById), [batch, movements, pieceById]);
   const model = models.get(batch.modelId ?? variants.get(batch.lines[0]?.variantId ?? '')?.modelId ?? '');
   const units = batch.lines.reduce((s, l) => s + l.qty, 0);
-  const labelsHref = `/pieces/etiquettes?ids=${pieces.map((p) => p.id).join(',')}`;
+  const labelsHref = `/pieces/etiquettes?lot=${batch.id}`;
+  const labelCount = pieces.reduce((n, p) => n + (p.seriesQty ?? 1), 0);
 
   return (
     <div className="space-y-5">
-      {justValidated && !batch.cancelledAt && pieces.length > 0 && !batch.series && (
+      {justValidated && !batch.cancelledAt && pieces.length > 0 && (
         <Card className="border-success/40 bg-success-soft/40">
           <CardBody className="flex flex-wrap items-center gap-3 pt-4">
             <CheckCircle2 className="size-5 text-success" />
-            <p className="flex-1 text-[14px]">Lot validé : {pieces.length} pièce{pieces.length > 1 ? 's' : ''} à l’atelier. Imprimer leurs étiquettes maintenant ?</p>
-            <Button asChild><Link href={labelsHref}><Printer /> Imprimer les étiquettes</Link></Button>
+            <p className="flex-1 text-[14px]">Lot validé : {labelCount} pièce{labelCount > 1 ? 's' : ''} à l’atelier. Imprimer leurs étiquettes maintenant ?</p>
+            <Button asChild><Link href={labelsHref}><Printer /> Imprimer les étiquettes de ces {labelCount} pièce{labelCount > 1 ? 's' : ''}</Link></Button>
           </CardBody>
         </Card>
       )}

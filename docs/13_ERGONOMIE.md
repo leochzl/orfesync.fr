@@ -1,0 +1,117 @@
+# 13 — Ergonomie : passe section par section
+
+> Statut : **demandé par Léo le 2026-12-12** (« même travail d'ergonomie que sur OrthoSync, section par section, filtres, interface plus optimisée »), livré dans la foulée. À valider en test avec Juliette.
+> Règles à suivre pour tout nouvel écran. Reprend `orthosync.fr/docs/30_COHERENCE.md`, `25_LISTE_PATIENTS.md`, `24_FICHE_PATIENT.md`, `26_PARAMETRES.md`, adaptés à l'atelier.
+
+## 0. Principes
+
+1. **Ce qui demande une action se voit sans ouvrir la fiche** : pastilles, montants dus, retards, « à faire » calculés sur la ligne de la liste.
+2. **Une liste = recherche + filtres en pastilles avec compteurs + tri**, le tout gardé dans l'URL.
+3. **Rien de bloquant du navigateur** : jamais `window.confirm` / `alert` / `prompt`.
+4. **Calme** : couleur réservée au sens (retard, impayé, manquant), angles droits, pas de tableau de bord « sapin ».
+5. **Le pouce sur téléphone/iPad** (cibles ≥ 44 px, filtres qui défilent), **le clavier sur ordinateur** (⌘K, « / » pour chercher, Échap pour vider).
+
+## 1. Confirmer ou annuler après coup
+
+Composants : `src/components/ui/confirm.tsx` (`confirmDialog`, `<ConfirmHost />` monté dans `app/layout.tsx`), `src/lib/undo.ts` (`removeWithUndo`).
+
+| Situation | Geste | Exemple |
+|---|---|---|
+| Suppression **récupérable** (tombstone `deletedAt`) | **pas de question** : on supprime, un toast propose « Annuler » 8 s (`removeWithUndo`) | dépense, brouillon de facture, commande, client |
+| Action qui **remplace** des données, a un effet **hors de l'app** ou écrit un **contre-mouvement** | `confirmDialog({ title, description, confirmLabel, danger })` | annuler une vente de dépôt, retirer un lien de portail, se déconnecter, fusionner une sauvegarde |
+| **Irréversible** sur l'appareil | `confirmDialog({ …, danger: true, typed: 'EFFACER' })` | effacer cet appareil |
+
+- Titre = la question (« Supprimer ce client ? »), description = la conséquence, bouton = le verbe (« Supprimer », « Valider le retour »), jamais « OK ».
+- `danger` seulement quand des données sont perdues ou remplacées.
+- Journal des mouvements et livre de police : **jamais de suppression**, seulement contre-mouvement / contre-écriture (règle de `CLAUDE.md`).
+- Une saisie (ex. pourcentage d'acompte) se fait dans une petite fenêtre `Dialog`, jamais `prompt`.
+
+## 2. Listes : recherche, filtres, tri
+
+Composants : `src/components/ui/search-input.tsx` (`SearchInput`, `matches`), `src/components/ui/filter-chips.tsx` (`FilterChips`), `src/components/ui/list-tools.tsx` (`SortSelect`, `ListFooter`, `BackToList`), `src/lib/url-state.ts` (`useUrlParam`, `useSetUrlParams` pour changer plusieurs paramètres d'un coup, `useRememberList` / `useListHref` pour le retour à la liste avec ses filtres).
+
+- **Recherche** : `SearchInput` (loupe, croix, Échap vide, « / » donne le focus) ; insensible aux accents et à la casse, mots dans n'importe quel ordre (`matches`).
+- **Filtres** : `FilterChips` quand on choisit **une** vue d'une liste (statut, étape) : pastilles, compteur à droite, défilement horizontal sur téléphone, `aria-pressed`. `tone: 'danger'` (en retard, impayé), `'warning'` (à surveiller), `'primary'` (à traiter en premier).
+- Les filtres secondaires à nombreuses valeurs (emplacement, modèle, boutique, mois) restent des sélecteurs.
+- **Tri** quand la liste dépasse une page : sélecteur « Trier par », valeur dans l'URL (`?tri=`).
+- **Filtre, tri et onglet dans l'URL** (`useUrlParam`) : retour arrière et liens depuis Ma journée retrouvent la même vue. La recherche reste locale.
+- **Pied de liste / en-tête** : nombre de résultats et total utile (valeur, poids, montant dû) **de la vue filtrée**.
+- Un filtre actif qui vide la liste propose « Effacer les filtres ».
+
+## 3. États vides
+
+Une section ouverte **pour la première fois** dit en une phrase à quoi elle sert et propose **la première action** ; une liste vide **à cause d'un filtre ou d'une recherche** le dit simplement (« Aucun résultat », « Rien dans ce filtre ») avec « Effacer les filtres ». Toujours via `EmptyState`.
+
+## 4. Rapidité
+
+- Une liste ne reparcourt jamais toutes les factures / mouvements / pièces **par ligne** : regrouper une fois (`Map` par client, par pièce, par dépôt) dans un `useMemo` qui ne dépend ni de la recherche ni des filtres.
+- Repère : 3 000 pièces, 10 000 mouvements, 2 000 factures doivent rester fluides à la frappe.
+
+## 5. Fiches
+
+- En tête : **ce qui est à faire** pour cet élément (impayé, à relancer, étiquette à imprimer, retour de dépôt dû…) avec le bouton qui le règle.
+- Actions principales visibles, actions rares ou destructrices dans un menu « … ».
+- Retour à la liste qui garde ses filtres : la liste appelle `useRememberList('/achats')` (mémoire de l'onglet du navigateur, rien ne sort de l'appareil), la fiche affiche `<BackToList path="/achats" label="Achats" />`.
+
+## 6. Ce qui a changé, section par section
+
+Passe du 2026-12-12. Rien encore essayé en navigateur réel (iPad, téléphone, caméra) ni avec Juliette.
+
+### Partout
+- 22 fenêtres du navigateur (`confirm` / `prompt`) → `confirmDialog`, `removeWithUndo` ou petite fenêtre (acompte). Il n'en reste aucune.
+- Listes : `FilterChips` avec compteurs, `SearchInput`, tri, filtres dans l'URL, totaux de la vue en pied de liste, « Effacer les filtres », états vides distincts (premier usage / filtre).
+- Fiches : bloc « À faire » en tête, actions rares dans « … », retour à la liste avec ses filtres.
+
+### Stock & catalogue
+| Écran | Après |
+|---|---|
+| **Pièces** | statuts en pastilles avec compteurs (En stock, À l'atelier, Réservées, En dépôt, Étiquettes à imprimer, Vendues, Toutes ; Salon, Cliente, Garantie, Manquantes, Sorties si non vides) ; filtres emplacement, modèle, métal ; tri (récentes, plus anciennes en place, référence, prix, poids) ; recherche sur modèle, collection, emplacement, cliente ; ligne : « étiquette à imprimer », « prix à fixer », « poids à peser », « en dépôt depuis N j », « pour [cliente] » ; poids total de la vue |
+| **Fiche pièce** | emplacement + « depuis le … » + document d'origine ; bloc « À faire » (Retrouvée, Imprimer l'étiquette, Fixer le prix, Saisir le poids, réservation) ; « Vendre » reprend la cliente de la réservation ; lever la réservation → Annuler |
+| **Étiquettes** | pastilles « À imprimer » / « Toutes en stock » (rien coché d'office) ; recherche ; « Imprimer (n) » |
+| **Modèles** | pastilles Actifs, Avec stock, Sans stock, Prix à revoir… ; tri (nom, stock, plus vendus, prix, récents) ; carte : stock, vendus, manquantes, étiquettes |
+| **Fiche modèle** | chiffres cliquables vers les pièces filtrées ; « À faire » (déclinaison, prix sous le calcul, étiquettes, nomenclature vide) ; archiver / appliquer un prix → Annuler |
+| **Scanner** | bandeau qui s'efface seul (prix affiché, « déjà dans la liste », « inattendue ici ») ; changer de mode avec une caisse ou un dépôt en cours demande confirmation |
+
+### Matière & atelier
+| Écran | Après |
+|---|---|
+| **Matières** | onglet type dans l'URL avec « N à traiter » ; pastilles À racheter, Stock négatif, Sans mouvement depuis 6 mois, Archivées ; filtre métal ; tri ; colonne « Dernier mouvement » ; pied : poids, poids fin, valeur ; cartes sur téléphone |
+| **Fiche matière** | « À faire » (inventaire, acheter, réactiver) ; bouton Acheter (`/achats/nouveau?matiere=`) ; journal filtrable par sens et période, solde de la vue |
+| **Achats** | pastilles par type ; Sans photo, Annulés ; période, contrepartie, tri ; pied : payé, poids fin par métal |
+| **Fiche achat** | bandeau photo manquante (ajout seulement) ; contrepartie → tous ses achats ; Annuler l'achat dans « … » |
+| **Fontes / Fabrication** | pastilles Brouillons, Validés, Perte élevée / Annulés ; métal ou modèle, période ; barre d'étapes des brouillons ; pied : perte au feu cumulée / pièces, métal, temps ; brouillon supprimable avec Annuler |
+
+### Ventes
+| Écran | Après |
+|---|---|
+| **Clients** | pastilles Solde dû, Commande en cours, Devis en attente, Sans achat depuis 1 an ; tri (nom, dernier achat, total, reste dû) ; ligne : dernier achat, total, reste dû, commande prête |
+| **Fiche client** | « À faire » (impayés + Relancer / Encaisser, commandes prêtes ou en retard, devis, brouillons) ; documents filtrables ; suppression dans « … » avec Annuler |
+| **Commandes** | pastilles À l'atelier (défaut), En cours, Prêtes, En retard, Livrées, Annulées ; type, tri par date promise ; barre d'étapes, « dans 3 j / 2 j de retard », reste à encaisser |
+| **Fiche commande** | bandeau prochaine étape (« Fait : … », Marquer prête / livrée), retard, reste à encaisser, matière cliente à l'atelier |
+| **Factures** | pastilles À encaisser, En retard, Brouillons… ; mois, tri ; pied : facturé, encaissé, reste dû ; calcul en un seul passage (`invoiceSummaries`) |
+| **Fiche facture** | actions en tête (Reste dû + paiement, relance, avoir à rembourser, devis → facture / acompte) ; acompte : fenêtre 30 / 40 / 50 % ou libre |
+
+### Dépôts, salons, boutique, vitrine
+| Écran | Après |
+|---|---|
+| **Confiés** | pastilles En cours, À traiter, Échéance proche, À facturer, Brouillons, Clos ; boutique, tri ; recherche aussi par pièce ; ligne : à faire calculé (`consignmentTodo`) |
+| **Fiche dépôt / retour** | bandeau « à faire » en tête ; pièces en pastilles par état ; « Tout est revenu » ; bilan et Valider collés en bas sur téléphone |
+| **Salons / caisse** | pastilles À venir, En cours, À clore, Passés ; bandeau de fiche ; « Clore le salon » même lot vide ; caisse : total et Encaisser collés en bas (56 px), rendu monnaie, grille avec recherche |
+| **Boutique en ligne** | pastilles avec À ajouter / À mettre à jour ; tri ; tout mettre en ligne / retirer → Annuler ; import de commandes à refaire après 7 j |
+| **Vitrine** | état en tête (non publiée / à jour / modifications non publiées + Republier), Copier le lien |
+
+### Pilotage
+| Écran | Après |
+|---|---|
+| **Ma journée** | pastilles par thème (Atelier, Ventes, Dépôts, Compta) ; 6 lignes puis « Voir les N autres » ; regroupement en une ligne vers la liste filtrée au-delà de 2 éléments ; nouveaux : pièces manquantes, étiquettes, lots et fontes à valider, dépôts à facturer, salons à clore |
+| **Ma compta** | onglets avec compteurs ; recettes et dépenses : pastilles, mois, mode / catégorie, tri, recherche, totaux ; `?nouveau=1` ouvre une dépense ; relevé : pastilles dans l'URL |
+| **Registres** | livre de police : pastilles Entrées / Sorties, raccourcis de période, filtres dans l'URL (les exports reprennent la vue) ; garantie et certificats : filtres, recherche, totaux |
+| **Réglages** | menu vertical en 4 groupes (≥ 768 px), liste puis section sur téléphone ; « Rechercher un réglage » ; anciens `?onglet=` valides ; Effacer l'appareil / Tout supprimer → taper EFFACER |
+| **⌘K / menu** | groupe Actions (vendre, facture, lot, dépôt, achat, dépense, scanner…), vues filtrées (factures en retard, commandes prêtes…), sections des réglages ; modules masqués exclus |
+
+### Points ouverts (à décider par Léo)
+- Brouillon de dépôt annulé : statut « annulé » définitif, pas d'« Annuler » après coup (il faudrait une suppression logique ou un retour au brouillon).
+- Pas d'annulation d'un ticket de caisse (fonction absente côté domaine).
+- Seuil « matière dormante » (6 mois), « échéance de dépôt proche » (14 j) et « boutique en ligne à réimporter » (7 j) fixés dans le code : à valider avec Juliette.
+- Vitrine : « modèles modifiés depuis la publication » se base sur la date de mise à jour, une synchro sans vrai changement peut la signaler.
+- Dépense supprimée alors qu'elle était rapprochée d'une ligne du relevé : la ligne reste « Rapprochée » (déjà le cas avant).

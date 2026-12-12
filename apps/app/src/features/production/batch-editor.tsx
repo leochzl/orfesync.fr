@@ -8,6 +8,7 @@ import { formatGrams } from '@orfesync/metals';
 import { WORKSHOP, materialStock } from '@orfesync/stock';
 import type { Material } from '@orfesync/db-local';
 import { db } from '@/lib/data';
+import { removeWithUndo } from '@/lib/undo';
 import { useById, useTable, useWorkshop } from '@/lib/hooks';
 import { useMetalPrices } from '@/lib/prices';
 import { materialUnitCostCents } from '@/lib/domain/catalog';
@@ -91,8 +92,15 @@ export function BatchEditor({ initial, batchId, number }: { initial: BatchDraft;
     toast.success('Brouillon enregistré');
     if (!batchId) router.replace(`/fabrication/lot?id=${id}`);
   };
+  // Brouillon : aucune pièce ni aucun mouvement, suppression sans question avec « Annuler » 8 s (docs/13 §1).
+  const removeDraft = async () => {
+    if (!batchId) return;
+    await removeWithUndo('productionBatches', batchId, number ? `Brouillon ${number} supprimé.` : 'Brouillon supprimé.');
+    router.push('/fabrication');
+  };
   const validate = async () => {
-    const r = await validateBatch(db(), d, { id: batchId, pricing: w.pricing, prices });
+    let r: Awaited<ReturnType<typeof validateBatch>>;
+    try { r = await validateBatch(db(), d, { id: batchId, pricing: w.pricing, prices }); } catch (e) { toast.error((e as Error).message); return; }
     setConfirm(false);
     toast.success(`${r.pieceIds.length} ${d.series ? 'fiche(s) de série créée(s)' : `pièce${r.pieceIds.length > 1 ? 's' : ''} créée${r.pieceIds.length > 1 ? 's' : ''}`}`);
     router.replace(`/fabrication/lot?id=${r.batchId}&valide=1`);
@@ -247,6 +255,7 @@ export function BatchEditor({ initial, batchId, number }: { initial: BatchDraft;
       </Card>
 
       <div className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center justify-end gap-2 border-t bg-background/95 px-1 py-3 backdrop-blur">
+        {batchId && <Button variant="ghost" className="text-danger" onClick={removeDraft}><Trash2 /> Supprimer le brouillon</Button>}
         {errors.length > 0 && <p className="mr-auto text-[13px] text-muted-foreground">{errors[0]}</p>}
         <Button variant="outline" onClick={saveDraft} disabled={!d.modelId}>Enregistrer le brouillon</Button>
         <Button onClick={() => setConfirm(true)} disabled={errors.length > 0}>Valider le lot…</Button>

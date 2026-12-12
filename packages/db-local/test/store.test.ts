@@ -43,6 +43,8 @@ describe('LocalStore', () => {
     await b.update('materials', m.id, { name: 'Argent 925 — fil 0,8 mm' });
     await a.mergeSnapshot(b.exportSnapshot());
     expect(a.get('materials', m.id)?.name).toBe('Argent 925 — fil 0,8 mm');
+    // La suppression doit être postérieure à la modification (sinon égalité d'horodatage départagée par l'appareil).
+    await new Promise((r) => setTimeout(r, 5));
     await a.remove('materials', m.id);
     await b.mergeSnapshot(a.exportSnapshot());
     expect(b.get('materials', m.id)).toBeUndefined();

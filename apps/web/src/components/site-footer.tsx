@@ -9,7 +9,7 @@ const ICONS: Record<string, React.ReactNode> = {
 };
 
 const COLS: [string, [string, string][]][] = [
-  ['Produit', [['/fonctionnalites', 'Fonctionnalités'], ['/vos-donnees', 'Vos données'], ['/tarifs', 'Tarifs'], ['/boutiques', 'Pour les boutiques'], ['/contact', 'Contact']]],
+  ['Produit', [['/fonctionnalites', 'Fonctionnalités'], ['/vos-donnees', 'Vos données'], ['/fonctionnalites/boutique-en-ligne', 'Boutique en ligne'], ['/tarifs', 'Tarifs'], ['/boutiques', 'Pour les boutiques'], ['/contact', 'Contact']]],
   ['Ressources', [['/aide', 'Centre d’aide'], ['/aide/nouveautes', 'Nouveautés'], ['/blog', 'Blog'], [SIGNUP_URL, 'Essai gratuit'], [`${APP_URL}/login`, 'Se connecter']]],
   ['Légal', [['/mentions-legales', 'Mentions légales'], ['/confidentialite', 'Confidentialité'], ['/cgu', 'CGU'], ['/cgv', 'CGV']]],
 ];

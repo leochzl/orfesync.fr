@@ -7,8 +7,8 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
   const base = publicOrigin(req);
-  const [state] = (req.cookies.get('ofs-onedrive-state')?.value ?? '').split('.');
-  const dest = (q: string) => new URL(`/reglages?onglet=stockage&onedrive=${q}`, base);
+  const [state, back] = (req.cookies.get('ofs-onedrive-state')?.value ?? '').split('.');
+  const dest = (q: string) => new URL(back === 'bienvenue' ? `/bienvenue?onedrive=${q}` : `/reglages?onglet=stockage&onedrive=${q}`, base);
   const u = await requireUser(req);
   if (!u) return NextResponse.redirect(new URL('/login', base));
   const p = req.nextUrl.searchParams;

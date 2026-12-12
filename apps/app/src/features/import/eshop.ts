@@ -1,11 +1,11 @@
 'use client';
-import { etsyStockGrid, shopifyProductsGrid, squarespaceProductsGrid, type EshopPlatform, type RawTable } from '@orfesync/import';
+import { etsyStockGrid, shopifyProductsGrid, squarespaceProductsGrid, wooProductsGrid, type EshopPlatform, type RawTable } from '@orfesync/import';
 import type { Workshop } from '@orfesync/db-local';
 import { db } from '@/lib/data';
 import { eshopExportRows, markSent, saveEshop } from '@/lib/domain/eshop';
 import { downloadText } from '@/lib/download';
 
-export const PLATFORM_LABEL: Record<EshopPlatform, string> = { squarespace: 'Squarespace', shopify: 'Shopify', etsy: 'Etsy' };
+export const PLATFORM_LABEL: Record<EshopPlatform, string> = { squarespace: 'Squarespace', shopify: 'Shopify', woocommerce: 'WooCommerce', etsy: 'Etsy' };
 
 /** Où cliquer, sur chaque plateforme (textes courts, vérifiés sur l'aide de chaque plateforme en décembre 2026). */
 export const PLATFORM_GUIDE: Record<EshopPlatform, { orders: string[]; products: string[]; sendLabel: string; send: string[]; catalog: string[]; readsUrl: boolean }> = {
@@ -24,6 +24,14 @@ export const PLATFORM_GUIDE: Record<EshopPlatform, { orders: string[]; products:
     sendLabel: 'Fichier pour Shopify',
     products: [],
     send: ['Produits → Importer → choisissez le fichier, cochez « Remplacer les produits ayant le même identifiant ».', 'Les nouveaux produits arrivent en brouillon. Le stock n’est repris que si la boutique a un seul emplacement.'],
+  },
+  woocommerce: {
+    readsUrl: false,
+    catalog: ['WordPress : Produits → Tous les produits → Exporter → « Générer le CSV » (toutes les colonnes, tous les types de produits), puis importez ce fichier.'],
+    orders: ['WooCommerce → Statistiques → Commandes → choisissez la période → Télécharger.', 'Un export de commandes « une ligne par article » (avec référence et quantité) est plus précis : OrfèSync le reconnaît aussi d’après ses colonnes.'],
+    sendLabel: 'Fichier pour WooCommerce',
+    products: [],
+    send: ['Produits → Tous les produits → Importer → choisissez le fichier, cochez « Mettre à jour les produits existants ».', 'Seuls le nom, le prix, le stock et les déclinaisons sont envoyés : vos photos, descriptions et catégories restent intactes. Les nouveaux produits arrivent en brouillon.'],
   },
   etsy: {
     readsUrl: false,
@@ -44,7 +52,7 @@ export async function readEshopCatalog(url: string): Promise<RawTable> {
   return body.table;
 }
 
-/** CSV standard (virgule, point décimal, UTF-8, fins de ligne LF) : le format attendu par Squarespace et Shopify. */
+/** CSV standard (virgule, point décimal, UTF-8, fins de ligne LF) : le format attendu par Squarespace, Shopify et WooCommerce. */
 const csv = (grid: { headers: string[]; rows: string[][] }, sep = ',') =>
   [grid.headers, ...grid.rows].map((r) => r.map((c) => (new RegExp(`["${sep}\\n\\r]`).test(c) ? `"${c.replace(/"/g, '""')}"` : c)).join(sep)).join('\n');
 
@@ -68,7 +76,7 @@ export async function exportForEshop(platform: EshopPlatform, w: Pick<Workshop, 
   const o = eshopExportOpts(w);
   const date = new Date().toLocaleDateString('sv-SE');
   if (platform === 'etsy') downloadText(`orfesync-quantites-etsy-${date}.csv`, '﻿' + csv(etsyStockGrid(rows), ';'));
-  else downloadText(`orfesync-produits-${platform}-${date}.csv`, csv(platform === 'shopify' ? shopifyProductsGrid(rows, { vendor: o.vendor }) : squarespaceProductsGrid(rows, { productPage: o.productPage })));
+  else downloadText(`orfesync-produits-${platform}-${date}.csv`, csv(platform === 'shopify' ? shopifyProductsGrid(rows, { vendor: o.vendor }) : platform === 'woocommerce' ? wooProductsGrid(rows) : squarespaceProductsGrid(rows, { productPage: o.productPage })));
   await markSent(store, rows).catch(() => {});
   return rows.length;
 }

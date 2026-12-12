@@ -2,16 +2,18 @@
 import Link from 'next/link';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { ArrowLeft, ArrowRight, Award, BookmarkMinus, BookmarkPlus, Printer, Receipt, Store } from 'lucide-react';
+import { ArrowRight, BookmarkMinus, BookmarkPlus, PackageCheck, Printer, Receipt, Scale, Store, Tag } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatGrams, isPrecious } from '@orfesync/metals';
 import { activeMovements, sortMovements } from '@orfesync/stock';
 import type { Piece } from '@orfesync/db-local';
 import { db } from '@/lib/data';
 import { useById, useRecord, useTable, useWorkshop } from '@/lib/hooks';
-import { pieceQrPayload, unreservePiece, updatePiece } from '@/lib/domain/pieces';
+import { PIECE_TODO_LABEL, daysSince, pieceQrPayload, pieceTodos, reservePiece, unreservePiece, updatePiece } from '@/lib/domain/pieces';
 import { PieceStatusPill, useLocationNames, usePieceStates } from '@/features/pieces/piece-status';
 import { NATURE_LABEL, ReserveDialog } from '@/features/pieces/reserve-dialog';
+import { FoundDialog } from '@/features/pieces/found-dialog';
+import { BackToList } from '@/components/ui/list-tools';
 import { QrCode } from '@/components/qr';
 import { PhotoPicker, BlobImage } from '@/components/photo-picker';
 import { MetalBadge, MoneyInput, WeightInput } from '@/components/metal';
@@ -19,6 +21,7 @@ import { Card, CardBody, CardHeader, EmptyState } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Field, Switch } from '@/components/ui/input';
 import { cn, fmtDate, fmtTime, money } from '@/lib/utils';
+import { CertificateDialog } from '@/features/certificates/certificate-dialog';
 
 export default function Page() {
   return <Suspense><PieceSheet /></Suspense>;
@@ -49,6 +52,7 @@ function PieceDetail({ piece }: { piece: Piece }) {
   const locationNames = useLocationNames();
   const [form, setForm] = useState<Form>(() => toForm(piece));
   const [reserving, setReserving] = useState(false);
+  const [finding, setFinding] = useState(false);
   useEffect(() => setForm(toForm(piece)), [piece.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const s = states.get(piece.id);
@@ -64,6 +68,24 @@ function PieceDetail({ piece }: { piece: Piece }) {
   const precious = w.preciousMetals && isPrecious(piece.metal);
   const photo = piece.photoBlobIds[0] ?? model?.photoBlobIds[0];
   const canMove = !!s?.inStock;
+  const todos = pieceTodos(piece, s, { weighable: precious });
+  const since = s?.last?.at;
+  const days = daysSince(since);
+  const reservedClient = piece.reservedFor ? clients.get(piece.reservedFor) : undefined;
+  // Document à l'origine de la situation actuelle (dépôt, salon, facture) : un clic pour y aller.
+  const doc = s?.last?.docId && s.last.docType
+    ? s.last.docType === 'consignment' ? { href: `/confies/depot?id=${s.last.docId}`, label: 'Voir le dépôt' }
+    : s.last.docType === 'fair' ? { href: `/salons/fiche?id=${s.last.docId}`, label: 'Voir le salon' }
+    : s.last.docType === 'invoice' ? { href: `/factures/fiche?id=${s.last.docId}`, label: 'Voir la facture' }
+    : s.last.docType === 'production' ? { href: `/fabrication/lot?id=${s.last.docId}`, label: 'Voir le lot' }
+    : undefined
+    : undefined;
+  const focusField = (id: string) => { const el = document.getElementById(id); el?.scrollIntoView({ block: 'center', behavior: 'smooth' }); el?.focus({ preventScroll: true }); };
+  const unreserve = async () => {
+    const before = { clientId: piece.reservedFor, note: piece.reservedNote };
+    await unreservePiece(db(), piece.id);
+    toast('Réservation levée', { duration: 8000, action: { label: 'Annuler', onClick: () => void reservePiece(db(), piece.id, before) } });
+  };
 
   const save = async () => {
     await updatePiece(db(), piece.id, {
@@ -78,31 +100,57 @@ function PieceDetail({ piece }: { piece: Piece }) {
 
   return (
     <div className="space-y-5">
-      <Link href="/pieces" className="inline-flex items-center gap-1 text-[13px] text-muted-foreground hover:text-foreground"><ArrowLeft className="size-3.5" /> Pièces</Link>
+      <BackToList path="/pieces" label="Pièces" />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="display font-mono text-[26px] sm:text-[30px]">{piece.ref}</h1>
           <p className="mt-0.5 text-[13.5px] text-muted-foreground">{piece.label}{piece.seriesQty ? ` · série : ${s?.qty ?? 0} sur ${piece.seriesQty} en stock` : ''}</p>
         </div>
-        {s && <PieceStatusPill status={s.status} className="text-[13px]" />}
+        {s && (
+          <div className="flex flex-col items-start gap-1 sm:items-end">
+            <PieceStatusPill status={s.status} className="text-[13px]" />
+            <p className="text-[12.5px] text-muted-foreground">
+              {s.inStock && s.locationId ? locationNames.get(s.locationId) ?? s.locationId : null}
+              {since ? `${s.inStock && s.locationId ? ' · ' : ''}depuis le ${fmtDate(since.slice(0, 10))}${days ? ` (${days} j)` : ''}` : null}
+              {doc && <> · <Link className="underline hover:text-foreground" href={doc.href}>{doc.label}</Link></>}
+            </p>
+          </div>
+        )}
       </div>
 
       <div className="flex flex-wrap gap-2">
-        {canMove && <Button asChild><Link href={`/factures/fiche?nouveau=1&piece=${piece.id}`}><Receipt /> Vendre</Link></Button>}
+        {canMove && <Button asChild><Link href={`/factures/fiche?nouveau=1&piece=${piece.id}${reservedClient ? `&client=${reservedClient.id}` : ''}`}><Receipt /> Vendre</Link></Button>}
         {canMove && <Button asChild variant="outline"><Link href={`/confies/depot?nouveau=1&piece=${piece.id}`}><Store /> Mettre en dépôt</Link></Button>}
         {canMove && (piece.reservedAt
-          ? <Button variant="outline" onClick={async () => { await unreservePiece(db(), piece.id); toast.success('Réservation levée'); }}><BookmarkMinus /> Lever la réservation</Button>
+          ? <Button variant="outline" onClick={unreserve}><BookmarkMinus /> Lever la réservation</Button>
           : <Button variant="outline" onClick={() => setReserving(true)}><BookmarkPlus /> Réserver</Button>)}
         <Button asChild variant="outline"><Link href={`/pieces/etiquettes?ids=${piece.id}`}><Printer /> Étiquette</Link></Button>
-        {w.preciousMetals && <Button asChild variant="outline"><Link href={`/registres?onglet=certificats&piece=${piece.id}`}><Award /> Certificat</Link></Button>}
+        {w.preciousMetals && <CertificateDialog pieceId={piece.id} />}
       </div>
 
-      {piece.reservedAt && (
-        <p className="border border-warning/40 bg-warning-soft px-3 py-2 text-[13.5px]">
-          Réservée le {fmtDate(piece.reservedAt.slice(0, 10))}
-          {piece.reservedFor && clients.get(piece.reservedFor) ? <> pour <Link className="underline" href={`/clients/fiche?id=${piece.reservedFor}`}>{[clients.get(piece.reservedFor)?.firstName, clients.get(piece.reservedFor)?.name].filter(Boolean).join(' ')}</Link></> : null}
-          {piece.reservedNote ? ` — ${piece.reservedNote}` : ''}
-        </p>
+      {(todos.length > 0 || piece.reservedAt) && (
+        <div className="divide-y border border-warning/40 bg-warning-soft text-[13.5px]">
+          {todos.map((t) => (
+            <div key={t} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2">
+              <span className={cn('mr-auto font-medium', t === 'missing' && 'text-danger')}>
+                {t === 'label_price' ? `Prix changé depuis l’étiquette (imprimée à ${money(piece.labelPriceCents ?? 0)}, prix actuel ${money(piece.pricePublicCents)})` : t === 'missing' ? `Enregistrée manquante${since ? ` le ${fmtDate(since.slice(0, 10))}` : ''}` : PIECE_TODO_LABEL[t]}
+              </span>
+              {t === 'missing' && <Button size="sm" onClick={() => setFinding(true)}><PackageCheck /> Retrouvée</Button>}
+              {(t === 'label_never' || t === 'label_price') && <Button asChild size="sm" variant="outline"><Link href={`/pieces/etiquettes?ids=${piece.id}`}><Printer /> Imprimer l’étiquette</Link></Button>}
+              {t === 'no_price' && <Button size="sm" variant="outline" onClick={() => focusField('piece-price-public')}><Tag /> Fixer le prix</Button>}
+              {t === 'no_weight' && <Button size="sm" variant="outline" onClick={() => focusField('piece-weight')}><Scale /> Saisir le poids</Button>}
+            </div>
+          ))}
+          {piece.reservedAt && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2">
+              <span className="mr-auto">
+                Réservée le {fmtDate(piece.reservedAt.slice(0, 10))}
+                {reservedClient ? <> pour <Link className="underline" href={`/clients/fiche?id=${reservedClient.id}`}>{[reservedClient.firstName, reservedClient.name].filter(Boolean).join(' ')}</Link></> : null}
+                {piece.reservedNote ? ` — ${piece.reservedNote}` : ''}
+              </span>
+            </div>
+          )}
+        </div>
       )}
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
@@ -135,13 +183,15 @@ function PieceDetail({ piece }: { piece: Piece }) {
               <dd>{piece.metal ? <MetalBadge metal={piece.metal} fineness={piece.fineness} /> : '—'}</dd>
               <dt className="text-muted-foreground">Emplacement</dt>
               <dd>{s?.inStock && s.locationId ? locationNames.get(s.locationId) ?? s.locationId : 'Hors stock'}</dd>
+              <dt className="text-muted-foreground">Étiquette</dt>
+              <dd>{piece.labelPrintedAt ? `Imprimée le ${fmtDate(piece.labelPrintedAt.slice(0, 10))}` : 'Jamais imprimée'}</dd>
             </dl>
             <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void save(); }}>
               <div className="grid gap-4 sm:grid-cols-3">
                 <Field label="Poids réel" hint={variant?.refWeightMg ? `Référence : ${formatGrams(variant.refWeightMg)}` : 'À peser'}>
-                  <WeightInput valueMg={form.realWeightMg} onChangeMg={(realWeightMg) => setForm((f) => ({ ...f, realWeightMg }))} />
+                  <WeightInput id="piece-weight" valueMg={form.realWeightMg} onChangeMg={(realWeightMg) => setForm((f) => ({ ...f, realWeightMg }))} />
                 </Field>
-                <Field label="Prix public"><MoneyInput valueCents={form.pricePublicCents} onChangeCents={(pricePublicCents) => setForm((f) => ({ ...f, pricePublicCents }))} /></Field>
+                <Field label="Prix public"><MoneyInput id="piece-price-public" valueCents={form.pricePublicCents} onChangeCents={(pricePublicCents) => setForm((f) => ({ ...f, pricePublicCents }))} /></Field>
                 <Field label="Prix pro"><MoneyInput valueCents={form.priceProCents} onChangeCents={(priceProCents) => setForm((f) => ({ ...f, priceProCents }))} /></Field>
               </div>
               <p className="text-[13px] text-muted-foreground">Coût de revient : <span className="font-mono">{piece.costCents !== undefined ? money(piece.costCents) : '—'}</span></p>
@@ -177,6 +227,7 @@ function PieceDetail({ piece }: { piece: Piece }) {
       </Card>
 
       <ReserveDialog piece={piece} open={reserving} onOpenChange={setReserving} />
+      <FoundDialog piece={piece} open={finding} onOpenChange={setFinding} />
     </div>
   );
 }

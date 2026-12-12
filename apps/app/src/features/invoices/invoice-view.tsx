@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { BellRing, Download, Eye, FileMinus, FileText, Gem, Mail, Receipt, Trash2, Wallet } from 'lucide-react';
+import { confirmDialog } from '@/components/ui/confirm';
 import { toast } from 'sonner';
 import type { InvoiceRecord } from '@orfesync/db-local';
 import { db } from '@/lib/data';
@@ -15,10 +16,10 @@ import {
   STATUS_LABEL,
   STATUS_TONE,
   creditNotesOf,
-  depositFromQuote,
   depositsOf,
   displayStatus,
   draftCreditNote,
+  daysLate,
   invoiceFromQuote,
   netBalance,
   reminderDue,
@@ -30,7 +31,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { MetalBadge, StatusPill } from '@/components/metal';
 import { CertificateDialog } from '@/features/certificates/certificate-dialog';
-import { PaymentDialog, PdfPreviewDialog, SendDialog, downloadInvoicePdf } from './dialogs';
+import { DepositDialog, PaymentDialog, PdfPreviewDialog, SendDialog, downloadInvoicePdf } from './dialogs';
 import { fmtDate, fmtRelative, money } from '@/lib/utils';
 
 /** Document émis : figé. Paiements, relances, envoi, avoir, devis → facture. */
@@ -40,7 +41,7 @@ export function InvoiceView({ rec }: { rec: InvoiceRecord }) {
   const all = useTable('invoices');
   const pieces = useTable('pieces');
   const orders = useTable('orders');
-  const [dialog, setDialog] = useState<null | 'pay' | 'send' | 'remind' | 'preview'>(null);
+  const [dialog, setDialog] = useState<null | 'pay' | 'send' | 'remind' | 'preview' | 'deposit'>(null);
   const [certPiece, setCertPiece] = useState<string | null>(null);
   const totals = totalsOf(rec, w);
   const status = displayStatus(rec, all, w);
@@ -54,6 +55,22 @@ export function InvoiceView({ rec }: { rec: InvoiceRecord }) {
   const order = rec.orderId ? orders.find((o) => o.id === rec.orderId) : undefined;
   const snap = rec.clientSnapshot;
   const billing = rec.kind === 'invoice' || rec.kind === 'deposit';
+  const lateDays = billing && balance > 0 ? daysLate(rec.dueAt) : 0;
+  const sentReminders = rec.remindersSent?.length ?? 0;
+  const pendingQuote = rec.kind === 'quote' && status === 'quote';
+
+  async function deletePayment(i: number) {
+    const p = rec.payments[i]!;
+    const ok = await confirmDialog({
+      title: rec.kind === 'credit_note' ? 'Supprimer ce remboursement ?' : 'Supprimer ce paiement ?',
+      description: `${money(p.amountCents)} du ${fmtDate(p.at)} (${METHOD_LABEL[p.method]}). Pour une saisie erronée : le reste dû remonte d’autant et l’encaissement sort du livre des recettes.`,
+      confirmLabel: 'Supprimer',
+      danger: true,
+    });
+    if (!ok) return;
+    await removePayment(db(), rec.id, i);
+    toast.success('Paiement supprimé');
+  }
 
   return (
     <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
@@ -128,9 +145,7 @@ export function InvoiceView({ rec }: { rec: InvoiceRecord }) {
                   <span className="w-28 text-muted-foreground">{fmtDate(p.at)}</span>
                   <span className="flex-1">{METHOD_LABEL[p.method]}</span>
                   <span className="font-mono">{money(p.amountCents)}</span>
-                  <Button size="icon-sm" variant="ghost" aria-label="Supprimer ce paiement" onClick={async () => {
-                    if (confirm('Supprimer ce paiement (saisie erronée) ?')) await removePayment(db(), rec.id, i);
-                  }}><Trash2 /></Button>
+                  <Button size="icon-sm" variant="ghost" aria-label="Supprimer ce paiement" onClick={() => void deletePayment(i)}><Trash2 /></Button>
                 </div>
               ))}
             </CardBody>
@@ -143,31 +158,45 @@ export function InvoiceView({ rec }: { rec: InvoiceRecord }) {
         </Card>
       </div>
 
-      <div className="grid content-start gap-3">
+      <div className="order-first grid content-start gap-3 lg:order-none">
+        {billing && balance > 0 && !reminder && (
+          <Card className={lateDays ? 'border-danger/30' : 'border-warning/40'}>
+            <CardHeader title={`Reste dû : ${money(balance)}`} icon={<Wallet />} description={lateDays ? `Échue depuis ${lateDays} j${sentReminders ? ` · ${sentReminders} relance${sentReminders > 1 ? 's' : ''} envoyée${sentReminders > 1 ? 's' : ''}` : ''}` : rec.dueAt ? `Échéance le ${fmtDate(rec.dueAt)}` : undefined} />
+            <CardBody><Button className="w-full" onClick={() => setDialog('pay')}><Wallet />Enregistrer un paiement</Button></CardBody>
+          </Card>
+        )}
+        {rec.kind === 'credit_note' && balance > 0 && (
+          <Card className="border-warning/40">
+            <CardHeader title={`À rembourser : ${money(balance)}`} icon={<Wallet />} />
+            <CardBody><Button className="w-full" onClick={() => setDialog('pay')}><Wallet />Enregistrer un remboursement</Button></CardBody>
+          </Card>
+        )}
+        {pendingQuote && (
+          <Card className="border-primary/30">
+            <CardHeader title="Devis en attente de réponse" icon={<FileText />} description={rec.dueAt ? `Valable jusqu’au ${fmtDate(rec.dueAt)}` : 'Accepté ? Facturez un acompte ou le tout.'} />
+            <CardBody className="grid gap-2">
+              <Button onClick={async () => {
+                const r = await invoiceFromQuote(db(), rec.id);
+                router.push(`/factures/fiche?id=${r.id}`);
+              }}><Receipt />Transformer en facture</Button>
+              <Button variant="outline" onClick={() => setDialog('deposit')}>Facture d’acompte…</Button>
+            </CardBody>
+          </Card>
+        )}
         {billing && reminder && (
           <Card className="border-danger/30">
             <CardHeader title={`Relance n° ${reminder.level} à envoyer`} icon={<BellRing />} description={`${reminder.daysOverdue} jours de retard · reste ${money(reminder.balanceCents)}${reminder.nextOn ? ` · relance suivante le ${fmtDate(reminder.nextOn)}` : ''}`} />
-            <CardBody><Button className="w-full" onClick={() => setDialog('remind')}><BellRing />Envoyer la relance</Button></CardBody>
+            <CardBody className="grid gap-2">
+              <Button className="w-full" onClick={() => setDialog('remind')}><BellRing />Envoyer la relance</Button>
+              <Button className="w-full" variant="outline" onClick={() => setDialog('pay')}><Wallet />Enregistrer un paiement</Button>
+            </CardBody>
           </Card>
         )}
         {billing && (rec.remindersSent?.length ?? 0) > 0 && <p className="text-[12.5px] text-muted-foreground">Relances envoyées : {rec.remindersSent!.map((x) => fmtDate(x, 'd MMM')).join(', ')}</p>}
-        <Button variant="outline" onClick={() => setDialog('preview')}><Eye />Aperçu PDF</Button>
-        <Button variant="outline" onClick={() => downloadInvoicePdf(rec)}><Download />Télécharger le PDF</Button>
-        <Button variant="outline" onClick={() => setDialog('send')}><Mail />Envoyer par e-mail</Button>
-        {rec.kind === 'quote' && (
-          <>
-            <Button onClick={async () => {
-              const r = await invoiceFromQuote(db(), rec.id);
-              router.push(`/factures/fiche?id=${r.id}`);
-            }}><Receipt />Transformer en facture</Button>
-            <Button variant="outline" onClick={async () => {
-              const pct = Number(prompt('Pourcentage d’acompte demandé ?', '30')?.replace(',', '.'));
-              if (!(pct > 0 && pct <= 100)) return;
-              const r = await depositFromQuote(db(), rec.id, pct);
-              router.push(`/factures/fiche?id=${r.id}`);
-            }}>Facture d’acompte…</Button>
-          </>
-        )}
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-1">
+          <Button variant="outline" onClick={() => setDialog('send')}><Mail />{rec.sentAt ? 'Renvoyer' : 'Envoyer'}<span className="hidden lg:inline"> par e-mail</span></Button>
+          <Button variant="outline" onClick={() => setDialog('preview')}><Eye />Aperçu<span className="hidden lg:inline"> PDF</span></Button>
+          <Button variant="outline" onClick={() => downloadInvoicePdf(rec)}><Download />Télécharger<span className="hidden lg:inline"> le PDF</span></Button>
         {billing && (
           <Button variant="outline" onClick={async () => {
             try {
@@ -179,12 +208,14 @@ export function InvoiceView({ rec }: { rec: InvoiceRecord }) {
             }
           }}><FileMinus />Faire un avoir</Button>
         )}
-        <p className="pt-2 text-[12px] text-muted-foreground">Un document émis ne se modifie plus. Pour corriger une facture : faites un avoir, puis une nouvelle facture.</p>
+        </div>
+        <p className="hidden pt-2 text-[12px] text-muted-foreground lg:block">Un document émis ne se modifie plus. Pour corriger une facture : faites un avoir, puis une nouvelle facture.</p>
       </div>
 
       <PaymentDialog rec={rec} open={dialog === 'pay'} onOpenChange={(v) => setDialog(v ? 'pay' : null)} />
       <SendDialog rec={rec} mode="document" open={dialog === 'send'} onOpenChange={(v) => setDialog(v ? 'send' : null)} />
       <SendDialog rec={rec} mode="reminder" open={dialog === 'remind'} onOpenChange={(v) => setDialog(v ? 'remind' : null)} />
+      {rec.kind === 'quote' && <DepositDialog rec={rec} open={dialog === 'deposit'} onOpenChange={(v) => setDialog(v ? 'deposit' : null)} onCreated={(id) => router.push(`/factures/fiche?id=${id}`)} />}
       <PdfPreviewDialog rec={rec} open={dialog === 'preview'} onOpenChange={(v) => setDialog(v ? 'preview' : null)} />
       {certPiece && <CertificateDialog pieceId={certPiece} open onOpenChange={(v) => !v && setCertPiece(null)} />}
     </div>
