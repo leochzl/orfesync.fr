@@ -8,7 +8,7 @@ import { db } from '@/lib/data';
 import { DEMO_BLOCKED, isDemo } from '@/lib/demo/mode';
 import { useTable, useWorkshop } from '@/lib/hooks';
 import { saveWorkshop } from '@/lib/domain/workshop';
-import { activeOutlets, buildShowcasePayload } from '@/lib/domain/showcase';
+import { activeOutlets, buildShowcasePayload, changedShowcaseModels, showcaseModelPrints } from '@/lib/domain/showcase';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Checkbox, Field, Input, Textarea } from '@/components/ui/input';
@@ -23,6 +23,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 export function ShowcaseCard() {
   const w = useWorkshop();
   const models = useTable('models');
+  const variants = useTable('variants');
   const s = w.showcase ?? { modelIds: [], showPrices: true, customRequests: true };
   const [slug, setSlug] = useState(w.slug ?? '');
   const [form, setForm] = useState(s);
@@ -35,7 +36,8 @@ export function ShowcaseCard() {
   // État de la vitrine : en ligne et à jour, modifications non publiées, ou pas encore publiée.
   const pick = (x: typeof form) => JSON.stringify([x.modelIds.slice().sort(), x.showPrices, x.customRequests, x.tagline ?? '', x.about ?? '', x.instagram ?? '', x.website ?? '']);
   const dirtyForm = pick(form) !== pick(s) || (!!s.publishedAt && slug !== (w.slug ?? ''));
-  const changedModels = s.publishedAt ? models.filter((m) => s.modelIds.includes(m.id) && m.updatedAt > s.publishedAt!).length : 0;
+  // Contenu réellement publié (empreinte par modèle), pas la date de mise à jour : une synchro sans changement ne compte pas.
+  const changedModels = useMemo(() => changedShowcaseModels(models, variants, s), [models, variants, s]);
   const toggle = (id: string) => set({ modelIds: form.modelIds.includes(id) ? form.modelIds.filter((x) => x !== id) : [...form.modelIds, id] });
 
   const publish = async () => {
@@ -60,7 +62,8 @@ export function ShowcaseCard() {
       const r = await fetch('/api/publications', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'showcase', refId: 'vitrine', slug, payload }) });
       const j = (await r.json().catch(() => ({}))) as { url?: string; error?: string };
       if (!r.ok) throw new Error(j.error ?? 'Publication impossible.');
-      await saveWorkshop(store, { slug, showcase: { ...form, publishedAt: new Date().toISOString(), url: j.url } });
+      const modelPrints = showcaseModelPrints(store.all('models'), store.all('variants'), { modelIds: form.modelIds, showPrices: form.showPrices });
+      await saveWorkshop(store, { slug, showcase: { ...form, publishedAt: new Date().toISOString(), url: j.url, modelPrints } });
       toast.success('Vitrine publiée.', { description: j.url });
     } catch (e) {
       toast.error((e as Error).message || 'Publication impossible. Vérifiez votre connexion.');
@@ -73,7 +76,7 @@ export function ShowcaseCard() {
     try {
       const r = await fetch('/api/publications?kind=showcase&refId=vitrine', { method: 'DELETE' });
       if (!r.ok) throw new Error();
-      await saveWorkshop(db(), { showcase: { ...form, publishedAt: undefined, url: undefined } });
+      await saveWorkshop(db(), { showcase: { ...form, publishedAt: undefined, url: undefined, modelPrints: undefined } });
       toast.success('Vitrine retirée.');
     } catch { toast.error('Retrait impossible pour le moment.'); } finally { setBusy(''); }
   };

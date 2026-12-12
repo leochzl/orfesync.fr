@@ -3,6 +3,7 @@ import {
   STATUS_LABELS,
   addPieces,
   canCancelDeclaration,
+  canRestoreDraft,
   canTransition,
   consignmentState,
   daysBetween,
@@ -10,6 +11,7 @@ import {
   netPriceCents,
   nextStatus,
   reconcileReturn,
+  restoreDraft,
   settlementLines,
   settlementTotalCents,
   transition,
@@ -171,6 +173,26 @@ describe('transitions', () => {
     expect(transition(depot({ status: 'draft' }), 'active').status).toBe('active');
     expect(() => transition(depot({ status: 'closed' }), 'active')).toThrow(/« Clos » → « En cours » interdit/);
     expect(STATUS_LABELS.returning).toBe('Retour en cours');
+  });
+});
+
+describe('rétablir un brouillon annulé', () => {
+  it('brouillon annulé jamais remis : redevient brouillon, tel quel', () => {
+    const cancelled = transition(depot({ status: 'draft' }), 'cancelled');
+    expect(canRestoreDraft(cancelled, 0)).toBe(true);
+    const back = restoreDraft(cancelled, 0);
+    expect(back.status).toBe('draft');
+    expect(back.pieces).toEqual(cancelled.pieces);
+    expect(back.dueDate).toBe(cancelled.dueDate);
+    expect(cancelled.status).toBe('cancelled');
+  });
+  it('refusé si le dépôt a été signé, a des mouvements ou n’est pas annulé', () => {
+    const cancelled = depot({ status: 'cancelled' });
+    expect(canRestoreDraft({ ...cancelled, signature: { signedAt: '2026-09-01T10:00:00Z' } }, 0)).toBe(false);
+    expect(canRestoreDraft(cancelled, 2)).toBe(false);
+    expect(canRestoreDraft(depot({ status: 'closed' }), 0)).toBe(false);
+    expect(canRestoreDraft(depot({ status: 'draft' }), 0)).toBe(false);
+    expect(() => restoreDraft(cancelled, 1)).toThrow(/seul un brouillon annulé/);
   });
 });
 

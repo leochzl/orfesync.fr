@@ -11,6 +11,7 @@ import { saveDataUrl } from '@/lib/blobs';
 import { downloadBlob } from '@/lib/download';
 import { publishPortal, refreshPortal } from '@/lib/domain/portal';
 import {
+  canRestoreCancelledDraft,
   cancelDraft,
   cancelSale,
   consignmentTodo,
@@ -19,6 +20,7 @@ import {
   depositRows,
   removeFromDraft,
   restock,
+  restoreCancelledDraft,
   signConsignment,
   startReturn,
   termsLabel,
@@ -122,13 +124,30 @@ export function DepotView({ id }: { id: string }) {
   async function askCancelDraft() {
     const ok = await confirmDialog({
       title: 'Annuler ce brouillon de dépôt ?',
-      description: 'Aucune pièce n’a quitté l’atelier. Le dépôt reste visible dans « Clos », marqué annulé, et ne pourra plus être signé.',
+      description: 'Aucune pièce n’a quitté l’atelier. Le dépôt reste visible dans « Clos », marqué annulé ; vous pourrez le rétablir en brouillon depuis sa fiche.',
       confirmLabel: 'Annuler le brouillon',
       cancelLabel: 'Garder',
     });
     if (!ok) return;
-    await cancelDraft(db(), c!.id).catch(fail);
+    const depotId = c!.id;
+    try {
+      await cancelDraft(db(), depotId);
+    } catch (e) {
+      return fail(e);
+    }
     router.push(listHref);
+    toast(`Brouillon ${c!.number} annulé`, {
+      duration: 8000,
+      action: { label: 'Annuler', onClick: () => void restoreCancelledDraft(db(), depotId).then(() => router.push(`/confies/depot?id=${depotId}`)).catch(fail) },
+    });
+  }
+  async function restoreDraftNow() {
+    try {
+      await restoreCancelledDraft(db(), c!.id);
+      toast.success('Brouillon rétabli : vous pouvez le compléter et le faire signer.');
+    } catch (e) {
+      fail(e);
+    }
   }
   async function removeRow(pieceId: string) {
     const before = c!.pieces.map((p) => p.pieceId);
@@ -184,6 +203,13 @@ export function DepotView({ id }: { id: string }) {
           </>
         }
       />
+
+      {c.status === 'cancelled' && canRestoreCancelledDraft(db(), c) && (
+        <div className="flex flex-wrap items-center gap-3 border bg-surface px-4 py-3">
+          <p className="min-w-0 flex-1 text-[14px]"><strong>Brouillon annulé</strong> : il n’a jamais été remis à la boutique, aucune pièce n’a quitté l’atelier. Vous pouvez le rétablir tel quel.</p>
+          <Button variant="outline" onClick={restoreDraftNow}><Undo2 /> Rétablir le brouillon</Button>
+        </div>
+      )}
 
       {/* À faire en tête (docs/13_ERGONOMIE.md §5) : une phrase, le bouton qui règle. */}
       {todo && todo.kind !== 'to_invoice' && (

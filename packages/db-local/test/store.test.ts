@@ -48,6 +48,9 @@ describe('LocalStore', () => {
     await a.remove('materials', m.id);
     await b.mergeSnapshot(a.exportSnapshot());
     expect(b.get('materials', m.id)).toBeUndefined();
+    expect(b.isDeleted('materials', m.id)).toBe(true);
+    expect(b.isDeleted('materials', 'inconnu')).toBe(false);
+    expect(b.isDeleted('materials', undefined)).toBe(false);
   });
 
   it('le journal fusionne par union, sans conflit', async () => {

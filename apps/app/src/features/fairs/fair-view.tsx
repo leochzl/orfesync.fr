@@ -15,13 +15,14 @@ import { Dialog, DialogContent, DialogFooter } from '@/components/ui/overlay';
 import { MetalBadge, MoneyInput, StatusPill } from '@/components/metal';
 import { BlobImage } from '@/components/photo-picker';
 import { downloadBlob } from '@/lib/download';
-import { cn, fmtDate, fmtTime, money, today as localToday } from '@/lib/utils';
+import { cn, fmtDate, money, today as localToday } from '@/lib/utils';
 import { daysBetween } from '@orfesync/consignment';
 import { confirmDialog } from '@/components/ui/confirm';
 import { SearchInput, matches } from '@/components/ui/search-input';
 import { useListHref } from '@/lib/url-state';
 import { PiecePicker } from '@/features/consignment/piece-picker';
 import { ScanChecklist, useScanList } from '@/features/consignment/scan-list';
+import { TicketRow } from '@/features/pos/ticket-row';
 
 const fail = (e: unknown) => toast.error((e as Error).message);
 
@@ -43,6 +44,7 @@ export function FairView({ id }: { id: string }) {
   const lotIds = useMemo(() => (f ? fairPieceIds(db(), f) : []), [f, movements]); // eslint-disable-line react-hooks/exhaustive-deps
   const report = useMemo(() => (f ? fairReport(db(), f) : null), [f, sales, pieces]); // eslint-disable-line react-hooks/exhaustive-deps
   const tickets = useMemo(() => sales.filter((s) => s.fairId === id && !s.deletedAt).sort((a, b) => b.at.localeCompare(a.at)), [sales, id]);
+  const cancelledCount = tickets.filter((t) => t.cancelledAt).length;
 
   if (!f || !report) return <Card><EmptyState title="Salon introuvable" action={<Button asChild variant="outline"><Link href={listHref}>Salons</Link></Button>} /></Card>;
   const closed = f.status === 'closed';
@@ -139,18 +141,10 @@ export function FairView({ id }: { id: string }) {
             </Card>
           )}
           <Card>
-            <CardHeader title="Tickets" icon={<Receipt />} description={`${tickets.length} ticket(s)`} />
+            <CardHeader title="Tickets" icon={<Receipt />} description={`${tickets.length - cancelledCount} ticket(s)${cancelledCount ? ` · ${cancelledCount} annulé(s)` : ''}`} />
             <CardBody className="divide-y p-0">
               {tickets.length === 0 && <p className="p-5 text-center text-sm text-muted-foreground">Aucune vente pour l’instant.</p>}
-              {tickets.map((t) => (
-                <div key={t.id} className="flex flex-wrap items-center gap-x-4 px-5 py-2 text-[13px]">
-                  <span className="font-mono text-xs">{t.number}</span>
-                  <span className="text-muted-foreground">{fmtDate(t.at, 'd MMM')} {fmtTime(t.at)}</span>
-                  <span className="min-w-0 flex-1 truncate">{t.lines.map((l) => l.label).join(', ')}</span>
-                  <span>{PAYMENT_LABEL[t.method]}</span>
-                  <span className="w-20 text-right font-mono">{money(t.totalCents)}</span>
-                </div>
-              ))}
+              {tickets.map((t) => <TicketRow key={t.id} ticket={t} />)}
             </CardBody>
           </Card>
         </div>

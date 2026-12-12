@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { counterpartyOf, fingerprints, guessCategory, parseAmount, parseBankStatement, parseDay, proposeBankMatches, type MatchContext } from '../src/bank';
+import { bankLinkTarget, counterpartyOf, fingerprints, guessCategory, parseAmount, parseBankStatement, parseDay, proposeBankMatches, resolveBankLink, type BankLinkState, type MatchContext } from '../src/bank';
 
 const CSV_SPLIT = `Compte professionnel n° 123;;;
 Solde au 31/03/2027;1 234,56;;
@@ -138,5 +138,33 @@ describe('rapprochement', () => {
   it('plusieurs factures du même montant sans indice : la plus ancienne, à vérifier', () => {
     const q = proposeBankMatches([{ id: 'x', date: '2027-03-20', label: 'VIR SEPA', amountCents: 15000 }], ctx);
     expect(q.get('x')).toEqual({ kind: 'invoice', invoiceId: 'i2', sure: false });
+  });
+});
+
+describe('rapprochement vers un document supprimé', () => {
+  const deleted = new Set(['expense:e1']);
+  const isDeleted = (kind: string, id: string) => deleted.has(`${kind}:${id}`);
+  it('se lit « à traiter » si la dépense liée est supprimée, sans toucher la ligne', () => {
+    const line: BankLinkState & { id: string } = { id: 'l1', status: 'matched', matchKind: 'expense', expenseId: 'e1' };
+    const r = resolveBankLink(line, isDeleted);
+    expect(r).toMatchObject({ id: 'l1', status: 'new', matchKind: undefined, expenseId: undefined });
+    expect(line.status).toBe('matched');
+    expect(bankLinkTarget(line)).toEqual({ kind: 'expense', id: 'e1' });
+  });
+  it('reste rapprochée si la cible existe (ou après « Annuler » de la suppression)', () => {
+    const line: BankLinkState = { status: 'matched', matchKind: 'expense', expenseId: 'e2' };
+    expect(resolveBankLink(line, isDeleted)).toBe(line);
+    deleted.add('expense:e2');
+    expect(resolveBankLink(line, isDeleted).status).toBe('new');
+    deleted.delete('expense:e2');
+    expect(resolveBankLink(line, isDeleted).status).toBe('matched');
+  });
+  it('seule la cible du type de rapprochement compte ; opérations ignorées ou versements intacts', () => {
+    expect(resolveBankLink({ status: 'matched', matchKind: 'invoice', invoiceId: 'f1', expenseId: 'e1' }, isDeleted).status).toBe('matched');
+    expect(resolveBankLink({ status: 'matched', matchKind: 'eshop_payout' }, isDeleted).status).toBe('matched');
+    expect(resolveBankLink({ status: 'ignored', matchKind: 'personal', expenseId: 'e1' }, isDeleted).status).toBe('ignored');
+    expect(resolveBankLink({ status: 'matched', matchKind: 'purchase', purchaseId: 'p1' }, (k) => k === 'purchase')).toMatchObject({ status: 'new', purchaseId: undefined });
+    expect(bankLinkTarget({ status: 'matched', matchKind: 'invoice', invoiceId: 'f1' })).toEqual({ kind: 'invoice', id: 'f1' });
+    expect(bankLinkTarget({ status: 'new' })).toBeUndefined();
   });
 });

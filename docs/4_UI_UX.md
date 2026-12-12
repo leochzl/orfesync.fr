@@ -106,6 +106,7 @@ Inventaire : compteur trouvées / attendues, liste repliable « Encore à trouve
 
 ### 5.8 Caisse de salon (téléphone, hors ligne)
 Panier (scan), total, remise éventuelle, encaissement (espèces / carte via son terminal / virement / autre), ticket par e-mail (mis en file `outbox` si hors ligne), facture sur demande. Clôture de journée : total par mode de paiement.
+Annuler un ticket (Clôture de journée › Tickets du jour, liste des tickets de la fiche salon, ticket qui vient d'être encaissé) : confirmation, puis contre-mouvement de chaque vente (la pièce revient dans le lot du salon, à l'atelier si le salon est clos), contre-écriture au livre de police si la vente y figurait, ticket conservé et barré « Annulé » (`cancelledAt`), hors bilan du salon et hors clôture ; au livre des recettes, ligne négative du même montant et même mode à la date de l'annulation (`cancelPosSale`, `src/lib/domain/pos.ts`). Refusé si une pièce a bougé depuis la vente ou si le ticket a donné lieu à une facture (avoir depuis la fiche facture).
 
 ### 5.9 Factures
 Liste par statut, éditeur de lignes avec **nature** obligatoire (Vente de bijou / Prestation : réparation, transformation, gravure), mentions légales générées selon statut et TVA, aperçu PDF, émettre (fige et numérote), envoyer par e-mail, enregistrer un paiement, relances.

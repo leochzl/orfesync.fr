@@ -27,7 +27,7 @@ export function FairDocument({ fair: f, report: r, modelNames, tickets, lotCount
     { key: 'at', label: 'Date', w: 96, mono: true, cell: (t) => dateTimeFr(t.at) },
     { key: 'l', label: 'Pièces', cell: (t) => t.lines.map((l) => l.label).join(', ') },
     { key: 'm', label: 'Paiement', w: 62, cell: (t) => PAYMENT_LABELS[t.method] },
-    { key: 't', label: 'Montant', w: 66, align: 'right', mono: true, cell: (t) => eur(t.totalCents) },
+    { key: 't', label: 'Montant', w: 66, align: 'right', mono: true, cell: (t) => (t.cancelledAt ? `Annulé (${eur(t.totalCents)})` : eur(t.totalCents)) },
   ];
   const dates = `${dateFr(f.startDate)}${f.endDate !== f.startDate ? ` au ${dateFr(f.endDate)}` : ''}`;
   return (

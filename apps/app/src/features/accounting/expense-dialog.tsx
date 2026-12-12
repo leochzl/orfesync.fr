@@ -58,7 +58,9 @@ export function ExpenseDialog({ open, onOpenChange, expense, initial, onSaved }:
               <Button type="button" variant="ghost" className="mr-auto text-danger" onClick={async () => {
                 // Suppression récupérable : pas de question, « Annuler » pendant 8 s (docs/13_ERGONOMIE.md §1).
                 onOpenChange(false);
-                await removeWithUndo('expenses', expense.id, `Dépense « ${expense.label} » supprimée`);
+                // Rapprochée d'une opération du relevé : l'opération se relit « à traiter » (et redevient rapprochée si on annule).
+                const linked = db().all('bankLines').some((l) => !l.deletedAt && l.status === 'matched' && l.matchKind === 'expense' && l.expenseId === expense.id);
+                await removeWithUndo('expenses', expense.id, `Dépense « ${expense.label} » supprimée${linked ? ' : son opération du relevé repasse à traiter' : ''}`);
               }}>Supprimer</Button>
             )}
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Annuler</Button>

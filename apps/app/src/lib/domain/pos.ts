@@ -1,7 +1,8 @@
 import { OUTSIDE, WORKSHOP, pieceLocation, type PaymentMethod } from '@orfesync/stock';
 import type { LocalStore, Piece, PosSale } from '@orfesync/db-local';
 import { workshopName } from './workshop';
-import { journal, writeMovements } from './journal';
+import { ensureBaseLocations, journal, writeMovements } from './journal';
+import { reverseInBatch } from './materials';
 import { recordRegistry } from './registry';
 import { nextDocNumber } from './numbering';
 import { currentStatus, pieceCtx, pieceMove } from './consignments';
@@ -131,9 +132,20 @@ export const localDay = (iso: string) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-/** Clôture de journée : total par mode de paiement pour une date (et un salon). */
+/** Ticket annulé (il reste visible, barré ; voir `cancelPosSale`). */
+export const isCancelled = (s: Pick<PosSale, 'cancelledAt'>) => !!s.cancelledAt;
+
+/**
+ * Clôture de journée : total par mode de paiement pour une date (et un salon), à rapprocher de la caisse.
+ * Un ticket annulé le jour même ne compte pas ; un ticket d'un jour précédent annulé ce jour-là vient en moins
+ * (`refunds`), comme au livre des recettes. `sales` = tous les tickets du jour, annulés compris (liste).
+ */
 export function daySummary(sales: PosSale[], date: string, fairId?: string) {
-  const day = sales.filter((s) => !s.deletedAt && localDay(s.at) === date && (fairId === undefined || s.fairId === fairId));
+  const mine = sales.filter((s) => !s.deletedAt && (fairId === undefined || s.fairId === fairId));
+  const all = mine.filter((s) => localDay(s.at) === date).sort((a, b) => b.at.localeCompare(a.at));
+  const cancelledToday = (s: PosSale) => !!s.cancelledAt && localDay(s.cancelledAt) === date;
+  const day = all.filter((s) => !cancelledToday(s));
+  const refunds = mine.filter((s) => cancelledToday(s) && localDay(s.at) !== date);
   const byMethod = new Map<PaymentMethod, { count: number; totalCents: number }>();
   for (const s of day) {
     const m = byMethod.get(s.method) ?? { count: 0, totalCents: 0 };
@@ -141,12 +153,100 @@ export function daySummary(sales: PosSale[], date: string, fairId?: string) {
     m.totalCents += s.totalCents;
     byMethod.set(s.method, m);
   }
+  for (const s of refunds) {
+    const m = byMethod.get(s.method) ?? { count: 0, totalCents: 0 };
+    m.totalCents -= s.totalCents;
+    byMethod.set(s.method, m);
+  }
   return {
     tickets: day.length,
     pieces: day.reduce((n, s) => n + s.lines.length, 0),
-    totalCents: day.reduce((n, s) => n + s.totalCents, 0),
+    totalCents: day.reduce((n, s) => n + s.totalCents, 0) - refunds.reduce((n, s) => n + s.totalCents, 0),
     discountCents: day.reduce((n, s) => n + s.discountCents, 0),
     byMethod: [...byMethod.entries()].map(([method, v]) => ({ method, ...v })),
-    sales: day,
+    /** Tickets d'un jour précédent annulés ce jour-là (montant rendu). */
+    refunds,
+    cancelled: all.length - day.length,
+    sales: all,
   };
+}
+
+// ------------------------------------------------------------------ annulation d'un ticket
+
+export interface CancelPlan {
+  /** Où revient chaque pièce : lot du salon (salon en cours) ou atelier (salon clos, vente hors salon). */
+  pieces: { pieceId: string; ref: string; label: string; toLocationId: string; toName: string }[];
+  /** La vente avait écrit au livre de police : une contre-écriture sera ajoutée. */
+  registry: boolean;
+}
+
+/** Raison pour laquelle le ticket ne peut pas être annulé, ou `null`. */
+export function cancelBlocker(store: LocalStore, s: PosSale): string | null {
+  if (s.deletedAt) return 'Ticket introuvable.';
+  if (s.cancelledAt) return `Le ticket ${s.number} est déjà annulé.`;
+  if (s.channel === 'eshop') return 'Vente en ligne importée : elle se corrige depuis la boutique en ligne.';
+  if (s.invoiceId) return 'Ce ticket a donné lieu à une facture : faites un avoir depuis la fiche facture.';
+  const all = journal(store);
+  for (const id of s.movementIds) {
+    const m = all.find((x) => x.id === id);
+    if (!m) return 'Mouvement de vente introuvable au journal.';
+    if (all.some((x) => x.reverses === id)) return `La vente de ${s.lines.find((l) => l.pieceId === m.pieceId)?.label ?? 'cette pièce'} est déjà annulée au journal.`;
+    if (m.pieceId && pieceLocation(all, m.pieceId) !== OUTSIDE) return `${store.get('pieces', m.pieceId)?.ref ?? 'Une pièce'} a déjà changé de place depuis la vente : corrigez depuis sa fiche.`;
+  }
+  return null;
+}
+
+/** Ce que l'annulation va écrire (aperçu pour la confirmation). */
+export function planCancelPosSale(store: LocalStore, s: PosSale): CancelPlan {
+  const fair = s.fairId ? store.get('fairs', s.fairId) : undefined;
+  const fairOpen = fair && fair.status !== 'closed';
+  const all = journal(store);
+  const pieces = s.movementIds.flatMap((id) => {
+    const m = all.find((x) => x.id === id);
+    if (!m?.pieceId) return [];
+    const p = store.get('pieces', m.pieceId);
+    const back = m.fromLocationId === fair?.locationId && !fairOpen ? WORKSHOP : m.fromLocationId;
+    const toName = back === fair?.locationId ? `le lot du salon ${fair!.name}` : back === WORKSHOP ? 'l’atelier' : (store.get('locations', back)?.name ?? 'son emplacement');
+    return [{ pieceId: m.pieceId, ref: p?.ref ?? '', label: p?.label ?? 'Pièce', toLocationId: back, toName }];
+  });
+  const registry = store.all('registry').some((e) => !e.deletedAt && !e.reverses && s.movementIds.includes(e.movementId ?? ''));
+  return { pieces, registry };
+}
+
+/**
+ * Annule un ticket de caisse, sans rien effacer :
+ * - contre-mouvement de chaque vente (la pièce revient d'où elle était partie : le lot du salon) et contre-écriture
+ *   au livre de police pour chaque écriture de la vente (`reverseInBatch`, chaîne de la série de l'appareil) ;
+ * - salon déjà clos (emplacement fermé) : la pièce est ensuite transférée à l'atelier ;
+ * - le ticket garde son numéro et passe « Annulé » (`cancelledAt`) : il sort du bilan du salon et de la clôture,
+ *   et l'encaissement sort des recettes par une ligne négative datée de l'annulation (comme le remboursement d'un avoir).
+ * Tout dans un seul lot.
+ */
+export async function cancelPosSale(store: LocalStore, saleId: string, opts: { reason?: string; at?: Date } = {}): Promise<PosSale> {
+  const s = store.get('posSales', saleId);
+  if (!s) throw new Error('Ticket introuvable.');
+  const err = cancelBlocker(store, s);
+  if (err) throw new Error(err);
+  const plan = planCancelPosSale(store, s);
+  const at = (opts.at ?? new Date()).toISOString();
+  const after = new Date(Date.parse(at) + 1).toISOString();
+  const reason = opts.reason?.trim();
+  const fair = s.fairId ? store.get('fairs', s.fairId) : undefined;
+  let out!: PosSale;
+  await store.batch((b) => {
+    ensureBaseLocations(b, store);
+    const { movements } = reverseInBatch(b, store, s.movementIds, `ticket ${s.number} annulé${reason ? ` (${reason})` : ''}`, at);
+    const moved: string[] = movements.map((m) => m.id);
+    const toWorkshop = plan.pieces.filter((x) => fair && x.toLocationId === WORKSHOP && movements.some((m) => m.pieceId === x.pieceId && m.toLocationId === fair.locationId));
+    if (toWorkshop.length) {
+      const transfers = writeMovements(
+        b,
+        toWorkshop.map((x) => pieceMove(store.get('pieces', x.pieceId)!, 'transfer', fair!.locationId, WORKSHOP, { docType: 'pos', docId: s.id, note: `Ticket ${s.number} annulé — salon ${fair!.name} clos, retour à l’atelier` })),
+        after,
+      );
+      moved.push(...transfers.map((m) => m.id));
+    }
+    out = b.update('posSales', s.id, { cancelledAt: at, ...(reason ? { cancelReason: reason } : {}), cancelMovementIds: moved });
+  });
+  return out;
 }

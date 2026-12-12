@@ -208,6 +208,23 @@ export function transition(c: Consignment, to: ConsignmentStatus): Consignment {
 }
 
 /**
+ * Un dépôt annulé peut redevenir brouillon s'il n'a jamais été remis à la boutique : pas de signature et aucun
+ * mouvement de stock rattaché (un brouillon n'en crée aucun ; les pièces sont restées à l'atelier).
+ * `movementCount` = mouvements du journal dont le document est ce dépôt.
+ */
+export function canRestoreDraft(c: Pick<Consignment, 'status'> & { signature?: unknown }, movementCount: number): boolean {
+  return c.status === 'cancelled' && !c.signature && movementCount === 0;
+}
+
+/** Rétablit un brouillon annulé (nouvel objet), tel qu'il était : pièces, dates et conditions inchangées. */
+export function restoreDraft<T extends Consignment & { signature?: unknown }>(c: T, movementCount: number): T {
+  if (!canRestoreDraft(c, movementCount)) {
+    throw new Error(`Dépôt ${c.number} : seul un brouillon annulé, jamais remis à la boutique, peut être rétabli.`);
+  }
+  return { ...c, status: 'draft' };
+}
+
+/**
  * Dépôts en cours arrivant à échéance dans `days` jours ou moins (échéance dépassée comprise),
  * triés par échéance.
  */

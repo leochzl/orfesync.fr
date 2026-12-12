@@ -40,7 +40,7 @@ export interface Workshop extends BaseRecord {
   /** Slug de la vitrine publique (/a/{slug}). */
   slug?: string;
   /** Réglages de la vitrine (contenu choisi, publié à la demande). */
-  showcase?: { modelIds: Id[]; showPrices: boolean; customRequests: boolean; tagline?: string; about?: string; instagram?: string; website?: string; publishedAt?: string; url?: string };
+  showcase?: { modelIds: Id[]; showPrices: boolean; customRequests: boolean; tagline?: string; about?: string; instagram?: string; website?: string; publishedAt?: string; url?: string; /** Empreinte de chaque modèle tel que publié (par id) : détecte les vrais changements depuis la publication. */ modelPrints?: Record<Id, string> };
   siret?: string;
   statut: 'micro' | 'ei' | 'societe';
   vatRegime: 'franchise' | 'assujetti';
@@ -382,6 +382,14 @@ export interface PosSale extends BaseRecord {
   buyerName?: string;
   /** Clés des lignes de commande importées (doublons d'un réimport). */
   externalKeys?: string[];
+  /**
+   * Ticket annulé (erreur de saisie, pièce rendue sur le stand) : le ticket reste (numéro conservé), barré.
+   * Contre-mouvements de stock et contre-écritures au livre dans `cancelMovementIds` ; l'encaissement sort
+   * des recettes par une ligne négative datée de l'annulation (`financePosSales`).
+   */
+  cancelledAt?: IsoDateTime;
+  cancelReason?: string;
+  cancelMovementIds?: Id[];
 }
 
 // ---------------------------------------------------------------- Registres, compta

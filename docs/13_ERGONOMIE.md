@@ -110,8 +110,10 @@ Passe du 2026-12-12. Rien encore essayé en navigateur réel (iPad, téléphone,
 | **⌘K / menu** | groupe Actions (vendre, facture, lot, dépôt, achat, dépense, scanner…), vues filtrées (factures en retard, commandes prêtes…), sections des réglages ; modules masqués exclus |
 
 ### Points ouverts (à décider par Léo)
-- Brouillon de dépôt annulé : statut « annulé » définitif, pas d'« Annuler » après coup (il faudrait une suppression logique ou un retour au brouillon).
-- Pas d'annulation d'un ticket de caisse (fonction absente côté domaine).
+- Annulation d'un ticket de caisse (`cancelPosSale`) : ligne négative au livre des recettes à la date de l'annulation, ticket conservé barré « Annulé » — à faire valider par l'experte-comptable.
 - Seuil « matière dormante » (6 mois), « échéance de dépôt proche » (14 j) et « boutique en ligne à réimporter » (7 j) fixés dans le code : à valider avec Juliette.
-- Vitrine : « modèles modifiés depuis la publication » se base sur la date de mise à jour, une synchro sans vrai changement peut la signaler.
-- Dépense supprimée alors qu'elle était rapprochée d'une ligne du relevé : la ligne reste « Rapprochée » (déjà le cas avant).
+
+### Réglés (2026-12-12)
+- Brouillon de dépôt annulé : toast « Annuler » (8 s) après l'annulation, et bouton « Rétablir le brouillon » sur la fiche d'un dépôt annulé jamais remis à la boutique (pas de signature, aucun mouvement rattaché ; un brouillon n'en écrit aucun). Le brouillon revient tel quel (pièces, dates, conditions, numéro). `canRestoreDraft` / `restoreDraft` dans `@orfesync/consignment`.
+- Dépense supprimée alors qu'elle était rapprochée : l'opération du relevé se lit « à traiter » (calcul à la lecture, `resolveBankLink` dans `@orfesync/finance`, rien n'est écrit) ; l'« Annuler » de la suppression retrouve le rapprochement, sans conflit possible entre appareils. Vaut aussi pour un achat ou une facture supprimés. Une cible pas encore reçue par la synchro n'est pas traitée comme supprimée.
+- Vitrine : « modèles modifiés depuis la publication » compare une empreinte du contenu publié de chaque modèle (nom, catégorie, collection, description, photo, prix public « à partir de » si affiché, matières, archivage), enregistrée à la publication (`showcase.modelPrints`). Une vitrine publiée avant ce changement garde l'ancien repère (date de mise à jour) jusqu'à la prochaine publication.

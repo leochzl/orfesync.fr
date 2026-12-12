@@ -4,7 +4,9 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Info } from 'lucide-react';
 import { useTable } from '@/lib/hooks';
+import { db } from '@/lib/data';
 import { BANNER } from '@/lib/domain/accounting';
+import { pendingCount } from '@/lib/domain/bank';
 import { BankTab } from '@/features/accounting/bank-tab';
 import { DepensesTab, ExportsTab, RecettesTab, SeuilsTab, UrssafTab } from '@/features/accounting/tabs';
 import { PageHeader } from '@/components/ui/card';
@@ -44,7 +46,7 @@ function Compta() {
   // La période (?mois=) suit entre Recettes et Dépenses ; l'année reste partout.
   const month = params.get('mois');
   const href = (t: Tab, y = year) => `/compta?onglet=${t}${y !== current ? `&annee=${y}` : ''}${month && (t === 'recettes' || t === 'depenses') ? `&mois=${month}` : ''}`;
-  const pending = useMemo(() => bankLines.filter((l) => !l.deletedAt && l.status === 'new' && l.date.startsWith(String(year))).length, [bankLines, year]);
+  const pending = useMemo(() => pendingCount(db(), bankLines.filter((l) => l.date.startsWith(String(year)))), [bankLines, expenses, year]); // eslint-disable-line react-hooks/exhaustive-deps
   const noReceipt = useMemo(() => expenses.filter((e) => !e.deletedAt && !e.receiptBlobId && e.date.startsWith(String(year))).length, [expenses, year]);
   const badge: Partial<Record<Tab, { n: number; title: string }>> = {
     releve: { n: pending, title: 'opérations à classer' },

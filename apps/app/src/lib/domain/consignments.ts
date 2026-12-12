@@ -4,6 +4,8 @@ import {
   canTransition,
   netPriceCents,
   settlementLines,
+  canRestoreDraft,
+  restoreDraft,
   transition,
   type ConsignmentTerms,
   type SaleDeclaration,
@@ -241,6 +243,21 @@ export async function cancelDraft(store: LocalStore, id: string) {
   const c = store.get('consignments', id);
   if (!c || c.status !== 'draft') throw new Error('Seul un brouillon s’annule ; un dépôt en cours se clôt par un retour.');
   await store.update('consignments', id, { status: transition(c, 'cancelled').status });
+}
+
+/** Mouvements de stock rattachés à un dépôt (un brouillon n'en a aucun). */
+export const consignmentMovementCount = (store: LocalStore, id: string) => store.all('movements').filter((m) => m.docId === id && !m.deletedAt).length;
+
+/** Le dépôt annulé peut-il redevenir brouillon (jamais signé, aucun mouvement) ? */
+export function canRestoreCancelledDraft(store: LocalStore, c: ConsignmentRecord) {
+  return canRestoreDraft(c, consignmentMovementCount(store, c.id));
+}
+
+/** Rétablit un brouillon annulé tel qu'il était (pièces, dates, conditions). Aucun mouvement à défaire. */
+export async function restoreCancelledDraft(store: LocalStore, id: string) {
+  const c = store.get('consignments', id);
+  if (!c) throw new Error('Dépôt introuvable.');
+  await store.update('consignments', id, { status: restoreDraft(c, consignmentMovementCount(store, id)).status });
 }
 
 /* ------------------------------------------------------------------ ventes déclarées */

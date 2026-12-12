@@ -45,7 +45,7 @@ export function FairList() {
   const today = localToday();
   const revenue = useMemo(() => {
     const m = new Map<string, { cents: number; tickets: number }>();
-    for (const s of sales) if (s.fairId && !s.deletedAt) {
+    for (const s of sales) if (s.fairId && !s.deletedAt && !s.cancelledAt) {
       const cur = m.get(s.fairId) ?? { cents: 0, tickets: 0 };
       m.set(s.fairId, { cents: cur.cents + s.totalCents, tickets: cur.tickets + 1 });
     }

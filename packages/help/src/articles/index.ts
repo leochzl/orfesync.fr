@@ -391,6 +391,8 @@ Sans portail, touchez **Vendue** sur la ligne de la pièce pour enregistrer la v
 
 En fin de journée, l’onglet **Clôture de journée** donne le total par mode de paiement, à rapprocher de votre caisse et de votre terminal.
 
+Une erreur de saisie, une pièce rendue sur le stand ? Dans **Clôture de journée › Tickets du jour** (ou la liste des tickets de la fiche salon), menu **⋯** › **Annuler le ticket** : la pièce revient dans le lot du salon (à l’atelier si le salon est clos), une contre-écriture est ajoutée au livre de police s’il y avait lieu, et le montant sort des recettes à la date de l’annulation. Rien n’est effacé : le ticket reste, barré « Annulé ».
+
 > **Astuce** — Pour une vente à l’atelier, hors salon : **Salons › Caisse sans salon**.
 
 ## Après

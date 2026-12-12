@@ -125,6 +125,10 @@ export class LocalStore {
     const r = this.data.get(t)!.get(id);
     return r && !r.deletedAt ? (r as EntityMap[K]) : undefined;
   }
+  /** Vrai si la ligne est connue ici et porte une suppression logique (tombstone) ; faux si active ou pas encore reçue. */
+  isDeleted(t: TableName, id: string | undefined): boolean {
+    return !!id && !!this.data.get(t)!.get(id)?.deletedAt;
+  }
 
   // ------------------------------------------------------------ écriture
   private async persist<K extends TableName>(t: K, recs: EntityMap[K][]) {

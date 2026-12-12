@@ -40,22 +40,34 @@ export function bookInvoices(records: readonly InvoiceRecord[]): Invoice[] {
   return financeInvoices(records.filter((r) => r.status !== 'draft')).filter((i) => i.kind !== 'quote');
 }
 
-/** Ticket de caisse local → ticket `finance` (la remise devient une ligne négative). */
+/**
+ * Ticket de caisse local → ticket `finance` (la remise devient une ligne négative).
+ * Ticket annulé (`cancelPosSale`) : l'encaissement d'origine reste à sa date et une ligne négative du même montant,
+ * même mode de paiement, est ajoutée à la date de l'annulation (comme le remboursement d'un avoir).
+ */
 export function financePosSales(sales: readonly PosSale[]): FinancePosSale[] {
   return sales
     .filter((s) => !s.deletedAt)
-    .map((s) => ({
-      id: s.id,
-      // Vente en ligne : le n° de commande de la boutique suit le n° de ticket (rapprochement avec les virements de la plateforme)
-      ref: s.channel === 'eshop' && s.externalRef ? `${s.number} · en ligne n° ${s.externalRef}` : s.number,
-      at: s.at.slice(0, 10),
-      lines: [
-        ...s.lines.map((l) => ({ label: l.label, nature: 'sale' as const, priceCents: l.priceCents, pieceId: l.pieceId })),
-        ...(s.discountCents ? [{ label: 'Remise', nature: 'sale' as const, priceCents: -s.discountCents }] : []),
-      ],
-      method: toFinanceMethod(s.method),
-      ...(s.invoiceId ? { invoiceId: s.invoiceId } : {}),
-    }));
+    .flatMap((s) => {
+      const t = financePosSale(s);
+      if (!s.cancelledAt) return [t];
+      return [t, { ...t, id: `${s.id}:annulation`, ref: `${t.ref} (annulation)`, at: s.cancelledAt.slice(0, 10), lines: t.lines.map((l) => ({ ...l, priceCents: -l.priceCents })) }];
+    });
+}
+
+function financePosSale(s: PosSale): FinancePosSale {
+  return {
+    id: s.id,
+    // Vente en ligne : le n° de commande de la boutique suit le n° de ticket (rapprochement avec les virements de la plateforme)
+    ref: s.channel === 'eshop' && s.externalRef ? `${s.number} · en ligne n° ${s.externalRef}` : s.number,
+    at: s.at.slice(0, 10),
+    lines: [
+      ...s.lines.map((l) => ({ label: l.label, nature: 'sale' as const, priceCents: l.priceCents, pieceId: l.pieceId })),
+      ...(s.discountCents ? [{ label: 'Remise', nature: 'sale' as const, priceCents: -s.discountCents }] : []),
+    ],
+    method: toFinanceMethod(s.method),
+    ...(s.invoiceId ? { invoiceId: s.invoiceId } : {}),
+  };
 }
 
 /** Achats (table `purchases`, hors matière cliente) + dépenses saisies, sans doublon (dépense liée à un achat). */

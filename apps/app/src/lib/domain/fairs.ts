@@ -99,9 +99,9 @@ export async function validateFairReturn(store: LocalStore, fairId: string, d: {
   });
 }
 
-/** Bilan d'un salon (CA, panier moyen, frais, marge, ventes par mode et par modèle). */
+/** Bilan d'un salon (CA, panier moyen, frais, marge, ventes par mode et par modèle). Tickets annulés exclus. */
 export function fairReport(store: LocalStore, fair: Fair): FairSummary {
-  const sales = store.all('posSales').filter((s) => s.fairId === fair.id && !s.deletedAt);
+  const sales = store.all('posSales').filter((s) => s.fairId === fair.id && !s.deletedAt && !s.cancelledAt);
   const costByPiece: Record<string, number> = {};
   const modelOf = new Map<string, string>();
   for (const s of sales) for (const l of s.lines) {

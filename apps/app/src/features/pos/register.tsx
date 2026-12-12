@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Banknote, CreditCard, Landmark, MoreHorizontal, Printer, ShoppingBag, Trash2 } from 'lucide-react';
+import { ArrowLeft, Banknote, CreditCard, Landmark, MoreHorizontal, Printer, Receipt, ShoppingBag, Trash2, Undo2 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { PaymentMethod } from '@orfesync/stock';
 import type { Piece, PosSale } from '@orfesync/db-local';
@@ -18,6 +18,7 @@ import { BlobImage } from '@/components/photo-picker';
 import { cn, fmtDate, fmtTime, money, today as localToday } from '@/lib/utils';
 import { RefInput } from '@/features/consignment/ref-input';
 import { SearchInput, matches } from '@/components/ui/search-input';
+import { TicketRow, askCancelTicket } from './ticket-row';
 
 const ICON: Record<PaymentMethod, React.ReactNode> = { cash: <Banknote />, card: <CreditCard />, transfer: <Landmark />, cheque: <Landmark />, other: <MoreHorizontal /> };
 
@@ -197,6 +198,7 @@ function Ticket({ sale, onClose }: { sale: PosSale; onClose: () => void }) {
         <div className="flex gap-2 pt-2 print:hidden">
           <Button size="sm" variant="outline" onClick={() => window.print()}><Printer /> Imprimer</Button>
           <Button size="sm" variant="ghost" onClick={onClose}>Nouvelle vente</Button>
+          <Button size="sm" variant="ghost" className="ml-auto text-muted-foreground" onClick={async () => { if (await askCancelTicket(sale)) onClose(); }}><Undo2 /> Annuler le ticket</Button>
         </div>
       </CardBody>
     </Card>
@@ -213,16 +215,26 @@ function DayClose({ fairId }: { fairId?: string }) {
       <CardBody className="space-y-3 text-[14px]">
         <Field label="Jour" className="max-w-48 print:hidden"><DateInput value={date} onValueChange={(v) => v && setDate(v)} clearable={false} /></Field>
         <p className="font-medium">{fmtDate(date, 'EEEE d MMMM yyyy')}</p>
-        {sum.tickets === 0 ? <p className="text-muted-foreground">Aucun ticket ce jour.</p> : (
+        {sum.tickets === 0 && sum.refunds.length === 0 ? <p className="text-muted-foreground">Aucun ticket ce jour.</p> : (
           <>
             {sum.byMethod.map((m) => (
               <p key={m.method} className="flex justify-between"><span>{PAYMENT_LABEL[m.method]} ({m.count} ticket{m.count > 1 ? 's' : ''})</span><span className="font-mono">{money(m.totalCents)}</span></p>
             ))}
-            <p className="flex justify-between border-t pt-2 text-[16px] font-semibold"><span>Total ({sum.tickets} tickets, {sum.pieces} pièces)</span><span className="font-mono">{money(sum.totalCents)}</span></p>
+            {sum.refunds.length > 0 && <p className="text-[12.5px] text-muted-foreground">Dont rendu pour {sum.refunds.length} ticket{sum.refunds.length > 1 ? 's' : ''} d’un jour précédent annulé{sum.refunds.length > 1 ? 's' : ''} ce jour : −{money(sum.refunds.reduce((n, r) => n + r.totalCents, 0))} ({sum.refunds.map((r) => r.number).join(', ')})</p>}
+            <p className="flex justify-between border-t pt-2 text-[16px] font-semibold"><span>Total ({sum.tickets} ticket{sum.tickets > 1 ? 's' : ''}, {sum.pieces} pièce{sum.pieces > 1 ? 's' : ''})</span><span className="font-mono">{money(sum.totalCents)}</span></p>
             {sum.discountCents > 0 && <p className="text-[12.5px] text-muted-foreground">Dont remises accordées : {money(sum.discountCents)}</p>}
+            {sum.cancelled > 0 && <p className="text-[12.5px] text-muted-foreground">{sum.cancelled} ticket{sum.cancelled > 1 ? 's' : ''} annulé{sum.cancelled > 1 ? 's' : ''} ce jour, hors total.</p>}
           </>
         )}
       </CardBody>
+      {sum.sales.length > 0 && (
+        <>
+          <CardHeader title="Tickets du jour" icon={<Receipt />} description="Une erreur, une pièce rendue ? « … » › Annuler le ticket." className="border-t print:hidden" />
+          <CardBody className="divide-y p-0 print:hidden">
+            {sum.sales.map((t) => <TicketRow key={t.id} ticket={t} showDate={false} />)}
+          </CardBody>
+        </>
+      )}
     </Card>
   );
 }

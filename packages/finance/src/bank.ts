@@ -155,6 +155,37 @@ export function counterpartyOf(label: string): string {
 }
 
 // ------------------------------------------------------------------ rapprochement
+/** État de rapprochement d'une opération, tel qu'enregistré (sous-ensemble de la ligne de relevé). */
+export interface BankLinkState {
+  status: 'new' | 'matched' | 'ignored';
+  matchKind?: string;
+  invoiceId?: string;
+  expenseId?: string;
+  purchaseId?: string;
+  paymentAt?: string;
+}
+export type BankLinkedDoc = 'invoice' | 'expense' | 'purchase';
+
+/** Document vers lequel pointe une opération rapprochée (facture, dépense ou achat), s'il y en a un. */
+export function bankLinkTarget(line: BankLinkState): { kind: BankLinkedDoc; id: string } | undefined {
+  if (line.status !== 'matched') return undefined;
+  if (line.matchKind === 'invoice' && line.invoiceId) return { kind: 'invoice', id: line.invoiceId };
+  if (line.matchKind === 'expense' && line.expenseId) return { kind: 'expense', id: line.expenseId };
+  if (line.matchKind === 'purchase' && line.purchaseId) return { kind: 'purchase', id: line.purchaseId };
+  return undefined;
+}
+
+/**
+ * État lu de l'opération : rapprochée d'un document supprimé depuis, elle se lit « à traiter » (sans cible).
+ * Calcul à la lecture, rien n'est écrit : si la suppression est annulée (ou arrive d'un autre appareil
+ * dans le désordre), le rapprochement réapparaît tel quel.
+ */
+export function resolveBankLink<T extends BankLinkState>(line: T, isDeleted: (kind: BankLinkedDoc, id: string) => boolean): T {
+  const target = bankLinkTarget(line);
+  if (!target || !isDeleted(target.kind, target.id)) return line;
+  return { ...line, status: 'new', matchKind: undefined, invoiceId: undefined, expenseId: undefined, purchaseId: undefined, paymentAt: undefined };
+}
+
 export interface OpenInvoice { id: string; number: string; clientName: string; remainingCents: number; issuedAt: string }
 export interface KnownExpense { id: string; date: string; amountCents: number; supplier: string }
 export interface KnownPurchase { id: string; date: string; amountCents: number; supplier: string; number: string }

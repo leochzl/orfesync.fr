@@ -18,6 +18,67 @@ const CATEGORY_LABEL: Record<Model['category'], string> = {
   pendentif: 'Pendentif', broche: 'Broche', porte_cles: 'Porte-clés', autre: 'Autre',
 };
 
+type ShowcaseModel = ShowcasePayload['collections'][number]['models'][number];
+const collectionOf = (m: Pick<Model, 'collection'>) => m.collection?.trim() || 'Créations';
+
+/** Fiche publique d'un modèle : seulement les champs publiés (jamais prix pro, revient ni stock). */
+function modelEntry(m: Model, variants: Variant[], showPrices: boolean, photo?: string): ShowcaseModel {
+  const vs = variants.filter((v) => v.modelId === m.id && !v.deletedAt);
+  const prices = vs.map((v) => v.pricePublicCents).filter((c) => c > 0);
+  const metals = [...new Set(vs.filter((v) => v.metal).map((v) => finenessLabel(v.metal as Metal, v.fineness)))];
+  return {
+    id: m.id,
+    name: m.name,
+    category: CATEGORY_LABEL[m.category] ?? 'Autre',
+    ...(m.description ? { description: m.description.slice(0, 600) } : {}),
+    ...(photo ? { photo } : {}),
+    ...(showPrices && prices.length ? { priceFromCents: Math.min(...prices) } : {}),
+    ...(metals.length ? { materials: metals.join(', ') } : {}),
+  };
+}
+
+/** FNV-1a 32 bits, en hexadécimal : empreinte courte, stable d'un appareil à l'autre. */
+function hash(s: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
+/**
+ * Empreinte d'un modèle tel qu'il paraît sur la vitrine : nom, catégorie, collection, description, photo (son id),
+ * prix « à partir de » (si les prix sont affichés), matières ; « absent » s'il est supprimé ou archivé.
+ * Une synchro qui réécrit le modèle sans rien changer de visible garde la même empreinte.
+ */
+export function showcaseModelPrint(m: Model | undefined, variants: Variant[], showPrices: boolean): string {
+  if (!m || m.deletedAt || m.archived) return 'absent';
+  const photoId = m.photoBlobIds[0];
+  return hash(JSON.stringify([collectionOf(m), modelEntry(m, variants, showPrices, photoId)]));
+}
+
+/** Empreintes des modèles choisis, à enregistrer au moment de publier. */
+export function showcaseModelPrints(models: Model[], variants: Variant[], o: Pick<ShowcaseOptions, 'modelIds' | 'showPrices'>): Record<string, string> {
+  const byId = new Map(models.map((m) => [m.id, m]));
+  return Object.fromEntries(o.modelIds.map((id) => [id, showcaseModelPrint(byId.get(id), variants, o.showPrices)]));
+}
+
+/**
+ * Nombre de modèles publiés dont le contenu visible a changé depuis la publication. Sans empreintes enregistrées
+ * (vitrine publiée avant leur ajout), repli sur la date de mise à jour, jusqu'à la prochaine publication.
+ */
+export function changedShowcaseModels(
+  models: Model[],
+  variants: Variant[],
+  s: Pick<NonNullable<Workshop['showcase']>, 'modelIds' | 'showPrices' | 'publishedAt' | 'modelPrints'>,
+): number {
+  if (!s.publishedAt) return 0;
+  const byId = new Map(models.map((m) => [m.id, m]));
+  if (!s.modelPrints) return models.filter((m) => s.modelIds.includes(m.id) && m.updatedAt > s.publishedAt!).length;
+  return s.modelIds.filter((id) => s.modelPrints![id] !== showcaseModelPrint(byId.get(id), variants, s.showPrices)).length;
+}
+
 /**
  * Contenu de la vitrine publique (docs/8_SITE_SCENE_3D.md §7) : seulement ce que l'atelier a choisi.
  * Jamais de prix pro ou de revient, de stock, de client, d'adresse (la ville seule).
@@ -32,21 +93,10 @@ export function buildShowcasePayload(
   const byCollection = new Map<string, ShowcasePayload['collections'][number]['models']>();
   for (const m of data.models) {
     if (!chosen.has(m.id) || m.deletedAt || m.archived) continue;
-    const vs = data.variants.filter((v) => v.modelId === m.id && !v.deletedAt);
-    const prices = vs.map((v) => v.pricePublicCents).filter((c) => c > 0);
-    const metals = [...new Set(vs.filter((v) => v.metal).map((v) => finenessLabel(v.metal as Metal, v.fineness)))];
     const photoId = m.photoBlobIds[0];
-    const key = m.collection?.trim() || 'Créations';
+    const key = collectionOf(m);
     const list = byCollection.get(key) ?? [];
-    list.push({
-      id: m.id,
-      name: m.name,
-      category: CATEGORY_LABEL[m.category] ?? 'Autre',
-      ...(m.description ? { description: m.description.slice(0, 600) } : {}),
-      ...(photoId && o.photos?.[photoId] ? { photo: o.photos[photoId] } : {}),
-      ...(o.showPrices && prices.length ? { priceFromCents: Math.min(...prices) } : {}),
-      ...(metals.length ? { materials: metals.join(', ') } : {}),
-    });
+    list.push(modelEntry(m, data.variants, o.showPrices, photoId && o.photos?.[photoId] ? o.photos[photoId] : undefined));
     byCollection.set(key, list);
   }
   return {

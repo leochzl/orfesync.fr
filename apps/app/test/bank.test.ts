@@ -7,7 +7,7 @@ import { saveWorkshop } from '@/lib/domain/workshop';
 import { saveClient } from '@/lib/domain/clients';
 import { issueDocument, saveDraft } from '@/lib/domain/invoices';
 import { recettes } from '@/lib/domain/accounting';
-import { applyProposal, ignoreLine, importStatement, linkExpense, proposals, undoLine } from '@/lib/domain/bank';
+import { applyProposal, ignoreLine, importStatement, linkExpense, liveBankLines, pendingCount, proposals, undoLine } from '@/lib/domain/bank';
 
 let store: LocalStore;
 let n = 0;
@@ -61,5 +61,30 @@ describe('relevé bancaire', () => {
     expect(store.get('invoices', d.id)!.payments).toHaveLength(0);
     expect(store.get('invoices', d.id)!.status).toBe('issued');
     expect(store.get('bankLines', vir.id)!.status).toBe('new');
+  });
+});
+
+describe('dépense supprimée alors qu’elle était rapprochée', () => {
+  it('l’opération se lit « à traiter », et redevient rapprochée si la suppression est annulée', async () => {
+    await importStatement(store, parseBankStatement('Date;Libellé;Montant\n16/12/2026;CB LA POSTE 15/12;-8,90\n'));
+    const line = store.all('bankLines')[0]!;
+    const e = await store.insert('expenses', { date: '2026-12-16', supplier: 'La Poste', label: 'Envoi', category: 'transport', amountCents: 890, method: 'card' });
+    await linkExpense(store, line, e.id);
+    expect(liveBankLines(store)[0]!.status).toBe('matched');
+    expect(pendingCount(store)).toBe(0);
+
+    await store.remove('expenses', e.id);
+    const live = liveBankLines(store)[0]!;
+    expect(live).toMatchObject({ status: 'new', expenseId: undefined });
+    expect(pendingCount(store)).toBe(1);
+    // Rien n'est écrit : la ligne stockée garde son rapprochement.
+    expect(store.get('bankLines', line.id)).toMatchObject({ status: 'matched', expenseId: e.id });
+    // L'opération se rapproche d'une autre dépense ; l'ancien lien ne traîne pas.
+    expect(proposals(store, liveBankLines(store)).get(line.id)).toMatchObject({ kind: 'new_expense' });
+
+    // « Annuler » de la suppression : le rapprochement revient.
+    await store.update('expenses', e.id, { deletedAt: undefined });
+    expect(liveBankLines(store)[0]).toMatchObject({ status: 'matched', expenseId: e.id });
+    expect(pendingCount(store)).toBe(0);
   });
 });

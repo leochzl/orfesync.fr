@@ -12,6 +12,7 @@ import { activeDeclarations, consignmentState } from '@orfesync/consignment';
 import { consignmentTodo, type ConsignmentTodo } from '@/lib/domain/consignments';
 import { formatGrams } from '@orfesync/metals';
 import { db } from '@/lib/data';
+import { liveBankLines } from '@/lib/domain/bank';
 import { useTable, useWorkshop } from '@/lib/hooks';
 import { useMetalPrices } from '@/lib/prices';
 import { recettes } from '@/lib/domain/accounting';
@@ -62,6 +63,7 @@ function Today() {
   const pieces = useTable('pieces');
   const locations = useTable('locations');
   const bankLines = useTable('bankLines');
+  const expenses = useTable('expenses');
   const meltBatches = useTable('meltBatches');
   const productionBatches = useTable('productionBatches');
   const { byMetal } = useMetalPrices();
@@ -199,7 +201,7 @@ function Today() {
       out.push({ key: 'urssaf', tone: urssaf.daysLeft <= 7 ? 'danger' : 'warning', theme: 'compta', icon: <CalendarClock />, title: `Déclarer ${urssaf.label} à l’URSSAF`, sub: 'Le montant est prêt dans Ma compta.', href: '/compta?onglet=urssaf', when: `avant le ${fmtDate(urssaf.deadline, 'd MMM')}`, rank: urssaf.daysLeft <= 7 ? 1 : 4 });
     }
     if (!hidden.has('compta')) {
-      const live = bankLines.filter((l) => !l.deletedAt);
+      const live = liveBankLines(db(), bankLines);
       const pending = live.filter((l) => l.status === 'new').length;
       const last = live.reduce<string | undefined>((m, l) => (!m || l.date > m ? l.date : m), undefined);
       if (pending) out.push({ key: 'bank', tone: 'info', theme: 'compta', icon: <Landmark />, title: `Classer ${pending} opération${pending > 1 ? 's' : ''} du relevé`, sub: 'Paiements de factures, dépenses, versements : validez les propositions.', href: '/compta?onglet=releve', rank: 6 });
@@ -218,7 +220,7 @@ function Today() {
     const draftMelts = hidden.has('fontes') ? 0 : live(meltBatches).filter((b) => b.status === 'draft').length;
     if (draftMelts) out.push({ key: 'melts', tone: 'info', theme: 'atelier', icon: <Hammer />, title: `Valider ${draftMelts} fonte${draftMelts > 1 ? 's' : ''}`, sub: 'En brouillon : rien n’est encore écrit au journal ni au livre de police.', href: '/fontes?statut=brouillon', rank: 5 });
     return out.sort((a, b) => a.rank - b.rank);
-  }, [invoices, consignments, orders, alerts, materials, urssaf, hidden, clientName, today, w, byMetal, bankLines, kpi.missing, kpi.toLabel, productionBatches, meltBatches, fairs]);
+  }, [invoices, consignments, orders, alerts, materials, urssaf, hidden, clientName, today, w, byMetal, bankLines, expenses, kpi.missing, kpi.toLabel, productionBatches, meltBatches, fairs]);
   const [theme, setTheme] = useUrlParam<Theme | 'tout'>('theme', 'tout');
   const [unfolded, setUnfolded] = useState(false);
   const themeCounts = useMemo(() => {

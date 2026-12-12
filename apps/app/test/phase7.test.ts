@@ -7,7 +7,7 @@ import { materialStock } from '@orfesync/stock';
 import { buildContext, checkAgainstStore, commitImport, eshopExportRows, existingKeys, exportContext, exportRecords, undoImport } from '@/lib/domain/import';
 import { pieceStates } from '@/lib/domain/pieces';
 import { eshopModels, markSent, setOnline } from '@/lib/domain/eshop';
-import { buildShowcasePayload } from '@/lib/domain/showcase';
+import { buildShowcasePayload, changedShowcaseModels, showcaseModelPrint, showcaseModelPrints } from '@/lib/domain/showcase';
 
 const base = { createdAt: '', updatedAt: '', hlc: '', deviceId: 'd' };
 
@@ -102,6 +102,34 @@ describe('vitrine', () => {
     const p = buildShowcasePayload({ raisonSociale: 'A', address: {} }, { models, variants, outlets: [] }, { modelIds: ['m1'], showPrices: false, customRequests: false });
     expect(p.collections[0]!.models[0]!.priceFromCents).toBeUndefined();
     expect(p.collections[0]!.name).toBe('Liens');
+  });
+  it('empreinte : seuls les changements visibles comptent', () => {
+    const m1 = models[0]!;
+    const ref = showcaseModelPrint(m1, variants, true);
+    // Synchro sans changement : nouvelle date, même empreinte.
+    expect(showcaseModelPrint({ ...m1, updatedAt: '2027-01-01T00:00:00Z', hlc: 'x', laborMinutes: 45 }, variants, true)).toBe(ref);
+    // Champs publiés : nom, description, photo, collection, prix public, matière, archivage.
+    expect(showcaseModelPrint({ ...m1, name: 'Triple lien doré' }, variants, true)).not.toBe(ref);
+    expect(showcaseModelPrint({ ...m1, description: 'Nouveau' }, variants, true)).not.toBe(ref);
+    expect(showcaseModelPrint({ ...m1, photoBlobIds: ['b2'] }, variants, true)).not.toBe(ref);
+    expect(showcaseModelPrint({ ...m1, collection: 'Été' }, variants, true)).not.toBe(ref);
+    expect(showcaseModelPrint(m1, variants.map((v) => (v.id === 'v1' ? { ...v, pricePublicCents: 7500 } : v)), true)).not.toBe(ref);
+    expect(showcaseModelPrint(m1, variants.map((v) => (v.id === 'v1' ? { ...v, priceProCents: 1 } : v)), true)).toBe(ref);
+    expect(showcaseModelPrint({ ...m1, archived: true }, variants, true)).toBe('absent');
+    expect(showcaseModelPrint(undefined, variants, true)).toBe('absent');
+    // Prix masqués : un changement de prix ne se voit pas.
+    expect(showcaseModelPrint(m1, variants.map((v) => ({ ...v, pricePublicCents: v.pricePublicCents + 100 })), false)).toBe(showcaseModelPrint(m1, variants, false));
+  });
+  it('modèles modifiés depuis la publication : par empreinte, repli sur la date sans empreinte', () => {
+    const publishedAt = '2026-12-01T00:00:00Z';
+    const modelPrints = showcaseModelPrints(models, variants, { modelIds: ['m1'], showPrices: true });
+    const s = { modelIds: ['m1'], showPrices: true, publishedAt, modelPrints };
+    const touched = models.map((m) => ({ ...m, updatedAt: '2026-12-10T00:00:00Z' }));
+    expect(changedShowcaseModels(touched, variants, s)).toBe(0);
+    expect(changedShowcaseModels(touched.map((m) => ({ ...m, name: m.name + ' !' })), variants, s)).toBe(1);
+    expect(changedShowcaseModels([], variants, s)).toBe(1);
+    expect(changedShowcaseModels(touched, variants, { ...s, modelPrints: undefined })).toBe(1);
+    expect(changedShowcaseModels(touched, variants, { ...s, publishedAt: undefined })).toBe(0);
   });
   it('slug et contrôle du contenu', () => {
     expect(slugify('Atelier des Lices — Rennes')).toBe('atelier-des-lices-rennes');

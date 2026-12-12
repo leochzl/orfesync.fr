@@ -13,7 +13,7 @@ import type { BankLine, Expense } from '@orfesync/db-local';
 import { db } from '@/lib/data';
 import { useTable, useWorkshop } from '@/lib/hooks';
 import { EXPENSE_CATEGORY_LABEL } from '@/lib/domain/accounting';
-import { applyProposal, ignoreLine, importStatement, linkExpense, linkInvoice, matchContext, proposals, undoLine } from '@/lib/domain/bank';
+import { applyProposal, ignoreLine, importStatement, linkExpense, linkInvoice, liveBankLines, matchContext, proposals, undoLine } from '@/lib/domain/bank';
 import { BANK_GUIDES, bankGuide } from '@/lib/domain/bank-guides';
 import { saveWorkshop } from '@/lib/domain/workshop';
 import { Button } from '@/components/ui/button';
@@ -60,7 +60,8 @@ export function BankTab({ year }: { year: number }) {
   const [expenseFor, setExpenseFor] = useState<{ line: BankLine; initial: Partial<Expense> } | null>(null);
   const [invoiceFor, setInvoiceFor] = useState<BankLine | null>(null);
 
-  const lines = useMemo(() => all.filter((l) => !l.deletedAt && l.date.startsWith(String(year))).sort((a, b) => b.date.localeCompare(a.date)), [all, year]);
+  // Lecture « vivante » : une opération rapprochée d'une dépense supprimée depuis revient « à traiter ».
+  const lines = useMemo(() => liveBankLines(db(), all.filter((l) => l.date.startsWith(String(year)))).sort((a, b) => b.date.localeCompare(a.date)), [all, year, invoices, expenses, purchases]); // eslint-disable-line react-hooks/exhaustive-deps
   const props = useMemo(() => proposals(db(), lines), [lines, invoices, expenses, purchases]); // eslint-disable-line react-hooks/exhaustive-deps
   const counts = useMemo(() => ({ 'a-traiter': lines.filter((l) => l.status === 'new').length, rapprochees: lines.filter((l) => l.status === 'matched').length, ignorees: lines.filter((l) => l.status === 'ignored').length, tout: lines.length }), [lines]);
   const status = FILTER_STATUS[filter] ?? null;
