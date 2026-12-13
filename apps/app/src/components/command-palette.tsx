@@ -3,9 +3,7 @@ import { Command } from 'cmdk';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { Dialog as D } from 'radix-ui';
-import {
-  BookLock, BookOpen, ClipboardList, FilePlus2, Flame, Gem, Globe, Hammer, Landmark, LifeBuoy, MessageCircle, Package, PackagePlus, Printer, Receipt, ScanLine, Settings,
-  Shapes, ShoppingBag, Store, Sun, Tent, User, Users, Wallet, ShoppingCart } from 'lucide-react';
+import { BookLock, BookOpen, ClipboardList, FilePlus2, Flame, Gem, Globe, Hammer, Landmark, LifeBuoy, MessageCircle, Package, PackagePlus, Printer, Receipt, ScanLine, Settings, Shapes, ShoppingBag, Store, Sun, Tent, User, Users, Wallet, ShoppingCart, Truck } from 'lucide-react';
 import { matches } from '@/components/ui/search-input';
 import { SETTINGS_ITEMS, settingsHref } from '@/features/settings/sections';
 import { searchArticles } from '@orfesync/help';

@@ -86,6 +86,16 @@ export function PurchaseForm({ kind }: { kind: PurchaseKind }) {
     const { id: _i, createdAt: _c, updatedAt: _u, hlc: _h, deviceId: _d, deletedAt: _x, ...rest } = c;
     setCp({ ...rest, address: rest.address ?? {} });
   };
+  // Arrivée depuis une fiche fournisseur ou vendeur : `?contrepartie=` la choisit d'office.
+  const presetCp = kind !== 'client_material' ? params.get('contrepartie') : null;
+  const presetCpDone = useRef(false);
+  useEffect(() => {
+    if (presetCpDone.current || !presetCp) return;
+    const c = counterparties.find((x) => x.id === presetCp);
+    if (!c || c.kind !== CP_KIND[kind]) return;
+    presetCpDone.current = true;
+    pickCp(c.id);
+  }, [presetCp, counterparties]); // eslint-disable-line react-hooks/exhaustive-deps
   // Arrivée depuis une commande : la cliente est déjà choisie.
   const presetDone = useRef(false);
   useEffect(() => {

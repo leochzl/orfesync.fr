@@ -64,7 +64,7 @@ function PurchaseSheet() {
         <BackToList href="/achats" label="Achats & récupérations" className="" />
         <PageHeader
           title={<span className="font-mono">{purchase.number}</span>}
-          description={<span className="inline-flex flex-wrap items-center gap-2">{PURCHASE_KIND_LABEL[purchase.kind]} · {fmtDate(purchase.at, 'd MMMM yyyy')}{cpName && <> · <Link href={`/achats?contrepartie=${purchase.counterpartyId}`} className="text-primary-strong underline-offset-4 hover:underline" title="Tous les achats de cette contrepartie">{cpName}</Link></>}{purchase.cancelledAt && <StatusPill tone="danger">Annulé</StatusPill>}</span>}
+          description={<span className="inline-flex flex-wrap items-center gap-2">{PURCHASE_KIND_LABEL[purchase.kind]} · {fmtDate(purchase.at, 'd MMMM yyyy')}{cpName && <> · <Link href={cp && (cp.kind === 'supplier' || cp.kind === 'individual') ? `/fournisseurs/fiche?id=${cp.id}` : `/achats?contrepartie=${purchase.counterpartyId}`} className="text-primary-strong underline-offset-4 hover:underline" title={cp?.kind === 'supplier' ? 'Fiche du fournisseur' : cp?.kind === 'individual' ? 'Fiche du vendeur' : 'Tous les achats de cette contrepartie'}>{cpName}</Link></>}{purchase.cancelledAt && <StatusPill tone="danger">Annulé</StatusPill>}</span>}
           actions={<>
             <Button onClick={downloadPdf} disabled={pdfBusy}>{pdfBusy ? <Loader2 className="animate-spin" /> : <FileDown />} Télécharger le PDF</Button>
             <Button variant="outline" onClick={() => window.print()}><Printer /> Imprimer le {purchase.kind === 'client_material' ? 'bon' : 'reçu'}</Button>

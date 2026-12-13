@@ -74,6 +74,17 @@ Une section ouverte **pour la première fois** dit en une phrase à quoi elle se
 - Actions principales visibles, actions rares ou destructrices dans un menu « … ».
 - Retour à la liste qui garde ses filtres : la liste appelle `useRememberList('/achats')` (mémoire de l'onglet du navigateur, rien ne sort de l'appareil), la fiche affiche `<BackToList path="/achats" label="Achats" />`.
 
+## 7. Fournisseurs (2026-12-13)
+
+Demandé par Léo le 2026-12-13 : il n'y avait aucun écran pour les contreparties des achats (créées au passage d'un achat ou par l'import).
+
+- **Où** : menu Atelier › Fournisseurs (`/fournisseurs`, fiche `/fournisseurs/fiche?id=`), ⌘K, lien depuis le nom sur la fiche d'un achat. L'import « Fournisseurs » y mène.
+- **Liste** : pastilles Fournisseurs / Vendeurs particuliers (`?type=`), recherche (nom, e-mail, téléphone, ville, n° de pièce d'identité), tri (nom, dernier achat, total), barre collée en haut ; tableau : contact, ville, achats, dépenses à son nom (fournisseurs), total, dernier achat ; pied : nombre et total acheté.
+- **Fiche** : chiffres (achats → liste Achats filtrée, total acheté hors achats annulés, dépenses à son nom, dernier achat), coordonnées, 20 derniers achats, dépenses saisies dans Ma compta au même nom (hors dépenses nées d'un achat, déjà comptées) ; « Nouvel achat » / « Nouveau rachat » arrive avec la contrepartie choisie (`/achats/nouveau?type=…&contrepartie=`).
+- **Modifier** : nom, prénom (particulier), e-mail, téléphone, adresse, pièce d'identité (particulier). Le livre de police n'est pas touché : chaque écriture garde une copie figée de la contrepartie au jour de l'achat.
+- **Supprimer** (« … ») : seulement une fiche sans achat ni mouvement, avec « Annuler » ; sinon message (« 3 achats y sont rattachés : la fiche reste »).
+- Pas de fusion de doublons : les mouvements du journal, immuables, gardent leur contrepartie. À reconsidérer si le besoin se présente.
+
 ## 6. Ce qui a changé, section par section
 
 Passe du 2026-12-12. Rien encore essayé en navigateur réel (iPad, téléphone, caméra) ni avec Juliette.

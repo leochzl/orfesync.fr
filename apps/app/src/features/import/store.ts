@@ -30,7 +30,7 @@ export const ENTITY_ROUTE: Record<ImportTable, string> = {
   materials: '/matieres',
   clients: '/clients',
   expenses: '/compta?onglet=depenses',
-  suppliers: '/achats',
+  suppliers: '/fournisseurs',
   eshopOrders: '/boutique',
   orders: '/commandes',
   invoices: '/factures',
