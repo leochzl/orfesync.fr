@@ -16,7 +16,7 @@ export const dynamic = 'force-dynamic';
  * empreinte du destinataire (jamais l'adresse ni le contenu).
  * Format de la requête = `MailPayload` (src/lib/domain/outbox.ts).
  */
-type Template = 'invoice' | 'receipt' | 'reminder' | 'order' | 'consignment' | 'consignment_reminder' | 'consignment_statement' | 'certificate';
+type Template = 'invoice' | 'receipt' | 'reminder' | 'order' | 'consignment' | 'consignment_reminder' | 'consignment_statement' | 'stand_statement' | 'certificate';
 /** Par type : destinataire par défaut, libellé au-dessus du titre, surface (utm_source du lien parrainé). */
 const TEMPLATES: Record<Template, { audience: 'client' | 'pro'; eyebrow: string; source: string }> = {
   invoice: { audience: 'client', eyebrow: 'Document', source: 'facture' },
@@ -26,6 +26,7 @@ const TEMPLATES: Record<Template, { audience: 'client' | 'pro'; eyebrow: string;
   consignment: { audience: 'pro', eyebrow: 'Bon de dépôt', source: 'bon-de-depot' },
   consignment_reminder: { audience: 'pro', eyebrow: 'Échéance du dépôt', source: 'rappel-depot' },
   consignment_statement: { audience: 'pro', eyebrow: 'Relevé de dépôt', source: 'releve-depot' },
+  stand_statement: { audience: 'pro', eyebrow: 'Relevé de stand partagé', source: 'releve-stand' },
   certificate: { audience: 'client', eyebrow: 'Certificat d’authenticité', source: 'certificat' },
 };
 const isTemplate = (t: string): t is Template => Object.hasOwn(TEMPLATES, t);

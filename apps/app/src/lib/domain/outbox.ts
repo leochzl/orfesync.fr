@@ -5,7 +5,7 @@
  *
  *   store.insert('outbox', { kind: 'email', status: 'pending', attempts: 0, payload: {
  *     template: 'invoice' | 'receipt' | 'reminder' | 'order'      // type journalisé côté serveur (email_log.kind)
- *             | 'consignment' | 'consignment_reminder' | 'consignment_statement' | 'certificate',
+ *             | 'consignment' | 'consignment_reminder' | 'consignment_statement' | 'stand_statement' | 'certificate',
  *     to: 'cliente@exemple.fr',
  *     subject: 'Votre facture F-A-2026-0007',
  *     title?: 'Votre facture',                // titre affiché dans l'e-mail (défaut : subject)
@@ -34,7 +34,7 @@ import { markSent } from './invoices';
 import { DEMO_BLOCKED, isDemo } from '@/lib/demo/mode';
 import { workshopName } from './workshop';
 
-export type MailTemplate = 'invoice' | 'receipt' | 'reminder' | 'order' | 'consignment' | 'consignment_reminder' | 'consignment_statement' | 'certificate';
+export type MailTemplate = 'invoice' | 'receipt' | 'reminder' | 'order' | 'consignment' | 'consignment_reminder' | 'consignment_statement' | 'stand_statement' | 'certificate';
 export interface MailBrand { name: string; accent?: string; poweredBy?: boolean }
 export interface MailPayload {
   template: MailTemplate;

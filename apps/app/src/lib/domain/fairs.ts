@@ -5,6 +5,7 @@ import { ensureBaseLocations, journal, writeMovements } from './journal';
 import { recordRegistry } from './registry';
 import { nextDocNumber } from './numbering';
 import { isAvailable, pieceCtx, pieceMove } from './consignments';
+import { workshopFeesCents } from './stand';
 
 export const FAIR_STATUS_LABEL: Record<Fair['status'], string> = {
   planned: 'À préparer',
@@ -111,7 +112,8 @@ export function fairReport(store: LocalStore, fair: Fair): FairSummary {
   }
   return fairSummary({
     sales: sales.flatMap((s) => splitTotal(s.lines.map((l) => l.priceCents), s.totalCents).map((priceCents, i) => ({ pieceId: s.lines[i]!.pieceId, priceCents, method: s.method }))),
-    fees: fair.fees,
+    // Stand partagé : seule la part de l'atelier (docs/14_STAND_PARTAGE.md §8).
+    fees: [{ amountCents: workshopFeesCents(store, fair) }],
     costByPiece,
     modelOf: (pid) => modelOf.get(pid),
   });

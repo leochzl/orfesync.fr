@@ -6,7 +6,7 @@ import { reverseInBatch } from './materials';
 import { recordRegistry } from './registry';
 import { nextDocNumber } from './numbering';
 import { currentStatus, pieceCtx, pieceMove } from './consignments';
-import { splitTotal } from './fairs';
+import { splitProrata } from '@orfesync/consignment';
 
 export const PAYMENT_LABEL: Record<PaymentMethod, string> = {
   cash: 'Espèces',
@@ -37,6 +37,26 @@ export interface CartLine {
   priceCents: number;
 }
 
+/** Ligne d'une partenaire du stand (docs/14_STAND_PARTAGE.md §4) : pièce de sa liste (`itemId`) ou vente libre. */
+export interface PartnerCartLine {
+  partnerId: string;
+  itemId?: string;
+  label: string;
+  priceCents: number;
+}
+
+/** Montant réellement encaissé par le ticket (lignes de l'atelier + lignes des partenaires). */
+export const paidCents = (s: Pick<PosSale, 'totalCents' | 'partnerTotalCents'>) => s.totalCents + (s.partnerTotalCents ?? 0);
+/** Remise totale du ticket (part de l'atelier + part des partenaires). */
+export const ticketDiscountCents = (s: Pick<PosSale, 'discountCents' | 'partnerLines'>) => s.discountCents + (s.partnerLines ?? []).reduce((n, l) => n + l.priceCents - l.netCents, 0);
+/** Libellés des lignes du ticket (atelier puis partenaires). */
+export const ticketLabels = (s: Pick<PosSale, 'lines' | 'partnerLines'>) => [...s.lines.map((l) => l.label), ...(s.partnerLines ?? []).map((l) => l.label)];
+
+/** Quantité déjà vendue d'une pièce de partenaire (tickets non annulés du salon). */
+export function partnerItemSold(store: LocalStore, fairId: string, itemId: string): number {
+  return store.all('posSales').filter((s) => s.fairId === fairId && !s.deletedAt && !s.cancelledAt).reduce((n, s) => n + (s.partnerLines ?? []).filter((l) => l.itemId === itemId).length, 0);
+}
+
 /**
  * Encaissement : ticket numéroté, mouvement `sale` par pièce (emplacement actuel → hors stock, prix après remise
  * réparti au prorata) et écritures du livre de police, dans un seul lot. Ticket par e-mail : mis en file `outbox`.
@@ -45,22 +65,47 @@ export async function recordPosSale(
   store: LocalStore,
   input: {
     fairId?: string; lines: CartLine[]; discountCents: number; method: PaymentMethod; receiptEmail?: string;
+    /** Stand partagé : ventes des partenaires, encaissées pour leur compte (ni stock, ni livre de police, ni recettes). */
+    partnerLines?: PartnerCartLine[];
     /** Vente en ligne importée (docs/11_ESHOP.md) : date de la commande, n° de commande, acheteur. */
     eshop?: { at: string; ref: string; buyerName?: string; keys?: string[] };
   },
 ): Promise<PosSale> {
-  if (!input.lines.length) throw new Error('Panier vide.');
+  const partnerLines = input.partnerLines ?? [];
+  if (!input.lines.length && !partnerLines.length) throw new Error('Panier vide.');
   const fair = input.fairId ? store.get('fairs', input.fairId) : undefined;
+  if (partnerLines.length) {
+    if (!fair) throw new Error('Les ventes des partenaires s’encaissent dans la caisse d’un salon.');
+    const taken = new Map<string, number>();
+    for (const l of partnerLines) {
+      const partner = fair.partners?.find((p) => p.id === l.partnerId);
+      if (!partner) throw new Error('Partenaire inconnue sur ce stand.');
+      if (!Number.isInteger(l.priceCents) || l.priceCents < 0) throw new Error('Prix invalide.');
+      if (!l.itemId) continue;
+      const item = partner.items.find((i) => i.id === l.itemId);
+      if (!item) throw new Error(`Pièce de ${partner.name} introuvable.`);
+      const n = (taken.get(item.id) ?? 0) + 1;
+      taken.set(item.id, n);
+      if (partnerItemSold(store, fair.id, item.id) + n > item.qty) throw new Error(`${item.label} (${partner.name}) : plus aucune en stock sur le stand.`);
+    }
+  }
   const pieces = input.lines.map((l) => store.get('pieces', l.pieceId));
   pieces.forEach((p, i) => {
     if (!p) throw new Error(`Pièce introuvable (${input.lines[i]!.pieceId}).`);
     const err = canSell(store, p, fair?.locationId);
     if (err) throw new Error(err);
   });
+  // La remise du ticket se répartit au prorata sur toutes les lignes (atelier et partenaires).
+  const allPrices = [...input.lines.map((l) => l.priceCents), ...partnerLines.map((l) => l.priceCents)];
+  const subtotalAll = allPrices.reduce((s, p) => s + p, 0);
+  const discountAll = Math.max(0, Math.min(subtotalAll, Math.round(input.discountCents)));
+  const allShares = splitProrata(allPrices, subtotalAll - discountAll);
+  const shares = allShares.slice(0, input.lines.length);
+  const partnerShares = allShares.slice(input.lines.length);
   const subtotal = input.lines.reduce((s, l) => s + l.priceCents, 0);
-  const discount = Math.max(0, Math.min(subtotal, Math.round(input.discountCents)));
-  const total = subtotal - discount;
-  const shares = splitTotal(input.lines.map((l) => l.priceCents), total);
+  const total = shares.reduce((s, p) => s + p, 0);
+  const discount = subtotal - total;
+  const partnerTotal = partnerShares.reduce((s, p) => s + p, 0);
   const now = input.eshop?.at ?? new Date().toISOString();
   const all = journal(store);
   const number = nextDocNumber(store, 'TIC', new Date(now));
@@ -92,6 +137,7 @@ export async function recordPosSale(
       method: input.method,
       ...(input.receiptEmail ? { receiptEmail: input.receiptEmail.trim() } : {}),
       movementIds: moves.map((m) => m.id),
+      ...(partnerLines.length ? { partnerLines: partnerLines.map((l, i) => ({ partnerId: l.partnerId, ...(l.itemId ? { itemId: l.itemId } : {}), label: l.label.trim() || 'Vente libre', priceCents: l.priceCents, netCents: partnerShares[i]! })), partnerTotalCents: partnerTotal } : {}),
       ...(input.eshop ? { channel: 'eshop', externalRef: input.eshop.ref, ...(input.eshop.buyerName ? { buyerName: input.eshop.buyerName } : {}), ...(input.eshop.keys ? { externalKeys: input.eshop.keys } : {}) } : {}),
     } as never);
     if (fair && fair.status !== 'running' && fair.status !== 'closed') b.update('fairs', fair.id, { status: 'running' });
@@ -105,16 +151,29 @@ export function receiptText(store: LocalStore, s: PosSale): { subject: string; t
   const w = store.get('workshop', 'workshop');
   const name = workshopName(w);
   const lines = s.lines.map((l) => `${l.label} … ${eur(l.priceCents)}`);
+  // Stand partagé : lignes groupées par créatrice, avec la mention d'encaissement pour son compte (formulation à faire valider).
+  const fair = s.fairId ? store.get('fairs', s.fairId) : undefined;
+  const groups = new Map<string, NonNullable<PosSale['partnerLines']>>();
+  for (const l of s.partnerLines ?? []) groups.set(l.partnerId, [...(groups.get(l.partnerId) ?? []), l]);
+  const partnerBlocks = [...groups.entries()].flatMap(([pid, ls]) => {
+    const p = fair?.partners?.find((x) => x.id === pid);
+    const who = p?.name ?? 'Créatrice partenaire';
+    return ['', `${who}${p?.siret ? ` (SIRET ${p.siret})` : ''} — encaissé par ${name} pour le compte de ${who}`, ...ls.map((l) => `${l.label} … ${eur(l.priceCents)}`)];
+  });
+  const discount = ticketDiscountCents(s);
   const text = [
     `${name}`,
     `Ticket ${s.number} — ${new Date(s.at).toLocaleString('fr-FR')}`,
     '',
+    ...(partnerBlocks.length && lines.length ? [name] : []),
     ...lines,
-    ...(s.discountCents ? [`Remise … −${eur(s.discountCents)}`] : []),
-    `Total … ${eur(s.totalCents)}`,
+    ...partnerBlocks,
+    ...(partnerBlocks.length ? [''] : []),
+    ...(discount ? [`Remise … −${eur(discount)}`] : []),
+    `Total … ${eur(paidCents(s))}`,
     `Réglé par : ${PAYMENT_LABEL[s.method].toLowerCase()}`,
     '',
-    'Merci ! Une facture peut vous être remise sur demande.',
+    partnerBlocks.length ? 'Merci ! Une facture peut vous être remise sur demande par chaque créatrice, pour ses pièces.' : 'Merci ! Une facture peut vous être remise sur demande.',
   ].join('\n');
   return { subject: `Votre ticket ${s.number} — ${name}`, text };
 }
@@ -146,23 +205,41 @@ export function daySummary(sales: PosSale[], date: string, fairId?: string) {
   const cancelledToday = (s: PosSale) => !!s.cancelledAt && localDay(s.cancelledAt) === date;
   const day = all.filter((s) => !cancelledToday(s));
   const refunds = mine.filter((s) => cancelledToday(s) && localDay(s.at) !== date);
+  // Montants encaissés (ce qui est dans la caisse et sur le terminal), ventes des partenaires comprises.
   const byMethod = new Map<PaymentMethod, { count: number; totalCents: number }>();
+  /** Stand partagé : part de chaque partenaire, par mode (« Espèces : 640 € dont Léa 180 € »). */
+  const partners = new Map<string, { totalCents: number; byMethod: Partial<Record<PaymentMethod, number>> }>();
+  const addPartners = (s: PosSale, sign: 1 | -1) => {
+    for (const l of s.partnerLines ?? []) {
+      const p = partners.get(l.partnerId) ?? { totalCents: 0, byMethod: {} };
+      p.totalCents += sign * l.netCents;
+      p.byMethod[s.method] = (p.byMethod[s.method] ?? 0) + sign * l.netCents;
+      partners.set(l.partnerId, p);
+    }
+  };
   for (const s of day) {
     const m = byMethod.get(s.method) ?? { count: 0, totalCents: 0 };
     m.count++;
-    m.totalCents += s.totalCents;
+    m.totalCents += paidCents(s);
     byMethod.set(s.method, m);
+    addPartners(s, 1);
   }
   for (const s of refunds) {
     const m = byMethod.get(s.method) ?? { count: 0, totalCents: 0 };
-    m.totalCents -= s.totalCents;
+    m.totalCents -= paidCents(s);
     byMethod.set(s.method, m);
+    addPartners(s, -1);
   }
+  const totalCents = day.reduce((n, s) => n + paidCents(s), 0) - refunds.reduce((n, s) => n + paidCents(s), 0);
+  const partnersCents = [...partners.values()].reduce((n, p) => n + p.totalCents, 0);
   return {
     tickets: day.length,
-    pieces: day.reduce((n, s) => n + s.lines.length, 0),
-    totalCents: day.reduce((n, s) => n + s.totalCents, 0) - refunds.reduce((n, s) => n + s.totalCents, 0),
-    discountCents: day.reduce((n, s) => n + s.discountCents, 0),
+    pieces: day.reduce((n, s) => n + s.lines.length + (s.partnerLines?.length ?? 0), 0),
+    totalCents,
+    /** Part de l'atelier (recettes) ; le reste revient aux partenaires. */
+    mineCents: totalCents - partnersCents,
+    partners,
+    discountCents: day.reduce((n, s) => n + ticketDiscountCents(s), 0),
     byMethod: [...byMethod.entries()].map(([method, v]) => ({ method, ...v })),
     /** Tickets d'un jour précédent annulés ce jour-là (montant rendu). */
     refunds,

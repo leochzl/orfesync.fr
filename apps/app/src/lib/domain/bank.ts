@@ -7,6 +7,7 @@ import type { BankLine, LocalStore } from '@orfesync/db-local';
 import { fingerprints, proposeBankMatches, resolveBankLink, type BankLinkedDoc, type BankProposal, type MatchContext, type StatementLine } from '@orfesync/finance';
 import { clientName } from './clients';
 import { netBalance, recordPayment, removePayment, workshopOrDefault } from './invoices';
+import { openStandStatements, settleStatement, unsettleStatement } from './stand';
 
 export async function importStatement(store: LocalStore, parsed: StatementLine[]): Promise<{ added: number; skipped: number; lastDate?: string }> {
   const known = new Set(store.all('bankLines').filter((l) => !l.deletedAt).map((l) => l.fingerprint));
@@ -45,6 +46,7 @@ export function matchContext(store: LocalStore): MatchContext {
     purchases: store.all('purchases')
       .filter((p) => !p.deletedAt && !p.cancelledAt && p.kind !== 'client_material' && p.totalCents > 0 && !linked.has(p.id))
       .map((p) => ({ id: p.id, date: p.at.slice(0, 10), amountCents: p.totalCents, supplier: parties.get(p.counterpartyId)?.name ?? '', number: p.number })),
+    stand: openStandStatements(store),
   };
 }
 
@@ -54,10 +56,10 @@ export function proposals(store: LocalStore, lines: BankLine[]): Map<string, Ban
 }
 
 const KIND_OF: Record<BankProposal['kind'], BankLine['matchKind']> = {
-  invoice: 'invoice', expense: 'expense', purchase: 'purchase', payout: 'eshop_payout', new_expense: 'expense', urssaf: 'urssaf', internal: 'personal',
+  invoice: 'invoice', expense: 'expense', purchase: 'purchase', payout: 'eshop_payout', new_expense: 'expense', urssaf: 'urssaf', internal: 'personal', stand: 'stand_payout',
 };
 
-const CLEARED = { invoiceId: undefined, expenseId: undefined, purchaseId: undefined, paymentAt: undefined } as const;
+const CLEARED = { invoiceId: undefined, expenseId: undefined, purchaseId: undefined, paymentAt: undefined, standRef: undefined } as const;
 
 /** Valide une proposition (sauf `new_expense`, qui passe par la saisie de la dépense puis `linkExpense`). */
 export async function applyProposal(store: LocalStore, line: BankLine, p: BankProposal) {
@@ -71,6 +73,12 @@ export async function applyProposal(store: LocalStore, line: BankLine, p: BankPr
       return store.update('bankLines', line.id, { ...CLEARED, status: 'matched', matchKind: 'purchase', purchaseId: p.purchaseId });
     case 'payout':
       return store.update('bankLines', line.id, { ...CLEARED, status: 'matched', matchKind: p.source === 'eshop' ? 'eshop_payout' : 'card_payout' });
+    case 'stand': {
+      // Reversement à une partenaire (ou remboursement reçu) : ni dépense ni recette ; le relevé du stand passe « réglé ».
+      const [fairId, partnerId] = p.ref.split(':');
+      if (fairId && partnerId) await settleStatement(store, fairId, partnerId, { date: line.date, method: 'transfer' });
+      return store.update('bankLines', line.id, { ...CLEARED, status: 'matched', matchKind: p.direction === 'payout' ? 'stand_payout' : 'stand_refund', standRef: p.ref });
+    }
     case 'urssaf':
     case 'internal':
       return store.update('bankLines', line.id, { ...CLEARED, status: 'ignored', matchKind: KIND_OF[p.kind] });
@@ -90,7 +98,11 @@ export async function undoLine(store: LocalStore, line: BankLine) {
     const idx = inv?.payments.findIndex((p) => p.at === line.paymentAt && p.amountCents === line.amountCents && p.method === 'transfer') ?? -1;
     if (inv && idx >= 0) await removePayment(store, inv.id, idx);
   }
-  return store.update('bankLines', line.id, { status: 'new', matchKind: undefined, invoiceId: undefined, expenseId: undefined, purchaseId: undefined, paymentAt: undefined });
+  if (line.standRef) {
+    const [fairId, partnerId] = line.standRef.split(':');
+    if (fairId && partnerId) await unsettleStatement(store, fairId, partnerId);
+  }
+  return store.update('bankLines', line.id, { status: 'new', matchKind: undefined, invoiceId: undefined, expenseId: undefined, purchaseId: undefined, paymentAt: undefined, standRef: undefined });
 }
 
 /** Opérations à traiter (pour Ma journée, l'onglet Relevé), rapprochements orphelins compris. */

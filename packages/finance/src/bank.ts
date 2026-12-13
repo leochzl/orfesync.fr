@@ -193,16 +193,38 @@ export interface KnownPurchase { id: string; date: string; amountCents: number; 
 export type BankProposal =
   | { kind: 'invoice'; invoiceId: string; sure: boolean }
   | { kind: 'payout'; source: 'eshop' | 'card'; sure: true }
+  /** Stand partagé : reversement à une partenaire (débit) ou remboursement reçu d'elle (crédit). */
+  | { kind: 'stand'; ref: string; direction: 'payout' | 'refund'; sure: boolean }
   | { kind: 'expense'; expenseId: string; sure: boolean }
   | { kind: 'purchase'; purchaseId: string; sure: boolean }
   | { kind: 'new_expense'; category: ExpenseCategory; supplier: string; sure: false }
   | { kind: 'urssaf'; sure: true }
   | { kind: 'internal'; sure: false };
 
+/** Relevé de stand partagé à régler : `amountCents` > 0 = l'atelier verse, < 0 = la partenaire rembourse. */
+export interface OpenStandStatement { ref: string; partnerName: string; amountCents: number; date: string }
+
 export interface MatchContext {
   invoices: OpenInvoice[];
   expenses: KnownExpense[];
   purchases: KnownPurchase[];
+  stand?: OpenStandStatement[];
+}
+
+/** Le libellé contient-il un mot (≥ 3 lettres) du nom ? */
+function namesParty(label: string, name: string): boolean {
+  const l = normLabel(label).replace(/[^A-Z0-9 ]/g, ' ');
+  return normLabel(name).split(/[^A-Z]+/).filter((w) => w.length >= 3).some((w) => new RegExp(`\\b${w}\\b`).test(l));
+}
+
+/** Relevé de stand du même montant (sens compris), au plus tôt à la date du salon ; celui qui cite la partenaire d'abord. */
+function pickStand(line: StatementLine, ctx: MatchContext, used: Set<string>): BankProposal | undefined {
+  const cands = (ctx.stand ?? []).filter((s) => !used.has(s.ref) && s.amountCents === -line.amountCents && s.date <= line.date);
+  const named = cands.filter((s) => namesParty(line.label, s.partnerName));
+  const pick = named[0] ?? (cands.length === 1 ? cands[0] : undefined);
+  if (!pick) return undefined;
+  used.add(pick.ref);
+  return { kind: 'stand', ref: pick.ref, direction: line.amountCents < 0 ? 'payout' : 'refund', sure: named.length === 1 };
 }
 
 /** Le libellé contient-il le nom du client ou le numéro de facture ? */
@@ -225,6 +247,7 @@ export function proposeBankMatches(lines: (StatementLine & { id: string })[], ct
   const usedInv = new Set<string>();
   const usedExp = new Set<string>();
   const usedPur = new Set<string>();
+  const usedStand = new Set<string>();
   const near = (a: string, b: string, days: number) => Math.abs(diffDays(a, b)) <= days;
   for (const line of [...lines].sort((a, b) => a.date.localeCompare(b.date))) {
     const label = normLabel(line.label);
@@ -237,6 +260,8 @@ export function proposeBankMatches(lines: (StatementLine & { id: string })[], ct
         out.set(line.id, { kind: 'invoice', invoiceId: pick.id, sure: named.length === 1 || (cands.length === 1 && named.length === 0 && has(label, [/\bVIR/])) });
         continue;
       }
+      const standIn = pickStand(line, ctx, usedStand);
+      if (standIn) { out.set(line.id, standIn); continue; }
       if (has(label, ESHOP_PAYOUT)) { out.set(line.id, { kind: 'payout', source: 'eshop', sure: true }); continue; }
       if (has(label, CARD_PAYOUT)) { out.set(line.id, { kind: 'payout', source: 'card', sure: true }); continue; }
       if (cands.length > 1) { const first = cands.sort((a, b) => a.issuedAt.localeCompare(b.issuedAt))[0]!; usedInv.add(first.id); out.set(line.id, { kind: 'invoice', invoiceId: first.id, sure: false }); }
@@ -244,6 +269,8 @@ export function proposeBankMatches(lines: (StatementLine & { id: string })[], ct
     }
     const amount = -line.amountCents;
     if (has(label, URSSAF)) { out.set(line.id, { kind: 'urssaf', sure: true }); continue; }
+    const standOut = pickStand(line, ctx, usedStand);
+    if (standOut) { out.set(line.id, standOut); continue; }
     const exp = ctx.expenses.filter((e) => !usedExp.has(e.id) && e.amountCents === amount && near(e.date, line.date, 7)).sort((a, b) => Math.abs(diffDays(a.date, line.date)) - Math.abs(diffDays(b.date, line.date)))[0];
     if (exp) { usedExp.add(exp.id); out.set(line.id, { kind: 'expense', expenseId: exp.id, sure: true }); continue; }
     const pur = ctx.purchases.filter((p) => !usedPur.has(p.id) && p.amountCents === amount && near(p.date, line.date, 10)).sort((a, b) => Math.abs(diffDays(a.date, line.date)) - Math.abs(diffDays(b.date, line.date)))[0];

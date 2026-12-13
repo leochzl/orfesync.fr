@@ -25,9 +25,9 @@ export function FairDocument({ fair: f, report: r, modelNames, tickets, lotCount
   const ticketCols: Col<PosSale>[] = [
     { key: 'n', label: 'Ticket', w: 80, mono: true, cell: (t) => t.number },
     { key: 'at', label: 'Date', w: 96, mono: true, cell: (t) => dateTimeFr(t.at) },
-    { key: 'l', label: 'Pièces', cell: (t) => t.lines.map((l) => l.label).join(', ') },
+    { key: 'l', label: 'Pièces', cell: (t) => [...t.lines.map((l) => l.label), ...(t.partnerLines ?? []).map((l) => `${l.label} (${f.partners?.find((p) => p.id === l.partnerId)?.name ?? 'partenaire'})`)].join(', ') },
     { key: 'm', label: 'Paiement', w: 62, cell: (t) => PAYMENT_LABELS[t.method] },
-    { key: 't', label: 'Montant', w: 66, align: 'right', mono: true, cell: (t) => (t.cancelledAt ? `Annulé (${eur(t.totalCents)})` : eur(t.totalCents)) },
+    { key: 't', label: 'Montant', w: 66, align: 'right', mono: true, cell: (t) => { const v = t.totalCents + (t.partnerTotalCents ?? 0); return t.cancelledAt ? `Annulé (${eur(v)})` : eur(v); } },
   ];
   const dates = `${dateFr(f.startDate)}${f.endDate !== f.startDate ? ` au ${dateFr(f.endDate)}` : ''}`;
   return (
@@ -40,7 +40,7 @@ export function FairDocument({ fair: f, report: r, modelNames, tickets, lotCount
         <View wrap={false} style={{ flexDirection: 'row', gap: 8, marginTop: 22 }}>
           <KeyFigure brand={brand} label="Chiffre d’affaires" value={eur(r.revenueCents)} sub={`${r.count} pièce${r.count > 1 ? 's' : ''} vendue${r.count > 1 ? 's' : ''}`} style={{ flex: 1.3 }} />
           <Stat label="Panier moyen" value={eur(r.averageCents)} />
-          <Stat label="Frais" value={eur(r.feesCents)} />
+          <Stat label={f.partners?.length ? 'Ma part des frais' : 'Frais'} value={eur(r.feesCents)} />
           <Stat label="Marge" value={eur(r.marginCents)} sub="CA − frais − coût de revient" />
         </View>
 
@@ -50,7 +50,7 @@ export function FairDocument({ fair: f, report: r, modelNames, tickets, lotCount
             {byMethod.length ? byMethod.map(([m, v]) => <Row key={m} k={`${PAYMENT_LABELS[m]} (${v.count})`} v={eur(v.revenueCents)} />) : <Text style={{ color: MUTED }}>Aucune vente.</Text>}
             <Section brand={brand} title="Frais" style={{ marginTop: 14 }} />
             {f.fees.length ? f.fees.map((x, i) => <Row key={i} k={x.label} v={eur(x.amountCents)} />) : <Text style={{ color: MUTED }}>Aucun frais saisi.</Text>}
-            {f.fees.length ? <Row k="Total des frais" v={eur(r.feesCents)} strong /> : null}
+            {f.fees.length ? <Row k={f.partners?.length ? 'Ma part des frais (stand partagé)' : 'Total des frais'} v={eur(r.feesCents)} strong /> : null}
           </View>
           <View style={{ flex: 1 }}>
             <Section brand={brand} title="Par modèle" />

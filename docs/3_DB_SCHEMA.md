@@ -73,8 +73,8 @@ Conventions : montants en **centimes** (entiers), poids en **milligrammes** (ent
 | `order` | number, clientId, type (`creation` \| `custom` \| `transformation` \| `repair`), steps [{label, done, at}], quoteId?, depositInvoiceId?, clientMaterialMovementIds[], photos[], dueDate, status | Suivi envoyé à la cliente par e-mail (optionnel) |
 | `invoice` | type (`quote` \| `invoice` \| `credit_note` \| `deposit`), series + number (continu par série), issuedAt, clientId, lines [{label, nature (`sale` \| `service`), qty, unitPrice, vatRate?, pieceId?, weightMg?, fineness?}], mentions (franchise TVA, pénalités, etc.), payments [{at, amount, method}], status (`draft` \| `issued` \| `paid` \| `cancelled`), pdfBlob, sentAt, einvoiceStatus? | **Figée une fois émise** ; correction = avoir |
 | `consignment` | voir `7_CONFIES.md` | Dépôt + relevés + retour |
-| `event` (salon) | name, place, startDate, endDate, fees [{label, amount}], locationId, status | Caisse : `pos_sale` |
-| `pos_sale` | eventId, at, lines [{pieceId, price}], payment {method}, receiptEmail?, invoiceId? | Ticket ; facture si demandée |
+| `event` (salon) | name, place, startDate, endDate, fees [{label, amount, mine?, paidBy?}], locationId, status, partners?, feeSplit?, statements? | Caisse : `pos_sale` ; stand partagé : `14_STAND_PARTAGE.md` §11 |
+| `pos_sale` | eventId, at, lines [{pieceId, price}], payment {method}, receiptEmail?, invoiceId?, partnerLines?, partnerTotalCents? | Ticket ; facture si demandée ; lignes partenaires hors recettes |
 
 ### 2.7 Registres, compta, divers
 

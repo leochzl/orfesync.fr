@@ -23,6 +23,20 @@ import { useListHref } from '@/lib/url-state';
 import { PiecePicker } from '@/features/consignment/piece-picker';
 import { ScanChecklist, useScanList } from '@/features/consignment/scan-list';
 import { TicketRow } from '@/features/pos/ticket-row';
+import { isShared, unsettledPartners } from '@/lib/domain/stand';
+import { FeeSplitSelect, StandCard } from './stand-card';
+
+/** Stand partagé : relevés non réglés → confirmation avant de clore (docs/14_STAND_PARTAGE.md §7). */
+async function confirmUnsettled(fair: Fair): Promise<boolean> {
+  const open = unsettledPartners(db(), fair);
+  if (!open.length) return true;
+  return confirmDialog({
+    title: `${open.length > 1 ? `${open.length} relevés de stand ne sont pas réglés` : 'Un relevé de stand n’est pas réglé'}. Clore quand même ?`,
+    description: `${open.map((p) => p.name).join(', ')}. Vous pourrez encore marquer les relevés réglés depuis la fiche du salon clos.`,
+    confirmLabel: 'Clore quand même',
+    cancelLabel: 'Revoir les comptes',
+  });
+}
 
 const fail = (e: unknown) => toast.error((e as Error).message);
 
@@ -50,11 +64,13 @@ export function FairView({ id }: { id: string }) {
   const closed = f.status === 'closed';
   const lot = lotIds.map((pid) => pieces.get(pid)).filter((p) => !!p);
   const feesTotal = f.fees.reduce((n, x) => n + x.amountCents, 0);
+  const shared = isShared(f);
   const ended = !closed && f.endDate < today;
   const running = !closed && !ended && f.startDate <= today;
   const inDays = daysBetween(today, f.startDate);
   const shownLot = lot.filter((p) => matches(`${p.ref} ${p.label}`, lotQ));
   const closeEmpty = async () => {
+    if (!(await confirmUnsettled(f))) return;
     await validateFairReturn(db(), f.id, { returned: [], missing: [] }).then(() => toast.success('Salon clos')).catch(fail);
   };
   const downloadReport = async () => {
@@ -104,7 +120,7 @@ export function FairView({ id }: { id: string }) {
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <KpiCard icon={<Wallet />} label="Chiffre d’affaires" value={money(report.revenueCents)} hint={`${report.count} pièce(s) · panier moyen ${money(report.averageCents)}`} />
-        <KpiCard icon={<Receipt />} label="Frais" value={money(feesTotal)} />
+        <KpiCard icon={<Receipt />} label={shared ? 'Ma part des frais' : 'Frais'} value={money(report.feesCents)} hint={shared ? `sur ${money(feesTotal)} de frais du stand` : undefined} />
         <KpiCard icon={<BarChart3 />} label="Marge" value={money(report.marginCents)} hint={report.missingCost.length ? `${report.missingCost.length} pièce(s) sans coût de revient` : 'CA − frais − coût de revient'} />
         <KpiCard icon={<Package />} label="Dans le lot" value={lot.length} hint={money(lot.reduce((n, p) => n + p.pricePublicCents, 0)) + ' public'} />
       </div>
@@ -149,6 +165,7 @@ export function FairView({ id }: { id: string }) {
           </Card>
         </div>
         <div className="space-y-5">
+          <StandCard fair={f} />
           <FeesCard fair={f} />
           <Card>
             <CardHeader title="Bilan" icon={<BarChart3 />} />
@@ -189,11 +206,12 @@ function FeesCard({ fair }: { fair: Fair }) {
   const closed = fair.status === 'closed';
   return (
     <Card>
-      <CardHeader title="Frais" icon={<Receipt />} description="Emplacement, transport, repas… (repris dans le bilan)." />
+      <CardHeader title="Frais" icon={<Receipt />} description={isShared(fair) ? 'Partagés entre les créatrices du stand, sauf ceux à votre charge seule.' : 'Emplacement, transport, repas… (repris dans le bilan).'} />
       <CardBody className="space-y-2">
         {fair.fees.map((x, i) => (
           <div key={i} className="flex items-center gap-2 text-[13.5px]">
             <span className="min-w-0 flex-1 truncate">{x.label}</span>
+            {isShared(fair) && <FeeSplitSelect fair={fair} index={i} />}
             <span className="font-mono">{money(x.amountCents)}</span>
             {!closed && <Button size="icon-sm" variant="ghost" aria-label="Supprimer" onClick={async () => {
               const before = fair.fees;
@@ -238,6 +256,7 @@ function FairReturn({ fair, lotIds, onDone }: { fair: Fair; lotIds: string[]; on
         <div className="flex flex-wrap gap-2">
           <Button variant="ghost" onClick={onDone}>Plus tard</Button>
           <Button onClick={async () => {
+            if (!(await confirmUnsettled(fair))) return;
             if (missing.length && !(await confirmDialog({
               title: `Noter ${missing.length} pièce${missing.length > 1 ? 's' : ''} manquante${missing.length > 1 ? 's' : ''} et clore le salon ?`,
               description: `${missing.slice(0, 5).map((m) => m.piece?.label ?? m.ref).join(', ')}${missing.length > 5 ? '…' : ''}. Elles sortent du stock. Une vente oubliée ? Encaissez-la d’abord en caisse, elle ne sera pas comptée manquante.`,

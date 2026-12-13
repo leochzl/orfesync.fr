@@ -12,6 +12,7 @@ import { useTable, useWorkshop } from '@/lib/hooks';
 import { EXPENSE_CATEGORY_LABEL, declaration, invoicesCsv, purchases, purchasesCsv, recettes, recettesCsv, thresholds } from '@/lib/domain/accounting';
 import { KIND_LABEL, METHOD_LABEL, isoDay } from '@/lib/domain/invoices';
 import { saveWorkshop } from '@/lib/domain/workshop';
+import { collectedForPartners } from '@/lib/domain/stand';
 import { downloadText } from '@/lib/download';
 import { Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader, EmptyState, Progress } from '@/components/ui/card';
@@ -151,7 +152,31 @@ export function RecettesTab({ year }: { year: number }) {
           </>
         )}
       </Card>
+      <CollectedForPartners year={year} />
     </div>
+  );
+}
+
+/** Stand partagé : ventes encaissées pour le compte de partenaires, hors recettes (docs/14_STAND_PARTAGE.md §6). */
+function CollectedForPartners({ year }: { year: number }) {
+  const sales = useTable('posSales');
+  const fairs = useTable('fairs');
+  const rows = useMemo(() => collectedForPartners(db(), year), [year, sales, fairs]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!rows.length) return null;
+  return (
+    <Card>
+      <CardHeader title="Encaissé pour le compte de partenaires" description="Ventes de vos partenaires de stand passées par votre caisse : elles ne sont pas vos recettes et ne figurent ni au livre ci-dessus ni dans vos déclarations. À faire valider par votre experte-comptable." />
+      <div className="divide-y border-t">
+        {rows.map((r) => (
+          <div key={`${r.fairId}-${r.partnerName}`} className="flex items-center gap-3 px-5 py-2 text-[13.5px]">
+            <Link className="min-w-0 flex-1 truncate hover:underline" href={`/salons/fiche?id=${r.fairId}`}>{r.fairName}</Link>
+            <span className="truncate text-muted-foreground">{r.partnerName} ({r.count})</span>
+            <span className="w-24 text-right font-mono">{money(r.cents)}</span>
+          </div>
+        ))}
+      </div>
+      <ViewFooter count={rows.length} noun={['ligne', 'lignes']} totalCents={rows.reduce((n, r) => n + r.cents, 0)} filtered={false} onClear={() => {}} />
+    </Card>
   );
 }
 

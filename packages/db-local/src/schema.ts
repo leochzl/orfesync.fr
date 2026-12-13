@@ -7,7 +7,7 @@
 import type { Fineness, Metal, Mg, PricingSettings } from '@orfesync/metals';
 import type { Location, Movement, PaymentMethod } from '@orfesync/stock';
 import type { RegistryEntry } from '@orfesync/registry';
-import type { ConsignmentStatus, ConsignmentTerms, SaleDeclaration } from '@orfesync/consignment';
+import type { ConsignmentStatus, ConsignmentTerms, FeeSplit, SaleDeclaration, StandStatement } from '@orfesync/consignment';
 
 export type Id = string;
 export type IsoDate = string; // 2026-12-09
@@ -357,21 +357,72 @@ export interface Fair extends BaseRecord {
   place?: string;
   startDate: IsoDate;
   endDate: IsoDate;
-  fees: { label: string; amountCents: Cents }[];
+  /** Frais du salon ; stand partagé : `mine` = non partagé, `paidBy` = avancé par une partenaire (docs/14_STAND_PARTAGE.md §5). */
+  fees: { label: string; amountCents: Cents; mine?: boolean; paidBy?: Id }[];
   locationId: Id;
   status: 'planned' | 'packed' | 'running' | 'closed';
   returnedIds?: Id[];
   missingIds?: Id[];
   notes?: string;
+  /** Stand partagé (docs/14_STAND_PARTAGE.md) : partenaires dont l'atelier encaisse les ventes. Vide = stand seul. */
+  partners?: FairPartner[];
+  /** Répartition des frais partagés : parts égales (défaut), au prorata des ventes, parts fixes. */
+  feeSplit?: FeeSplit;
+  /** Relevés de fin de salon envoyés ou réglés (figés ; un rectificatif ajoute une version). */
+  statements?: StandStatementRecord[];
+}
+
+/** Partenaire d'un stand partagé. L'id est gardé d'un salon à l'autre (« Mêmes partenaires que… »). */
+export interface FairPartner {
+  id: Id;
+  name: string;
+  email?: string;
+  siret?: string;
+  /** Part fixe des frais (mode `fixed`), en points de base (2500 = 25 %). */
+  shareBp?: number;
+  /** Commission de l'atelier sur ses ventes, en points de base. */
+  commissionBp?: number;
+  /** Frais de terminal répercutés sur ses ventes par carte, en points de base (175 = 1,75 %). */
+  cardFeeBp?: number;
+  /** Pièces apportées (liste facultative) : pas dans le stock de l'atelier. */
+  items: PartnerItem[];
+  /** Espèces déjà remises à la partenaire sur place. */
+  cashHandedCents?: Cents;
+}
+
+export interface PartnerItem {
+  id: Id;
+  label: string;
+  priceCents: Cents;
+  qty: number;
+  ref?: string;
+}
+
+/** Relevé de fin de salon tel qu'envoyé (figé). */
+export interface StandStatementRecord {
+  partnerId: Id;
+  version: number;
+  at: IsoDateTime;
+  statement: StandStatement;
+  sentAt?: IsoDateTime;
+  sentTo?: string;
+  settledAt?: IsoDate;
+  settledMethod?: PaymentMethod;
 }
 
 export interface PosSale extends BaseRecord {
   fairId?: Id;
   number: string;
   at: IsoDateTime;
+  /** Pièces de l'atelier (seules comptées en recettes). Peut être vide si le ticket ne porte que des ventes de partenaires. */
   lines: { pieceId: Id; label: string; priceCents: Cents }[];
+  /** Remise et total des seules lignes de l'atelier (la remise du ticket est répartie au prorata sur toutes les lignes). */
   discountCents: Cents;
   totalCents: Cents;
+  /** Stand partagé : ventes encaissées pour le compte de partenaires (hors recettes, hors stock). `netCents` = après remise. */
+  partnerLines?: { partnerId: Id; itemId?: Id; label: string; priceCents: Cents; netCents: Cents }[];
+  /** Somme des `netCents` des lignes partenaires ; encaissé = totalCents + partnerTotalCents. */
+  partnerTotalCents?: Cents;
   method: PaymentMethod;
   receiptEmail?: string;
   invoiceId?: Id;
@@ -433,7 +484,9 @@ export interface BankLine extends BaseRecord {
   expenseId?: Id;
   purchaseId?: Id;
   /** Ce que représente l'opération une fois traitée (docs/12_RELEVE_BANCAIRE.md). */
-  matchKind?: 'invoice' | 'expense' | 'purchase' | 'eshop_payout' | 'card_payout' | 'urssaf' | 'personal' | 'other';
+  matchKind?: 'invoice' | 'expense' | 'purchase' | 'eshop_payout' | 'card_payout' | 'stand_payout' | 'stand_refund' | 'urssaf' | 'personal' | 'other';
+  /** Stand partagé : relevé réglé par cette opération (`fairId:partnerId`). */
+  standRef?: string;
   /** Paiement enregistré sur la facture par ce rapprochement (pour pouvoir le défaire). */
   paymentAt?: IsoDate;
   note?: string;

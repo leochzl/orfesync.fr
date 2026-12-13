@@ -141,6 +141,34 @@ describe('rapprochement', () => {
   });
 });
 
+describe('stand partagé', () => {
+  const ctx: MatchContext = {
+    invoices: [],
+    expenses: [{ id: 'e9', date: '2027-04-02', amountCents: 98785, supplier: 'X' }],
+    purchases: [],
+    stand: [
+      { ref: 'f1:lea', partnerName: 'Atelier Léa Morel', amountCents: 98785, date: '2027-03-30' },
+      { ref: 'f1:nina', partnerName: 'Nina Bijoux', amountCents: -4200, date: '2027-03-30' },
+      { ref: 'f1:zoe', partnerName: 'Zoé', amountCents: 5000, date: '2027-03-30' },
+      { ref: 'f1:ana', partnerName: 'Ana', amountCents: 5000, date: '2027-03-30' },
+    ],
+  };
+  it('reversement (débit) et remboursement (crédit) du montant du relevé', () => {
+    const p = proposeBankMatches([
+      { id: 'a', date: '2027-04-01', label: 'VIR SEPA EMIS LEA MOREL', amountCents: -98785 },
+      { id: 'b', date: '2027-04-01', label: 'VIR RECU', amountCents: 4200 },
+      { id: 'c', date: '2027-04-02', label: 'VIR SEPA EMIS', amountCents: -5000 },
+      { id: 'd', date: '2027-03-01', label: 'VIR NINA', amountCents: 4200 },
+    ], ctx);
+    expect(p.get('a')).toEqual({ kind: 'stand', ref: 'f1:lea', direction: 'payout', sure: true });
+    expect(p.get('b')).toEqual({ kind: 'stand', ref: 'f1:nina', direction: 'refund', sure: false });
+    // Deux relevés du même montant sans nom dans le libellé : pas de proposition
+    expect(p.get('c')?.kind).not.toBe('stand');
+    // Avant le salon : pas un remboursement du stand
+    expect(p.has('d')).toBe(false);
+  });
+});
+
 describe('rapprochement vers un document supprimé', () => {
   const deleted = new Set(['expense:e1']);
   const isDeleted = (kind: string, id: string) => deleted.has(`${kind}:${id}`);

@@ -13,6 +13,7 @@ import type { BankLine, Expense } from '@orfesync/db-local';
 import { db } from '@/lib/data';
 import { useTable, useWorkshop } from '@/lib/hooks';
 import { EXPENSE_CATEGORY_LABEL } from '@/lib/domain/accounting';
+import { openStandStatements } from '@/lib/domain/stand';
 import { applyProposal, ignoreLine, importStatement, linkExpense, linkInvoice, liveBankLines, matchContext, proposals, undoLine } from '@/lib/domain/bank';
 import { BANK_GUIDES, bankGuide } from '@/lib/domain/bank-guides';
 import { saveWorkshop } from '@/lib/domain/workshop';
@@ -40,6 +41,8 @@ const DONE_LABEL: Record<NonNullable<BankLine['matchKind']>, string> = {
   purchase: 'Achat de matière',
   eshop_payout: 'Versement boutique en ligne',
   card_payout: 'Versement des ventes par carte',
+  stand_payout: 'Reversement stand partagé',
+  stand_refund: 'Remboursement stand partagé',
   urssaf: 'Cotisations URSSAF',
   personal: 'Personnel ou virement interne',
   other: 'Ignorée',
@@ -72,6 +75,9 @@ export function BankTab({ year }: { year: number }) {
   const invById = useMemo(() => new Map(invoices.map((i) => [i.id, i])), [invoices]);
   const expById = useMemo(() => new Map(expenses.map((e) => [e.id, e])), [expenses]);
   const purById = useMemo(() => new Map(purchases.map((p) => [p.id, p])), [purchases]);
+  const fairs = useTable('fairs');
+  const standByRef = useMemo(() => new Map(openStandStatements(db()).map((s) => [s.ref, s])), [fairs, all]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [standFor, setStandFor] = useState<BankLine | null>(null);
 
   const run = async (f: () => Promise<unknown>, ok?: string) => {
     try { await f(); if (ok) toast.success(ok); } catch (e) { toast.error((e as Error).message); }
@@ -92,6 +98,7 @@ export function BankTab({ year }: { year: number }) {
       case 'payout': return p.source === 'eshop' ? 'Versement de votre boutique en ligne : ventes déjà comptées en recettes' : 'Versement de vos ventes par carte : déjà comptées en recettes';
       case 'expense': { const e = expById.get(p.expenseId); return <>Dépense déjà saisie : {e?.supplier} · {e?.label}</>; }
       case 'purchase': { const x = purById.get(p.purchaseId); return <>Achat de matière <span className="font-mono">{x?.number}</span></>; }
+      case 'stand': { const st = standByRef.get(p.ref); return <>{p.direction === 'payout' ? 'Reversement à' : 'Remboursement de'} {st?.partnerName ?? 'une partenaire'} · stand partagé {st?.fairName ?? ''} (ni dépense ni recette)</>; }
       case 'new_expense': return <>Nouvelle dépense ? {p.supplier} · {EXPENSE_CATEGORY_LABEL[p.category]}</>;
       case 'urssaf': return 'Cotisations URSSAF : pas une dépense en micro-entreprise';
       case 'internal': return 'Retrait ou virement vers un compte personnel ?';
@@ -156,6 +163,7 @@ export function BankTab({ year }: { year: number }) {
                               {l.amountCents > 0 && <MenuItem onSelect={() => run(() => applyProposal(db(), l, { kind: 'payout', source: 'eshop', sure: true }))}>Versement boutique en ligne</MenuItem>}
                               {l.amountCents > 0 && <MenuItem onSelect={() => run(() => applyProposal(db(), l, { kind: 'payout', source: 'card', sure: true }))}>Versement des ventes par carte</MenuItem>}
                               {l.amountCents < 0 && <MenuItem onSelect={() => newExpense(l, p)}>Créer une dépense…</MenuItem>}
+                              {standByRef.size > 0 && <MenuItem onSelect={() => setStandFor(l)}>{l.amountCents < 0 ? 'Reversement à une partenaire de stand…' : 'Remboursement d’une partenaire de stand…'}</MenuItem>}
                               <MenuSeparator />
                               <MenuItem onSelect={() => run(() => ignoreLine(db(), l, 'personal'))}>Personnel ou virement interne</MenuItem>
                               {l.amountCents < 0 && <MenuItem onSelect={() => run(() => ignoreLine(db(), l, 'urssaf'))}>Cotisations URSSAF</MenuItem>}
@@ -187,6 +195,7 @@ export function BankTab({ year }: { year: number }) {
         onSaved={async (e) => { if (expenseFor) await linkExpense(db(), expenseFor.line, e.id); }}
       />
       <InvoicePicker line={invoiceFor} onClose={() => setInvoiceFor(null)} />
+      <StandPicker line={standFor} onClose={() => setStandFor(null)} />
     </div>
   );
 }
@@ -286,5 +295,29 @@ function StatementImport({ bank }: { bank?: string }) {
       )}
       {!lines.length && <EmptyState icon={<Landmark />} title="Aucun relevé importé" description="Une fois par mois : importez le relevé, validez les propositions, classez le reste. Les encaissements oubliés et les dépenses sans justificatif sautent aux yeux." />}
     </Card>
+  );
+}
+
+/** Choix manuel du relevé de stand partagé réglé par l'opération (montant le plus proche d'abord). */
+function StandPicker({ line, onClose }: { line: BankLine | null; onClose: () => void }) {
+  const open = line ? openStandStatements(db()).filter((s) => Math.sign(s.amountCents) === -Math.sign(line.amountCents)) : [];
+  const sorted = line ? open.sort((a, b) => Math.abs(a.amountCents + line.amountCents) - Math.abs(b.amountCents + line.amountCents)) : [];
+  return (
+    <Dialog open={!!line} onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent title={line && line.amountCents < 0 ? 'Reversement à une partenaire' : 'Remboursement d’une partenaire'} description="Relevés de stand partagé pas encore réglés.">
+        <div className="grid gap-1 p-4 sm:p-6">
+          {sorted.length === 0 && <p className="text-[13.5px] text-muted-foreground">Aucun relevé à régler dans ce sens.</p>}
+          {sorted.map((s) => (
+            <button key={s.ref} type="button" className="flex min-h-11 items-center justify-between gap-3 border px-3 py-2 text-left text-[13.5px] hover:bg-muted/60" onClick={async () => {
+              if (!line) return;
+              try { await applyProposal(db(), line, { kind: 'stand', ref: s.ref, direction: line.amountCents < 0 ? 'payout' : 'refund', sure: false }); toast.success('Relevé du stand réglé'); onClose(); } catch (e) { toast.error((e as Error).message); }
+            }}>
+              <span className="min-w-0 truncate">{s.partnerName} · {s.fairName}</span>
+              <span className="font-mono">{money(Math.abs(s.amountCents))}</span>
+            </button>
+          ))}
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }

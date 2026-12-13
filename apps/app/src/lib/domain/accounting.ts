@@ -47,7 +47,8 @@ export function bookInvoices(records: readonly InvoiceRecord[]): Invoice[] {
  */
 export function financePosSales(sales: readonly PosSale[]): FinancePosSale[] {
   return sales
-    .filter((s) => !s.deletedAt)
+    // Ticket sans pièce de l'atelier (ventes de partenaires seules, stand partagé) : rien en recettes.
+    .filter((s) => !s.deletedAt && s.lines.length > 0)
     .flatMap((s) => {
       const t = financePosSale(s);
       if (!s.cancelledAt) return [t];

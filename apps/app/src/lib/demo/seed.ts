@@ -18,6 +18,7 @@ import { addVariant, createModel, updateVariant, type ModelInput } from '../doma
 import { emptyDraft, validateBatch } from '../domain/production';
 import { updatePiece, reservePiece } from '../domain/pieces';
 import { createDraft, createSettlementInvoice, createShop, declareSale, signConsignment, addDays } from '../domain/consignments';
+import { addPartnerItems, savePartner } from '../domain/stand';
 import { createFair, packPieces, updateFair, validateFairReturn } from '../domain/fairs';
 import { recordPosSale } from '../domain/pos';
 import { saveClient } from '../domain/clients';
@@ -395,6 +396,9 @@ async function fill(store: LocalStore, { go, day }: { go: (daysAgo: number, h?: 
   go(10, 20);
   const nextFair = await createFair(store, { name: 'Salon des métiers d’art', place: 'Rennes', startDate: day(-18), endDate: day(-19) });
   await updateFair(store, nextFair, { fees: [{ label: 'Stand 6 m²', amountCents: 18_000 }], notes: 'Prévoir présentoirs, nappe écrue et terminal de paiement.' });
+  // Stand partagé avec une créatrice voisine (docs/14_STAND_PARTAGE.md) : ses ventes passeront par la caisse de l'atelier.
+  const neighbour = await savePartner(store, nextFair, { name: 'Atelier Corail', email: 'corail@exemple.fr', cardFeeBp: 175 });
+  await addPartnerItems(store, nextFair, neighbour, [{ label: 'Boucles émaillées', priceCents: 4_500, qty: 3 }, { label: 'Pendentif grès', priceCents: 3_800, qty: 2 }]);
   go(2, 18);
   await packPieces(store, nextFair, [TL[2]!, TL[5]!, ECU[3]!, ECU[6]!, MAI[2]!, LDM[3]!, LOR[1]!]);
   await reservePiece(store, MAI[3]!, { clientId: lucie, note: 'Cadeau d’anniversaire, à retirer à l’atelier.' });
