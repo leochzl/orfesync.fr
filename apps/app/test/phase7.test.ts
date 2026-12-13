@@ -4,7 +4,8 @@ import { LocalStore, type Model, type Variant } from '@orfesync/db-local';
 import { checkShowcase, slugify } from '@orfesync/db-server/showcase';
 import { autoMap, prepareTable, readCsv, toGrid, type ImportTable } from '@orfesync/import';
 import { materialStock } from '@orfesync/stock';
-import { buildContext, checkAgainstStore, commitImport, eshopExportRows, existingKeys, exportContext, exportRecords, undoImport } from '@/lib/domain/import';
+import { buildContext, checkAgainstStore, commitImport, eshopExportRows, existingKeys, exportContext, exportRecords, modelPhotoUrls, undoImport } from '@/lib/domain/import';
+import { sizedImageUrl } from '@/lib/domain/import-photos';
 import { pieceStates } from '@/lib/domain/pieces';
 import { eshopModels, markSent, setOnline } from '@/lib/domain/eshop';
 import { buildShowcasePayload, changedShowcaseModels, showcaseModelPrint, showcaseModelPrints } from '@/lib/domain/showcase';
@@ -18,6 +19,33 @@ const prep = (store: LocalStore, entity: ImportTable, text: string) => {
 };
 
 describe('import puis annulation', () => {
+  it('catalogue : première image de la boutique → photo du modèle, annulée avec l’import', async () => {
+    const store = await LocalStore.open('test-import-photo', 'd1');
+    const old = await store.insert('models', { name: 'Jonc', category: 'bracelet', photoBlobIds: [], published: false, bom: [], laborMinutes: 0 });
+    const withPhoto = await store.insert('models', { name: 'Galet', category: 'bague', photoBlobIds: ['x'], published: false, bom: [], laborMinutes: 0 });
+    const p = prep(store, 'catalog', 'Modèle;Déclinaison;Prix;Hosted Image URLs\nLune;S;69;https://cdn.example/lune.jpg https://cdn.example/lune2.jpg\nLune;M;69;\nJonc;U;45;https://cdn.example/jonc.jpg\nGalet;U;75;https://cdn.example/galet.jpg\nSans;U;10;');
+    const urls = modelPhotoUrls(store, p);
+    // Modèle existant avec photo : rien ; « Sans » : pas d'image
+    expect([...urls]).toEqual([['lune', 'https://cdn.example/lune.jpg'], ['jonc', 'https://cdn.example/jonc.jpg']]);
+    const lune = await store.insert('blobs', { mime: 'image/jpeg', size: 1, data: 'data:,' });
+    const jonc = await store.insert('blobs', { mime: 'image/jpeg', size: 1, data: 'data:,' });
+    const orphan = await store.insert('blobs', { mime: 'image/jpeg', size: 1, data: 'data:,' });
+    const r = await commitImport(store, p, { duplicates: 'skip', source: 'photos.csv', photos: new Map([['lune', lune.id], ['jonc', jonc.id], ['inconnu', orphan.id]]) });
+    expect(r.photos).toBe(2);
+    expect(store.all('models').find((m) => m.name === 'Lune')!.photoBlobIds).toEqual([lune.id]);
+    expect(store.get('models', old.id)!.photoBlobIds).toEqual([jonc.id]);
+    expect(store.get('models', withPhoto.id)!.photoBlobIds).toEqual(['x']);
+    expect(store.get('blobs', orphan.id)).toBeUndefined();
+    const batch = store.all('importBatches').find((b) => b.source === 'photos.csv')!;
+    await undoImport(store, batch.id);
+    // Le modèle créé part avec sa photo ; la photo posée sur « Jonc » (modèle d'avant l'import) reste
+    expect(store.get('blobs', lune.id)).toBeUndefined();
+    expect(store.get('blobs', jonc.id)).toBeTruthy();
+    expect(sizedImageUrl('https://images.squarespace-cdn.com/a/b.jpg')).toBe('https://images.squarespace-cdn.com/a/b.jpg?format=1000w');
+    expect(sizedImageUrl('https://cdn.shopify.com/s/files/a.jpg?v=1')).toBe('https://cdn.shopify.com/s/files/a.jpg?v=1&width=1000');
+    expect(sizedImageUrl('https://example.fr/a.jpg')).toBe('https://example.fr/a.jpg');
+  });
+
   it('catalogue : modèles et déclinaisons, doublons ignorés ou complétés, annulation', async () => {
     const store = await LocalStore.open('test-import', 'd1');
     const p = prep(store, 'catalog', 'Modèle;Déclinaison;Métal;Titre;Prix\n;x;;;\nTriple lien;S;Argent;925;69\nTriple lien;M;Argent;925;72\nTriple lien;M;Argent;925;72');

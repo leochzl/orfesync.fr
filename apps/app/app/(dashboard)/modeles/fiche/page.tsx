@@ -1,8 +1,8 @@
 'use client';
 import Link from 'next/link';
 import { Suspense, useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
-import { AlertTriangle, Archive, ArchiveRestore, Copy, Hammer, Package, Pencil, Plus, Printer, Tag, Wand2 } from 'lucide-react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { AlertTriangle, Archive, ArchiveRestore, Copy, Hammer, MoreHorizontal, Package, Pencil, Plus, Printer, Tag, Trash2, Wand2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatGrams } from '@orfesync/metals';
 import type { BomLine, Model, Variant } from '@orfesync/db-local';
@@ -16,6 +16,8 @@ import { BackToList } from '@/components/ui/list-tools';
 import { confirmDialog } from '@/components/ui/confirm';
 import { BomEditor, cleanBom } from '@/features/catalog/bom-editor';
 import { VariantDialog } from '@/features/catalog/model-dialogs';
+import { deleteCatalog } from '@/features/catalog/delete-actions';
+import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/ui/overlay';
 import { PhotoPicker } from '@/components/photo-picker';
 import { Grams, MetalBadge, StatusPill } from '@/components/metal';
 import { Card, CardBody, CardHeader, EmptyState, PageHeader } from '@/components/ui/card';
@@ -40,7 +42,8 @@ const toForm = (m: Model): Form => ({
 
 function ModelSheet() {
   const id = useSearchParams().get('id');
-  const model = useRecord('models', id);
+  const rec = useRecord('models', id);
+  const model = rec && !rec.deletedAt ? rec : undefined;
   const models = useTable('models');
   if (!id || (!model && models.length > 0)) {
     return (
@@ -65,6 +68,7 @@ function ModelDetail({ model }: { model: Model }) {
   const [form, setForm] = useState<Form>(() => toForm(model));
   const [bom, setBom] = useState<BomLine[]>(model.bom);
   const [editing, setEditing] = useState<Variant | 'new' | null>(null);
+  const router = useRouter();
   useEffect(() => {
     setForm(toForm(model));
     setBom(model.bom);
@@ -107,6 +111,9 @@ function ModelDetail({ model }: { model: Model }) {
     for (const v of toReprice) await applyComputedPrice(db(), v.id, pricing.get(v.id)!);
     toast.success(`${toReprice.length} prix mis à jour`);
   };
+  const removeModel = async () => {
+    if (await deleteCatalog({ modelIds: [model.id] }, model.name)) router.push('/modeles');
+  };
   const toggleArchive = async () => {
     const archived = !model.archived;
     await archiveModel(db(), model.id, archived);
@@ -148,6 +155,12 @@ function ModelDetail({ model }: { model: Model }) {
             <Button asChild variant="outline"><Link href={`/pieces?modele=${model.id}`}><Package /> {totalStock} en stock</Link></Button>
             <Button variant="outline" onClick={toggleArchive}>{model.archived ? <><ArchiveRestore /> Désarchiver</> : <><Archive /> Archiver</>}</Button>
             <Button asChild><Link href={`/fabrication/lot?modele=${model.id}`}><Hammer /> Nouveau lot</Link></Button>
+            <Menu>
+              <MenuTrigger asChild><Button variant="ghost" size="icon" aria-label="Plus d’actions"><MoreHorizontal /></Button></MenuTrigger>
+              <MenuContent>
+                <MenuItem className="text-danger" onSelect={() => void removeModel()}><Trash2 />Supprimer le modèle</MenuItem>
+              </MenuContent>
+            </Menu>
           </>
         }
       />
@@ -198,7 +211,7 @@ function ModelDetail({ model }: { model: Model }) {
           <CardHeader title="Le modèle" />
           <CardBody>
             <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void save(); }}>
-              <Field label="Photos"><PhotoPicker ids={model.photoBlobIds} onChange={(ids) => updateModel(db(), model.id, { photoBlobIds: ids })} /></Field>
+              <Field label="Photo" hint="Une seule, pour reconnaître le modèle (caisse, salons, dépôts)."><PhotoPicker ids={model.photoBlobIds} onChange={(ids) => updateModel(db(), model.id, { photoBlobIds: ids })} max={1} /></Field>
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Nom" className="sm:col-span-2"><Input value={form.name} onChange={(e) => set({ name: e.target.value })} /></Field>
                 <Field label="Catégorie">
@@ -296,6 +309,7 @@ function ModelDetail({ model }: { model: Model }) {
                           <Button size="icon-sm" variant="ghost" title="Modifier" aria-label="Modifier" onClick={() => setEditing(v)}><Pencil /></Button>
                           <Button size="icon-sm" variant="ghost" title="Dupliquer" aria-label="Dupliquer" onClick={() => duplicateVariant(db(), v.id)}><Copy /></Button>
                           <Button size="icon-sm" variant="ghost" title={v.archived ? 'Réactiver' : 'Archiver'} aria-label={v.archived ? 'Réactiver' : 'Archiver'} onClick={() => updateVariant(db(), v.id, { archived: !v.archived })}>{v.archived ? <ArchiveRestore /> : <Archive />}</Button>
+                          <Button size="icon-sm" variant="ghost" className="text-danger" title="Supprimer" aria-label={`Supprimer ${v.label}`} onClick={() => void deleteCatalog({ variantIds: [v.id] }, `${model.name} · ${v.label}`)}><Trash2 /></Button>
                         </div>
                       </td>
                     </tr>

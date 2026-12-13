@@ -26,6 +26,25 @@ Composants : `src/components/ui/confirm.tsx` (`confirmDialog`, `<ConfirmHost />`
 - Journal des mouvements et livre de police : **jamais de suppression**, seulement contre-mouvement / contre-écriture (règle de `CLAUDE.md`).
 - Une saisie (ex. pourcentage d'acompte) se fait dans une petite fenêtre `Dialog`, jamais `prompt`.
 
+## 1 bis. Supprimer modèles, déclinaisons, pièces, matières, salons
+
+Demandé par Léo le 2026-12-13. Règles dans `src/lib/domain/deletion.ts` (et `fairDeleteBlock` pour les salons), interface dans `src/features/catalog/delete-actions.ts`. **On ne supprime que ce qui n'a pas d'histoire** ; le journal et le livre de police ne s'effacent jamais.
+
+| Fiche | Supprimable quand | Ce qui est écrit | Sinon |
+|---|---|---|---|
+| **Pièce** | entrée seulement par un inventaire (stock de départ, import), rien depuis : ni vente, dépôt, salon, déplacement, facture ou devis (même brouillon), certificat, réservation, envoi au bureau de garantie | contre-mouvement de l'entrée (+ contre-écriture au livre si elle y figure), puis tombstone | « issue du lot L-… : annulez le lot » (la matière revient avec), ou « a un historique » |
+| **Déclinaison** | toutes ses pièces sont supprimables, aucun brouillon de lot ne la fabrique | ses pièces comme ci-dessus, puis tombstone | archiver |
+| **Modèle** | toutes ses déclinaisons et pièces le sont | modèle + déclinaisons + pièces | archiver (proposé dans la même fenêtre) |
+| **Matière** | aucun mouvement, dans aucune nomenclature ni lot | tombstone, toast « Annuler » | archiver |
+| **Salon** | pas clos, aucune pièce sur place, aucune vente, aucun relevé | tombstone, emplacement désactivé (gardé pour l'historique), toast « Annuler » | message |
+
+- Une seule fiche sans pièce en stock : pas de question, toast « Annuler » 8 s. Pièces en stock ou plusieurs fiches : confirmation (`danger`), sans annulation (contre-mouvement écrit).
+- Plusieurs modèles cochés : ceux qui ont un historique sont listés (« TRL-26A-0001 : vendue en caisse ») et restent ; si rien n'est supprimable, la fenêtre propose « Archiver ».
+- Modèle vendu en ligne : la fenêtre rappelle de le retirer aussi de la boutique.
+- Une référence de pièce supprimée n'est **jamais réattribuée** (`LocalStore.allWithDeleted`).
+- Où : liste Modèles (cases cochées → Supprimer), fiche modèle (« … » → Supprimer le modèle ; corbeille par déclinaison), fiche pièce (« … »), liste Pièces (sélection → Supprimer), fiche matière (« … »), fiche salon (« … »).
+- Restent sans suppression, volontairement : achats, fontes et lots validés, tickets, dépôts remis (annulation par contre-mouvement), factures émises (avoir), livre de police, certificats.
+
 ## 2. Listes : recherche, filtres, tri
 
 Composants : `src/components/ui/search-input.tsx` (`SearchInput`, `matches`), `src/components/ui/filter-chips.tsx` (`FilterChips`), `src/components/ui/list-tools.tsx` (`SortSelect`, `ListFooter`, `BackToList`), `src/lib/url-state.ts` (`useUrlParam`, `useSetUrlParams` pour changer plusieurs paramètres d'un coup, `useRememberList` / `useListHref` pour le retour à la liste avec ses filtres).
@@ -35,6 +54,8 @@ Composants : `src/components/ui/search-input.tsx` (`SearchInput`, `matches`), `s
 - Les filtres secondaires à nombreuses valeurs (emplacement, modèle, boutique, mois) restent des sélecteurs.
 - **Tri** quand la liste dépasse une page : sélecteur « Trier par », valeur dans l'URL (`?tri=`).
 - **Filtre, tri et onglet dans l'URL** (`useUrlParam`) : retour arrière et liens depuis Ma journée retrouvent la même vue. La recherche reste locale.
+- **Barre de recherche et de filtres collée en haut** (`sticky` avec un décalage négatif égal à la marge haute de `<main>` : `-top-5 sm:-top-6 lg:-top-8`, fond opaque) sur les longues listes : on filtre sans remonter. Première liste : Modèles.
+- **Tableau** sur iPad et ordinateur dès qu'on compare des chiffres d'une ligne à l'autre (stock, prix, ventes) ; lignes compactes sur téléphone.
 - **Pied de liste / en-tête** : nombre de résultats et total utile (valeur, poids, montant dû) **de la vue filtrée**.
 - Un filtre actif qui vide la liste propose « Effacer les filtres ».
 
@@ -68,7 +89,7 @@ Passe du 2026-12-12. Rien encore essayé en navigateur réel (iPad, téléphone,
 | **Pièces** | statuts en pastilles avec compteurs (En stock, À l'atelier, Réservées, En dépôt, Étiquettes à imprimer, Vendues, Toutes ; Salon, Cliente, Garantie, Manquantes, Sorties si non vides) ; filtres emplacement, modèle, métal ; tri (récentes, plus anciennes en place, référence, prix, poids) ; recherche sur modèle, collection, emplacement, cliente ; ligne : « étiquette à imprimer », « prix à fixer », « poids à peser », « en dépôt depuis N j », « pour [cliente] » ; poids total de la vue |
 | **Fiche pièce** | emplacement + « depuis le … » + document d'origine ; bloc « À faire » (Retrouvée, Imprimer l'étiquette, Fixer le prix, Saisir le poids, réservation) ; « Vendre » reprend la cliente de la réservation ; lever la réservation → Annuler |
 | **Étiquettes** | pastilles « À imprimer » / « Toutes en stock » (rien coché d'office) ; recherche ; « Imprimer (n) » |
-| **Modèles** | pastilles Actifs, Avec stock, Sans stock, Prix à revoir… ; tri (nom, stock, plus vendus, prix, récents) ; carte : stock, vendus, manquantes, étiquettes |
+| **Modèles** | pastilles Actifs, Avec stock, Sans stock, Prix à revoir… ; tri (nom, stock, plus vendus, prix, récents) ; **tableau** (2026-12-13) sur iPad et ordinateur : vignette, modèle + pastilles à traiter, catégorie · collection, déclinaisons, prix public, en stock (dont hors atelier), vendues ; en-têtes Modèle, Prix, En stock, Vendues cliquables pour trier ; cases à cocher (et « tout cocher » sur la vue filtrée) → barre « N modèles sélectionnés » : Étiquettes à imprimer (pièces en stock jamais étiquetées ou prix changé), Toutes les pièces en stock, Désélectionner ; vue « Étiquettes à imprimer » : bandeau « Tout imprimer (N) » ; téléphone : lignes compactes ; **barre de recherche et de filtres collée en haut** au défilement ; pied : nombre, pièces en stock, valeur au prix public |
 | **Fiche modèle** | chiffres cliquables vers les pièces filtrées ; « À faire » (déclinaison, prix sous le calcul, étiquettes, nomenclature vide) ; archiver / appliquer un prix → Annuler |
 | **Scanner** | bandeau qui s'efface seul (prix affiché, « déjà dans la liste », « inattendue ici ») ; changer de mode avec une caisse ou un dépôt en cours demande confirmation |
 

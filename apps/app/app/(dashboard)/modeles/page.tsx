@@ -1,15 +1,17 @@
 'use client';
 import Link from 'next/link';
-import { Suspense, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { AlertTriangle, Plus, Shapes } from 'lucide-react';
+import { AlertTriangle, ArrowDown, ImageOff, Plus, Printer, Shapes, Trash2 } from 'lucide-react';
 import { useById, useTable, useWorkshop } from '@/lib/hooks';
 import { useMetalPrices } from '@/lib/prices';
 import { CATEGORY_LABEL, MODEL_CATEGORIES, variantPricing } from '@/lib/domain/catalog';
 import { modelPieceStats } from '@/lib/domain/pieces';
+import { needsLabel } from '@/lib/domain/labels';
 import { usePieceStates } from '@/features/pieces/piece-status';
 import { useRememberList } from '@/components/ui/list-tools';
 import { NewModelDialog } from '@/features/catalog/model-dialogs';
+import { deleteCatalog } from '@/features/catalog/delete-actions';
 import { BlobImage } from '@/components/photo-picker';
 import { DataMenu } from '@/features/import/data-menu';
 import { Card, EmptyState, PageHeader } from '@/components/ui/card';
@@ -19,7 +21,7 @@ import { FilterChips } from '@/components/ui/filter-chips';
 import { SearchInput, matches } from '@/components/ui/search-input';
 import { useUrlParam } from '@/lib/url-state';
 import { StatusPill } from '@/components/metal';
-import { money } from '@/lib/utils';
+import { cn, money } from '@/lib/utils';
 
 export default function Page() {
   return <Suspense><ModelsPage /></Suspense>;
@@ -29,10 +31,39 @@ type View = 'actifs' | 'stock' | 'sans-stock' | 'prix' | 'etiquettes' | 'vitrine
 const SORTS = [
   ['nom', 'Nom'],
   ['stock', 'Stock décroissant'],
-  ['ventes', 'Les plus vendus'],
+  ['ventes', 'Les plus vendues'],
   ['prix', 'Prix décroissant'],
   ['recents', 'Plus récents'],
 ] as const;
+type Row = {
+  m: import('@orfesync/db-local').Model; variants: number; alert: number;
+  stock: number; sold: number; away: number; toLabel: number; missing: number; value: number; min: number; max: number; text: string;
+};
+
+/** Vignette du modèle (une seule photo), case grise sans photo. */
+function Thumb({ id, className }: { id?: string; className?: string }) {
+  return (
+    <div className={cn('grid shrink-0 place-items-center overflow-hidden border bg-muted text-muted-foreground/60', className)}>
+      {id ? <BlobImage id={id} thumb className="size-full object-cover" /> : <ImageOff className="size-4" aria-hidden />}
+    </div>
+  );
+}
+
+const priceText = (r: Row) => (r.min > 0 ? (r.min === r.max ? money(r.min) : `${money(r.min)} – ${money(r.max)}`) : '—');
+
+/** Ce qui demande une action, visible sur la ligne (docs/13_ERGONOMIE.md §0). */
+function Pills({ r }: { r: Row }) {
+  return (
+    <>
+      {r.variants === 0 && <StatusPill tone="warning">Sans déclinaison</StatusPill>}
+      {r.alert > 0 && <StatusPill tone="warning"><AlertTriangle className="mr-1 size-3" />Prix à revoir</StatusPill>}
+      {r.toLabel > 0 && <StatusPill tone="warning">{r.toLabel} étiquette{r.toLabel > 1 ? 's' : ''}</StatusPill>}
+      {r.missing > 0 && <StatusPill tone="danger">{r.missing} manquante{r.missing > 1 ? 's' : ''}</StatusPill>}
+      {r.m.published && <StatusPill tone="primary">Vitrine</StatusPill>}
+      {r.m.archived && <StatusPill>Archivé</StatusPill>}
+    </>
+  );
+}
 
 function ModelsPage() {
   const router = useRouter();
@@ -50,13 +81,14 @@ function ModelsPage() {
   const [collection, setCollection] = useUrlParam<string>('collection', '');
   const [sort, setSort] = useUrlParam<string>('tri', 'nom');
   const [creating, setCreating] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   useRememberList('/modeles');
 
   const collections = useMemo(() => [...new Set(models.filter((m) => !m.deletedAt).map((m) => m.collection).filter(Boolean) as string[])].sort((a, b) => a.localeCompare(b, 'fr')), [models]);
   const stats = useMemo(() => modelPieceStats(pieces, states, movements.filter((m) => !m.deletedAt)), [pieces, states, movements]);
 
   // Une passe par modèle, indépendante des filtres et de la recherche.
-  const base = useMemo(() => {
+  const base = useMemo((): Row[] => {
     const byModel = new Map<string, typeof variants>();
     for (const v of variants) if (!v.deletedAt && !v.archived) (byModel.get(v.modelId) ?? byModel.set(v.modelId, []).get(v.modelId)!).push(v);
     return models.filter((m) => !m.deletedAt).map((m) => {
@@ -97,6 +129,31 @@ function ModelsPage() {
     return list.sort(cmp[sort] ?? byName);
   }, [scoped, view, q, sort]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Pièces de chaque modèle : en stock, et à étiqueter (jamais étiquetées ou prix changé)
+  const piecesOf = useMemo(() => {
+    const out = new Map<string, { stock: string[]; todo: string[] }>();
+    for (const p of pieces) {
+      if (p.deletedAt || !p.modelId) continue;
+      const st = states.get(p.id);
+      if (!st?.inStock) continue;
+      const e = out.get(p.modelId) ?? out.set(p.modelId, { stock: [], todo: [] }).get(p.modelId)!;
+      e.stock.push(p.id);
+      if (needsLabel(p, st)) e.todo.push(p.id);
+    }
+    return out;
+  }, [pieces, states]);
+  const pickedRows = rows.filter((r) => selected.has(r.m.id));
+  const pieceIds = (list: Row[], k: 'stock' | 'todo') => list.flatMap((r) => piecesOf.get(r.m.id)?.[k] ?? []);
+  const pickedTodo = pieceIds(pickedRows, 'todo');
+  const pickedStock = pieceIds(pickedRows, 'stock');
+  const viewTodo = view === 'etiquettes' ? pieceIds(rows, 'todo') : [];
+  const allPicked = rows.length > 0 && pickedRows.length === rows.length;
+  const headBox = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (headBox.current) headBox.current.indeterminate = pickedRows.length > 0 && !allPicked; }, [pickedRows.length, allPicked]);
+  const toggle = (id: string) => setSelected((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const labelsHref = (ids: string[]) => `/pieces/etiquettes?ids=${ids.join(',')}`;
+  const plural = (n: number, one: string, many: string) => `${n} ${n > 1 ? many : one}`;
+
   const totals = rows.reduce((t, r) => ({ stock: t.stock + r.stock, value: t.value + r.value }), { stock: 0, value: 0 });
   const chips = ([
     { value: 'actifs', label: 'Actifs' },
@@ -111,6 +168,16 @@ function ModelsPage() {
   const filtered = view !== 'actifs' || !!category || !!collection || !!q.trim();
   const clearFilters = () => { setQ(''); router.replace('/modeles', { scroll: false }); };
 
+  const open = (id: string) => router.push(`/modeles/fiche?id=${id}`);
+  /** En-tête de colonne qui trie (même réglage que le sélecteur « Tri »). */
+  const sortHead = (k: string, children: React.ReactNode, className?: string) => (
+    <th key={k} className={cn('px-3 py-2 font-medium', className)} aria-sort={sort === k ? (k === 'nom' ? 'ascending' : 'descending') : undefined}>
+      <button type="button" onClick={() => setSort(k)} className={cn('inline-flex items-center gap-1 hover:text-foreground', sort === k && 'text-foreground')}>
+        {children}{sort === k && <ArrowDown className={cn('size-3', k === 'nom' && 'rotate-180')} aria-hidden />}
+      </button>
+    </th>
+  );
+
   return (
     <div className="space-y-4">
       <PageHeader
@@ -118,28 +185,52 @@ function ModelsPage() {
         description="Vos créations, leurs déclinaisons (taille, métal, finition) et leur prix."
         actions={<><DataMenu entity="catalog" /><Button onClick={() => setCreating(true)}><Plus /> Nouveau modèle</Button></>}
       />
-      {anyModel && <FilterChips label="Vue des modèles" value={view} onChange={(v) => setView(v)} options={chips} />}
       {anyModel && (
-        <div className="flex flex-wrap items-center gap-2">
-          <SearchInput value={q} onChange={setQ} placeholder="Nom, collection, déclinaison…" className="min-w-56 flex-1" />
-          <NativeSelect aria-label="Catégorie" value={category} onChange={(e) => setCategory(e.target.value)} className="w-full sm:w-44">
-            <option value="">Toutes catégories</option>
-            {MODEL_CATEGORIES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-          </NativeSelect>
-          {collections.length > 0 && (
-            <NativeSelect aria-label="Collection" value={collection} onChange={(e) => setCollection(e.target.value)} className="w-full sm:w-44">
-              <option value="">Toutes collections</option>
-              {collections.map((c) => <option key={c} value={c}>{c}</option>)}
-            </NativeSelect>
+        // Recherche, vues et filtres restent en haut pendant qu'on fait défiler la liste
+        <div className="sticky -top-5 z-20 -mx-4 space-y-2 border-b bg-background px-4 py-2.5 sm:-top-6 md:-mx-6 md:px-6 lg:-top-8 lg:-mx-8 lg:px-8">
+          <FilterChips label="Vue des modèles" value={view} onChange={(v) => setView(v)} options={chips} />
+          <div className="flex flex-wrap items-center gap-2">
+            <SearchInput value={q} onChange={setQ} placeholder="Nom, collection, déclinaison, référence…" className="w-full sm:w-auto sm:min-w-56 sm:flex-1" />
+            <div className="grid w-full grid-cols-3 gap-2 sm:flex sm:w-auto">
+              <NativeSelect aria-label="Catégorie" value={category} onChange={(e) => setCategory(e.target.value)} className="h-9 min-w-0 text-[13px] sm:w-44 pointer-coarse:h-11">
+                <option value="">Catégories</option>
+                {MODEL_CATEGORIES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </NativeSelect>
+              <NativeSelect aria-label="Collection" value={collection} onChange={(e) => setCollection(e.target.value)} disabled={!collections.length} className="h-9 min-w-0 text-[13px] sm:w-44 pointer-coarse:h-11">
+                <option value="">Collections</option>
+                {collections.map((c) => <option key={c} value={c}>{c}</option>)}
+              </NativeSelect>
+              <NativeSelect aria-label="Trier par" value={sort} onChange={(e) => setSort(e.target.value)} className="h-9 min-w-0 text-[13px] sm:w-44 pointer-coarse:h-11">
+                {SORTS.map(([v, l]) => <option key={v} value={v}>Tri : {l}</option>)}
+              </NativeSelect>
+            </div>
+          </div>
+          {pickedRows.length > 0 ? (
+            // Actions sur les modèles cochés (étiquettes de leurs pièces en stock)
+            <div className="flex flex-wrap items-center gap-2 border bg-surface px-3 py-2 shadow-sheet">
+              <span className="mr-auto text-[13.5px] font-medium">{plural(pickedRows.length, 'modèle sélectionné', 'modèles sélectionnés')}</span>
+              {pickedStock.length === 0 ? <span className="text-[12.5px] text-muted-foreground">Aucune pièce en stock</span>
+                : pickedTodo.length === pickedStock.length || pickedTodo.length === 0
+                  // Un seul bouton quand « à imprimer » et « toutes en stock » donneraient la même chose
+                  ? <Button asChild size="sm"><Link href={labelsHref(pickedStock)}><Printer /> {pickedTodo.length ? 'Imprimer les étiquettes' : 'Réimprimer les étiquettes'} ({pickedStock.length})</Link></Button>
+                  : <>
+                      <Button asChild size="sm"><Link href={labelsHref(pickedTodo)}><Printer /> Étiquettes à imprimer ({pickedTodo.length})</Link></Button>
+                      <Button asChild size="sm" variant="outline"><Link href={labelsHref(pickedStock)}>Toutes en stock ({pickedStock.length})</Link></Button>
+                    </>}
+              <Button size="sm" variant="outline" className="text-danger" onClick={async () => { if (await deleteCatalog({ modelIds: pickedRows.map((r) => r.m.id) }, pickedRows.length === 1 ? pickedRows[0]!.m.name : undefined)) setSelected(new Set()); }}><Trash2 /> Supprimer</Button>
+              <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Désélectionner</Button>
+            </div>
+          ) : viewTodo.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 border border-warning/40 bg-warning-soft px-3 py-2 text-[13.5px]">
+              <span className="mr-auto">{plural(viewTodo.length, 'pièce en stock sans étiquette', 'pièces en stock sans étiquette')} ou dont le prix a changé.</span>
+              <Button asChild size="sm"><Link href={labelsHref(viewTodo)}><Printer /> Tout imprimer ({viewTodo.length})</Link></Button>
+            </div>
           )}
-          <NativeSelect aria-label="Trier par" value={sort} onChange={(e) => setSort(e.target.value)} className="w-full sm:w-48">
-            {SORTS.map(([v, l]) => <option key={v} value={v}>Tri : {l}</option>)}
-          </NativeSelect>
         </div>
       )}
-      {rows.length === 0 ? (
-        <Card>
-          {anyModel ? (
+      <Card>
+        {rows.length === 0 ? (
+          anyModel ? (
             <EmptyState
               icon={<Shapes />}
               title={q.trim() ? 'Aucun résultat' : view === 'prix' ? 'Aucun prix à revoir' : 'Rien dans ce filtre'}
@@ -149,45 +240,85 @@ function ModelsPage() {
             <EmptyState
               icon={<Shapes />}
               title="Aucun modèle pour l’instant"
-              description="Créez un modèle, ses déclinaisons et sa nomenclature : le prix se calcule tout seul."
+              description="Créez un modèle, ses déclinaisons et sa nomenclature : le prix se calcule tout seul. Vous vendez déjà en ligne ? Importez votre catalogue (Import & export) : photos, prix et déclinaisons sont repris."
               action={<Button onClick={() => setCreating(true)}><Plus /> Créer mon premier modèle</Button>}
             />
-          )}
-        </Card>
-      ) : (
-        <>
-          <p className="flex flex-wrap items-center gap-x-3 text-[12.5px] text-muted-foreground">
-            <span>{rows.length} modèle{rows.length > 1 ? 's' : ''} · {totals.stock} pièce{totals.stock > 1 ? 's' : ''} en stock{totals.value > 0 && <> · <span className="font-mono">{money(totals.value)}</span> au prix public</>}</span>
-            {filtered && <button type="button" className="underline hover:text-foreground" onClick={clearFilters}>Effacer les filtres</button>}
-          </p>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {rows.map(({ m, variants: n, stock, sold, away, toLabel, missing, min, max, alert }) => (
-              <Link key={m.id} href={`/modeles/fiche?id=${m.id}`} className="flex gap-3 border bg-surface p-3 shadow-sheet transition-colors hover:border-foreground/30">
-                <div className="size-20 shrink-0 overflow-hidden border bg-muted">
-                  <BlobImage id={m.photoBlobIds[0]} thumb className="size-full object-cover" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium">{m.name}</p>
-                  <p className="truncate text-[12.5px] text-muted-foreground">{CATEGORY_LABEL[m.category]}{m.collection ? ` · ${m.collection}` : ''}{n !== 1 ? ` · ${n} déclinaisons` : ''}</p>
-                  <p className="mt-1 text-[12.5px]">
-                    <span className={stock ? 'font-medium' : 'text-muted-foreground'}>{stock} en stock</span>
-                    {away > 0 && <span className="text-muted-foreground"> (dont {away} hors atelier)</span>}
-                    <span className="text-muted-foreground"> · {sold} vendue{sold > 1 ? 's' : ''}</span>
-                  </p>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                    {min > 0 && <span className="font-mono text-[13px] tabular-nums">{min === max ? money(min) : `${money(min)} – ${money(max)}`}</span>}
-                    {n === 0 && <StatusPill tone="warning">Sans déclinaison</StatusPill>}
-                    {alert > 0 && <StatusPill tone="warning"><AlertTriangle className="mr-1 size-3" />Prix à revoir</StatusPill>}
-                    {toLabel > 0 && <StatusPill tone="warning">{toLabel} étiquette{toLabel > 1 ? 's' : ''}</StatusPill>}
-                    {missing > 0 && <StatusPill tone="danger">{missing} manquante{missing > 1 ? 's' : ''}</StatusPill>}
-                    {m.published && <StatusPill tone="primary">Vitrine</StatusPill>}
-                  </div>
-                </div>
-              </Link>
-            ))}
-          </div>
-        </>
-      )}
+          )
+        ) : (
+          <>
+            {/* Téléphone : lignes compactes */}
+            <ul className="divide-y md:hidden">
+              {rows.map((r) => (
+                <li key={r.m.id}>
+                  <Link href={`/modeles/fiche?id=${r.m.id}`} className="flex items-start gap-3 px-3 py-2.5 active:bg-muted/60">
+                    <Thumb id={r.m.photoBlobIds[0]} className="size-14" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-medium">{r.m.name}</p>
+                      <p className="truncate text-[12.5px] text-muted-foreground">{CATEGORY_LABEL[r.m.category]}{r.m.collection ? ` · ${r.m.collection}` : ''}</p>
+                      <div className="mt-1 flex flex-wrap gap-1.5 empty:hidden"><Pills r={r} /></div>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <p className="font-mono text-[13px] tabular-nums">{priceText(r)}</p>
+                      <p className={cn('text-[12.5px]', r.stock ? 'font-medium' : 'text-muted-foreground')}>{r.stock} en stock</p>
+                    </div>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            {/* iPad et ordinateur : tableau */}
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full text-[13.5px]">
+                <thead className="border-b text-left text-[12px] text-muted-foreground">
+                  <tr>
+                    <th className="w-10 py-2 pl-4">
+                      <input ref={headBox} type="checkbox" aria-label="Tout sélectionner" className="size-4 accent-[var(--primary)] pointer-coarse:size-5" checked={allPicked} onChange={() => setSelected(allPicked ? new Set() : new Set(rows.map((r) => r.m.id)))} />
+                    </th>
+                    <th className="w-12 py-2 pl-2"><span className="sr-only">Photo</span></th>
+                    {sortHead('nom', 'Modèle')}
+                    <th className="hidden px-3 py-2 font-medium lg:table-cell">Catégorie · collection</th>
+                    <th className="px-3 py-2 text-right font-medium">Décl.</th>
+                    {sortHead('prix', 'Prix public', 'text-right')}
+                    {sortHead('stock', 'En stock', 'text-right')}
+                    {sortHead('ventes', 'Vendues', 'pr-5 text-right')}
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {rows.map((r) => (
+                    <tr key={r.m.id} className={cn('cursor-pointer hover:bg-muted/50', r.m.archived && 'text-muted-foreground', selected.has(r.m.id) && 'bg-primary-soft/40')} onClick={() => open(r.m.id)}>
+                      <td className="py-1.5 pl-4" onClick={(e) => e.stopPropagation()}>
+                        <input type="checkbox" aria-label={`Sélectionner ${r.m.name}`} className="size-4 accent-[var(--primary)] pointer-coarse:size-5" checked={selected.has(r.m.id)} onChange={() => toggle(r.m.id)} />
+                      </td>
+                      <td className="py-1.5 pl-2"><Thumb id={r.m.photoBlobIds[0]} className="size-10" /></td>
+                      <td className="px-3 py-2">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <Link href={`/modeles/fiche?id=${r.m.id}`} className="font-medium hover:underline" onClick={(e) => e.stopPropagation()}>{r.m.name}</Link>
+                          <Pills r={r} />
+                        </div>
+                        <p className="text-[12.5px] text-muted-foreground lg:hidden">{CATEGORY_LABEL[r.m.category]}{r.m.collection ? ` · ${r.m.collection}` : ''}</p>
+                      </td>
+                      <td className="hidden px-3 py-2 text-muted-foreground lg:table-cell">{CATEGORY_LABEL[r.m.category]}{r.m.collection ? ` · ${r.m.collection}` : ''}</td>
+                      <td className="px-3 py-2 text-right font-mono tabular-nums text-muted-foreground">{r.variants || '—'}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-right font-mono tabular-nums">{priceText(r)}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-right">
+                        <span className={cn('font-mono tabular-nums', r.stock ? 'font-medium' : 'text-muted-foreground')}>{r.stock}</span>
+                        {r.away > 0 && <span className="block text-[12px] text-muted-foreground">dont {r.away} hors atelier</span>}
+                      </td>
+                      <td className="whitespace-nowrap py-2 pl-3 pr-5 text-right font-mono tabular-nums text-muted-foreground">{r.sold}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {/* Pied : total de la vue filtrée */}
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t bg-muted/30 px-4 py-2.5 text-[12.5px] text-muted-foreground sm:px-5">
+              <span>{rows.length} modèle{rows.length > 1 ? 's' : ''}{filtered ? ' dans ce filtre' : ''}</span>
+              <span>{totals.stock} pièce{totals.stock > 1 ? 's' : ''} en stock</span>
+              {totals.value > 0 && <span>Valeur au prix public <span className="font-mono text-foreground">{money(totals.value)}</span></span>}
+              {filtered && <button type="button" className="underline hover:text-foreground sm:ml-auto" onClick={clearFilters}>Effacer les filtres</button>}
+            </div>
+          </>
+        )}
+      </Card>
       <NewModelDialog open={creating} onOpenChange={setCreating} />
     </div>
   );

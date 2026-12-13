@@ -12,7 +12,8 @@ import { Badge } from '@/components/ui/card';
 import { Select, type SelectOption } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/input';
 import { db } from '@/lib/data';
-import { buildContext, checkAgainstStore, commitImport, existingKeys, undoImport, type DuplicateMode, type ImportResult } from '@/lib/domain/import';
+import { buildContext, checkAgainstStore, commitImport, existingKeys, modelPhotoUrls, undoImport, type DuplicateMode, type ImportResult } from '@/lib/domain/import';
+import { fetchModelPhotos } from '@/lib/domain/import-photos';
 import { useWorkshop } from '@/lib/hooks';
 import { Input } from '@/components/ui/input';
 import { PLATFORM_GUIDE, readEshopCatalog } from './eshop';
@@ -66,6 +67,9 @@ function Wizard() {
   const [prepared, setPrepared] = useState<PreparedTable>();
   const [error, setError] = useState<string>();
   const [reading, setReading] = useState(false);
+  /** Photos de modèle en cours de téléchargement (catalogue d'une boutique en ligne). */
+  const [photoProgress, setPhotoProgress] = useState<{ done: number; total: number }>();
+  const [photosFailed, setPhotosFailed] = useState(0);
 
   const chooseTable = (raw: RawTable, e = entity) => {
     // Annonces Etsy : une ligne par annonce → une ligne par déclinaison
@@ -127,13 +131,24 @@ function Wizard() {
   };
 
   const run = async () => {
-    if (!prepared) return;
+    if (!prepared || photoProgress) return;
     try {
-      const r = await commitImport(db(), prepared, { duplicates, source: fileName ?? 'Tableau collé' });
+      const store = db();
+      // Première image de chaque modèle (boutique en ligne) : téléchargée avant l'écriture, pour faire partie de l'import
+      const urls = modelPhotoUrls(store, prepared);
+      let photos: Map<string, string> | undefined;
+      if (urls.size) {
+        const got = await fetchModelPhotos(store, urls, (done, total) => setPhotoProgress({ done, total }));
+        photos = got.photos;
+        setPhotosFailed(got.failed);
+      }
+      const r = await commitImport(store, prepared, { duplicates, source: fileName ?? 'Tableau collé', photos });
       setResult(r);
       setStep('done');
     } catch (e) {
       toast.error((e as Error).message);
+    } finally {
+      setPhotoProgress(undefined);
     }
   };
 
@@ -202,7 +217,7 @@ function Wizard() {
         )}
         {step === 'preview' && prepared && spec && <PreviewStep prepared={prepared} duplicates={duplicates} setDuplicates={setDuplicates} />}
         {step === 'done' && result && entity && (
-          <DoneStep result={result} entity={entity} prepared={prepared} table={table} fileName={fileName}
+          <DoneStep result={result} photosFailed={photosFailed} entity={entity} prepared={prepared} table={table} fileName={fileName}
             onOpen={() => { close(); router.push(ENTITY_ROUTE[entity]); }}
             onLabels={(href) => { close(); router.push(href); }}
             onUndo={async () => {
@@ -221,7 +236,7 @@ function Wizard() {
         {step === 'source' && entity && <Button variant="link" className="mr-auto" onClick={() => void downloadTemplate(entity)}><Download /> Modèle Excel à remplir</Button>}
         {step !== 'done' && <Button variant="outline" onClick={close}>Fermer</Button>}
         {step === 'mapping' && <MappingNext entity={entity} mapping={mapping} onNext={prepare} />}
-        {step === 'preview' && prepared && <ImportButton prepared={prepared} duplicates={duplicates} label={spec?.plural.toLowerCase() ?? ''} onRun={run} />}
+        {step === 'preview' && prepared && <ImportButton prepared={prepared} duplicates={duplicates} label={spec?.plural.toLowerCase() ?? ''} onRun={run} progress={photoProgress} />}
         {step === 'done' && <Button onClick={close}>Terminer</Button>}
       </DialogFooter>
     </div>
@@ -542,13 +557,14 @@ function Stat({ n, label, tone }: { n: number; label: string; tone: 'success' | 
   );
 }
 
-function ImportButton({ prepared, duplicates, label, onRun }: { prepared: PreparedTable; duplicates: DuplicateMode; label: string; onRun(): Promise<void> }) {
+function ImportButton({ prepared, duplicates, label, onRun, progress }: { prepared: PreparedTable; duplicates: DuplicateMode; label: string; onRun(): Promise<void>; progress?: { done: number; total: number } }) {
   const n = prepared.rows.filter((r) => !r.errors.length && (!r.duplicateOf || duplicates !== 'skip') && !(r.duplicateOf === 'file' && duplicates === 'fill')).length;
+  if (progress) return <Button disabled aria-live="polite"><Loader2 className="animate-spin" /> Photos des modèles : {progress.done} / {progress.total}</Button>;
   return <Button disabled={!n} onClick={onRun}><Check /> Importer {n.toLocaleString('fr-FR')} ligne{n > 1 ? 's' : ''}<span className="sr-only"> ({label})</span></Button>;
 }
 
 // =================================================================== 4. terminé
-function DoneStep({ result, entity, prepared, table, fileName, onOpen, onLabels, onUndo }: { result: ImportResult; entity: ImportTable; prepared?: PreparedTable; table?: RawTable; fileName?: string; onOpen(): void; onLabels(href: string): void; onUndo(): Promise<void> }) {
+function DoneStep({ result, photosFailed, entity, prepared, table, fileName, onOpen, onLabels, onUndo }: { result: ImportResult; photosFailed: number; entity: ImportTable; prepared?: PreparedTable; table?: RawTable; fileName?: string; onOpen(): void; onLabels(href: string): void; onUndo(): Promise<void> }) {
   const spec = ENTITIES[entity];
   const errors = prepared?.rows.filter((r) => r.errors.length) ?? [];
   // Pièces créées (liste de pièces, ou stock d'un catalogue) : proposer leurs étiquettes
@@ -571,6 +587,7 @@ function DoneStep({ result, entity, prepared, table, fileName, onOpen, onLabels,
             result.created && plural(result.created, 'ligne importée', 'lignes importées'),
             result.models && plural(result.models, 'modèle créé', 'modèles créés'),
             result.pieces && plural(result.pieces, 'pièce entrée à l’atelier', 'pièces entrées à l’atelier'),
+            result.photos && plural(result.photos, 'photo reprise de la boutique', 'photos reprises de la boutique'),
             result.updated && plural(result.updated, 'fiche complétée', 'fiches complétées'),
             result.skipped && plural(result.skipped, 'ligne ignorée (déjà présente)', 'lignes ignorées (déjà présentes)'),
             result.invalid && plural(result.invalid, 'ligne en erreur', 'lignes en erreur'),
@@ -583,6 +600,7 @@ function DoneStep({ result, entity, prepared, table, fileName, onOpen, onLabels,
         {labelCount > 0 && <Button variant="outline" onClick={() => onLabels(`/pieces/etiquettes?import=${result.batchId}`)}><Printer /> Imprimer les étiquettes de ces {labelCount.toLocaleString('fr-FR')} pièce{labelCount > 1 ? 's' : ''}</Button>}
         {result.batchId && result.created > 0 && <Button variant="ghost" onClick={onUndo}><Undo2 /> Annuler cet import</Button>}
       </div>
+      {photosFailed > 0 && <p className="text-[12.5px] text-muted-foreground">{plural(photosFailed, 'image n’a pas pu être récupérée', 'images n’ont pas pu être récupérées')} : ajoutez la photo depuis la fiche du modèle.</p>}
       {result.batchId && <p className="text-[12.5px] text-muted-foreground">Vous pourrez aussi l’annuler plus tard depuis Réglages → Import & export.{result.updated ? ' Les fiches complétées ne sont pas annulées.' : ''}</p>}
     </div>
   );

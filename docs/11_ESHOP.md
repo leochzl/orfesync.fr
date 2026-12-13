@@ -41,7 +41,8 @@ Entrée : assistant d'import, liste « Catalogue » (docs/10_IMPORT_EXPORT.md), 
 
 - **Reconnaissance** du format d'après les en-têtes (`Product ID [Non Editable]` → Squarespace, `URL handle` / `Handle` → Shopify).
 - **Lignes de variantes** : sans nom de produit, elles reprennent le modèle de la ligne au-dessus (vaut aussi pour un tableau « à la main »).
-- Colonnes **jamais devinées** : type de produit, poids/dimensions d'expédition (kg, pas le poids de métal), visibilité, promotions, images, SEO.
+- Colonnes **jamais devinées** : type de produit, poids/dimensions d'expédition (kg, pas le poids de métal), visibilité, promotions, images secondaires, SEO.
+- **Photo du modèle** (décidé par Léo le 2026-12-13) : **une seule photo par modèle**, pour le reconnaître (caisse, salons, dépôts, listes), pas pour le vendre. À l'import, la **première image** du produit (`Hosted Image URLs` Squarespace, `Image Src` Shopify, `Images` WooCommerce, `IMAGE1` Etsy, `assetUrl` du catalogue public Squarespace, `images[0]` de `/products.json` Shopify) est téléchargée **par le navigateur** (CDN Squarespace et Shopify ouverts en CORS, rien ne passe par le serveur), réduite à 1000 px et gardée dans la base locale comme une photo prise dans l'app (`blobs`, synchronisée vers la cible choisie : Cloud, Drive…). Posée sur les modèles créés et sur les modèles existants **sans photo** ; jamais remplacée. Fait partie de l'import : « Annuler cet import » la retire avec le modèle créé. Une image illisible est sautée (« N images n'ont pas pu être récupérées : ajoutez la photo depuis la fiche du modèle »).
 - **Collection** : colonne dédiée, sinon le texte entre guillemets du titre (« "Collection Y" » → Y).
 - **Catégorie** : colonne, sinon devinée sur le début du nom (« Bague… », « Mono-boucle… », « Porte clé… »).
 - **Description** HTML → texte.
@@ -105,4 +106,4 @@ Menu Données du catalogue et Réglages → Boutique en ligne : **Fichier produi
 
 ## 7. Hors périmètre
 
-Photos, textes SEO, promotions, codes de réduction, frais de port, retours partiels, multi-devises, autres plateformes (fichier générique via l'import du catalogue).
+Photos vers la boutique (les fiches exportées n'ont ni photo ni description : elles se complètent dans la boutique), galerie d'images, textes SEO, promotions, codes de réduction, frais de port, retours partiels, multi-devises, autres plateformes (fichier générique via l'import du catalogue).

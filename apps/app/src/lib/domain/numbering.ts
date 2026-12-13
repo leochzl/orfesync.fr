@@ -41,9 +41,9 @@ export function nextInvoiceNumber(store: LocalStore, kind: 'invoice' | 'credit_n
   return { number: formatNumber(kind, series, year, seq), series };
 }
 
-/** Référence de pièce lisible : préfixe du modèle + année + compteur (« LIC-26-0137 »). */
+/** Référence de pièce lisible : préfixe du modèle + année + compteur (« LIC-26-0137 »). Une référence d'une pièce supprimée n'est jamais réattribuée (livre de police, étiquettes déjà imprimées). */
 export function nextPieceRef(store: LocalStore, prefix: string, at = new Date()): string {
   const p = (prefix || 'P').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4) || 'P';
   const head = `${p}-${String(at.getFullYear()).slice(2)}${deviceLetter(store)}-`;
-  return `${head}${String(maxSeq(store.all('pieces').map((x) => x.ref), head) + 1).padStart(4, '0')}`;
+  return `${head}${String(maxSeq(store.allWithDeleted('pieces').map((x) => x.ref), head) + 1).padStart(4, '0')}`;
 }

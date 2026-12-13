@@ -144,7 +144,7 @@ OrfèSync/  (ou users/{userId}/ sur R2)
 
 ### 5.3 Photos
 
-Les photos (pièces, modèles, matière cliente, commandes) sont redimensionnées sur l'appareil (WebP, 1600 px max + vignette 320 px), stockées dans Dexie (`blobs`) et synchronisées comme fichiers adressés par contenu (`photos/{sha256}.webp`) sur la même cible. Une photo **publiée** (vitrine, portail) est copiée à part dans `photos/{userId}/pub/…` sur R2, lisible publiquement, et retirée avec la publication.
+Les photos (pièces, modèles, matière cliente, commandes) sont redimensionnées sur l'appareil (WebP, 1600 px max + vignette 320 px), stockées dans Dexie (`blobs`) et synchronisées comme fichiers adressés par contenu (`photos/{sha256}.webp`) sur la même cible. Un **modèle** n'a qu'**une** photo (le reconnaître, pas le vendre : galerie et descriptions restent sur la boutique en ligne) ; l'import d'un catalogue de boutique reprend la première image du produit (docs/11_ESHOP.md §3). Pièces, matière cliente, commandes et achats gardent plusieurs photos (preuve, traçabilité). Une photo **publiée** (vitrine, portail) est copiée à part dans `photos/{userId}/pub/…` sur R2, lisible publiquement, et retirée avec la publication.
 
 ### 5.4 Publications (seule donnée métier côté serveur)
 

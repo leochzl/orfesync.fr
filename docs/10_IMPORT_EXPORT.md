@@ -57,5 +57,5 @@ Conversions tolérantes : dates françaises, ISO, en toutes lettres ou numéro d
 
 - Import des commandes d'e-shop (Shopify, Etsy, Squarespace : fichiers de commandes) → ventes, en v1.1 (cf. PRD).
 - Emplacement d'une pièce importée (en dépôt chez une boutique, au salon) : aujourd'hui tout entre à l'atelier, le dépôt se fait ensuite.
-- Import des photos (dossier d'images nommées par référence).
+- Import des photos depuis un dossier d'images nommées par référence. (La première image d'un catalogue de boutique en ligne est déjà reprise comme photo du modèle : docs/11_ESHOP.md §3.)
 - Recettes antérieures (année en cours avant OrfèSync) pour les seuils micro-BIC.

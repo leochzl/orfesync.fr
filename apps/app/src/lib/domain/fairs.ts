@@ -52,6 +52,27 @@ export function fairPieceIds(store: LocalStore, fair: Fair): string[] {
   return [...ids].filter((pid) => pieceLocation(all, pid) === fair.locationId);
 }
 
+/**
+ * Salon créé par erreur : supprimable tant qu'il n'a ni pièce sur place, ni vente, ni relevé de stand
+ * (undefined : il peut l'être). Les mouvements passés restent au journal.
+ */
+export function fairDeleteBlock(store: LocalStore, fair: Fair): string | undefined {
+  if (fair.status === 'closed') return 'il est clos : son bilan reste consultable';
+  if (fairPieceIds(store, fair).length) return 'des pièces sont encore au salon : faites d’abord l’inventaire de retour';
+  if (store.all('posSales').some((s) => s.fairId === fair.id)) return 'des ventes y sont enregistrées';
+  if (fair.statements?.length) return 'des relevés de stand ont été émis';
+  return undefined;
+}
+
+/** Supprime un salon (son emplacement est seulement désactivé : l'historique des pièces garde son nom) ; `restore` le fait revenir. */
+export async function deleteFair(store: LocalStore, fair: Fair, restore = false) {
+  const deletedAt = restore ? undefined : new Date().toISOString();
+  await store.batch((b) => {
+    b.update('fairs', fair.id, { deletedAt } as never);
+    if (fair.locationId) b.update('locations', fair.locationId, { active: restore } as never);
+  });
+}
+
 /** Toutes les pièces passées par le salon (emportées un jour). */
 export function fairPackedIds(store: LocalStore, fair: Fair): string[] {
   return [...new Set(journal(store).filter((m) => m.pieceId && m.toLocationId === fair.locationId && !m.reverses).map((m) => m.pieceId!))];

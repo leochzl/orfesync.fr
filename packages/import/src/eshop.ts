@@ -23,27 +23,31 @@ export function detectEshop(headers: string[]): EshopPlatform | undefined {
   return undefined;
 }
 
-/** En-têtes d'export sans équivalent OrfèSync : poids d'expédition (kg), images, visibilité, promotions… */
-export const ESHOP_IGNORED = /^(currency code|materials|image\d+|variation \d (type|name|values)|product type( non editable)?|visible|hosted image urls?|on sale|sale price|compare at price|weight|length|width|height|product page|option(1|2|3)? name( \d)?|option name \d|image .*|variant image.*|seo .*|google shopping .*|gift card|charge tax|tax code|requires shipping|fulfillment service|inventory tracker|continue selling when out of stock|weight unit for display|weight value grams|variant grams|status|published.*|vendor|cost per item)$/;
+/**
+ * En-têtes d'export sans équivalent OrfèSync : poids d'expédition (kg), images secondaires, visibilité, promotions…
+ * La première image (`Hosted Image URLs`, `Image Src`, `Images`, `IMAGE1`) devient la photo du modèle.
+ */
+export const ESHOP_IGNORED = /^(currency code|materials|image([2-9]|\d{2,})|variation \d (type|name|values)|product type( non editable)?|visible|on sale|sale price|compare at price|weight|length|width|height|product page|option(1|2|3)? name( \d)?|option name \d|image (?!src$).*|variant image.*|seo .*|google shopping .*|gift card|charge tax|tax code|requires shipping|fulfillment service|inventory tracker|continue selling when out of stock|weight unit for display|weight value grams|variant grams|status|published.*|vendor|cost per item)$/;
 
 const money = (cents: unknown) => (typeof cents === 'number' ? (cents / 100).toFixed(2) : String(cents ?? ''));
 
 // ------------------------------------------------------------------ catalogue public (JSON)
 interface SqVariant { id?: string; sku?: string; price?: number; priceMoney?: { value?: string }; qtyInStock?: number; unlimited?: boolean; attributes?: Record<string, string> }
-interface SqItem { id?: string; title?: string; urlId?: string; body?: string; excerpt?: string; categories?: string[]; tags?: string[]; structuredContent?: { variants?: SqVariant[] }; variants?: SqVariant[] }
+interface SqItem { id?: string; title?: string; urlId?: string; assetUrl?: string; items?: { assetUrl?: string }[]; body?: string; excerpt?: string; categories?: string[]; tags?: string[]; structuredContent?: { variants?: SqVariant[] }; variants?: SqVariant[] }
 
 /** Page boutique Squarespace lue au format JSON (`/shop?format=json`) → tableau au format de l'export produits. */
 export function fromSquarespaceJson(pages: { items?: SqItem[] }[], name = 'Boutique Squarespace'): RawTable {
-  const headers = ['Product ID [Non Editable]', 'Variant ID [Non Editable]', 'Product URL', 'Title', 'Description', 'SKU', 'Option Value 1', 'Option Value 2', 'Price', 'Stock', 'Categories', 'Tags'];
+  const headers = ['Product ID [Non Editable]', 'Variant ID [Non Editable]', 'Product URL', 'Title', 'Description', 'SKU', 'Option Value 1', 'Option Value 2', 'Price', 'Stock', 'Categories', 'Tags', 'Hosted Image URLs'];
   const rows: RawTable['rows'] = [];
   for (const page of pages) {
     for (const it of page.items ?? []) {
       const variants = it.structuredContent?.variants ?? it.variants ?? [];
+      const image = it.assetUrl ?? it.items?.find((x) => x.assetUrl)?.assetUrl ?? '';
       for (const v of variants.length ? variants : [{} as SqVariant]) {
         const opts = Object.values(v.attributes ?? {});
         rows.push([
           it.id ?? '', v.id ?? '', it.urlId ?? '', it.title?.trim() ?? '', it.body ?? it.excerpt ?? '', v.sku ?? '', opts[0] ?? '', opts[1] ?? '',
-          v.priceMoney?.value ?? money(v.price), v.unlimited ? 'Unlimited' : v.qtyInStock ?? '', (it.categories ?? []).join(', '), (it.tags ?? []).join(', '),
+          v.priceMoney?.value ?? money(v.price), v.unlimited ? 'Unlimited' : v.qtyInStock ?? '', (it.categories ?? []).join(', '), (it.tags ?? []).join(', '), image,
         ]);
       }
     }
@@ -52,17 +56,18 @@ export function fromSquarespaceJson(pages: { items?: SqItem[] }[], name = 'Bouti
 }
 
 interface ShVariant { id?: number | string; sku?: string; price?: string; option1?: string | null; option2?: string | null; title?: string; inventory_quantity?: number }
-interface ShProduct { id?: number | string; title?: string; handle?: string; body_html?: string; product_type?: string; tags?: string | string[]; variants?: ShVariant[] }
+interface ShProduct { id?: number | string; title?: string; handle?: string; body_html?: string; product_type?: string; tags?: string | string[]; variants?: ShVariant[]; image?: { src?: string } | null; images?: { src?: string }[] }
 
 /** `/products.json` d'une boutique Shopify → tableau au format de l'export produits (sans stock : non public). */
 export function fromShopifyJson(pages: { products?: ShProduct[] }[], name = 'Boutique Shopify'): RawTable {
-  const headers = ['URL handle', 'Title', 'Description', 'Type', 'Tags', 'SKU', 'Option1 value', 'Option2 value', 'Price', 'Inventory quantity', 'Product ID', 'Variant ID'];
+  const headers = ['URL handle', 'Title', 'Description', 'Type', 'Tags', 'SKU', 'Option1 value', 'Option2 value', 'Price', 'Inventory quantity', 'Product ID', 'Variant ID', 'Image Src'];
   const rows: RawTable['rows'] = [];
   for (const page of pages) {
     for (const p of page.products ?? []) {
+      const image = p.image?.src ?? p.images?.find((x) => x.src)?.src ?? '';
       for (const v of p.variants?.length ? p.variants : [{} as ShVariant]) {
         const o1 = v.option1 && v.option1 !== 'Default Title' ? v.option1 : '';
-        rows.push([p.handle ?? '', p.title?.trim() ?? '', p.body_html ?? '', p.product_type ?? '', Array.isArray(p.tags) ? p.tags.join(', ') : p.tags ?? '', v.sku ?? '', o1, v.option2 ?? '', v.price ?? '', v.inventory_quantity ?? '', String(p.id ?? ''), String(v.id ?? '')]);
+        rows.push([p.handle ?? '', p.title?.trim() ?? '', p.body_html ?? '', p.product_type ?? '', Array.isArray(p.tags) ? p.tags.join(', ') : p.tags ?? '', v.sku ?? '', o1, v.option2 ?? '', v.price ?? '', v.inventory_quantity ?? '', String(p.id ?? ''), String(v.id ?? ''), image]);
       }
     }
   }

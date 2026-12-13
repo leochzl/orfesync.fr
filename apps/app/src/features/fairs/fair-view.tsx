@@ -1,17 +1,18 @@
 'use client';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
-import { AlertTriangle, ArrowLeft, BarChart3, FileDown, Loader2, Package, Plus, Receipt, ShoppingBag, Trash2, Undo2, Wallet } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, BarChart3, FileDown, Loader2, MoreHorizontal, Package, Plus, Receipt, ShoppingBag, Trash2, Undo2, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Fair } from '@orfesync/db-local';
 import { db } from '@/lib/data';
 import { useById, useRecord, useTable } from '@/lib/hooks';
-import { FAIR_STATUS_LABEL, fairPieceIds, fairReport, packPieces, unpackPiece, updateFair, validateFairReturn } from '@/lib/domain/fairs';
+import { FAIR_STATUS_LABEL, deleteFair, fairDeleteBlock, fairPieceIds, fairReport, packPieces, unpackPiece, updateFair, validateFairReturn } from '@/lib/domain/fairs';
 import { PAYMENT_LABEL } from '@/lib/domain/pos';
 import { Card, CardBody, CardHeader, EmptyState, KpiCard, PageHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { DateInput, Field, Input, Textarea } from '@/components/ui/input';
-import { Dialog, DialogContent, DialogFooter } from '@/components/ui/overlay';
+import { Dialog, DialogContent, DialogFooter, Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/ui/overlay';
+import { useRouter } from 'next/navigation';
 import { MetalBadge, MoneyInput, StatusPill } from '@/components/metal';
 import { BlobImage } from '@/components/photo-picker';
 import { downloadBlob } from '@/lib/download';
@@ -53,6 +54,7 @@ export function FairView({ id }: { id: string }) {
   const [pdfBusy, setPdfBusy] = useState(false);
   const [lotQ, setLotQ] = useState('');
   const listHref = useListHref('/salons');
+  const router = useRouter();
   const today = localToday();
 
   const lotIds = useMemo(() => (f ? fairPieceIds(db(), f) : []), [f, movements]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -72,6 +74,14 @@ export function FairView({ id }: { id: string }) {
   const closeEmpty = async () => {
     if (!(await confirmUnsettled(f))) return;
     await validateFairReturn(db(), f.id, { returned: [], missing: [] }).then(() => toast.success('Salon clos')).catch(fail);
+  };
+  const removeFair = async () => {
+    const block = fairDeleteBlock(db(), f);
+    if (block) return void toast.error(`Impossible de supprimer ce salon : ${block}.`, { duration: 10_000 });
+    const snapshot = f;
+    await deleteFair(db(), snapshot).catch(fail);
+    toast(`Salon « ${snapshot.name} » supprimé`, { duration: 8000, action: { label: 'Annuler', onClick: () => void deleteFair(db(), snapshot, true).catch(fail) } });
+    router.push(listHref);
   };
   const downloadReport = async () => {
     setPdfBusy(true);
@@ -98,6 +108,12 @@ export function FairView({ id }: { id: string }) {
             <Button variant="outline" onClick={downloadReport} disabled={pdfBusy}>{pdfBusy ? <Loader2 className="animate-spin" /> : <FileDown />} Bilan PDF</Button>
             {!closed && <Button variant="outline" onClick={() => setEditing(true)}>Modifier</Button>}
             {!closed && <Button asChild><Link href={`/salons/caisse?id=${f.id}`}><ShoppingBag /> Ouvrir la caisse</Link></Button>}
+            <Menu>
+              <MenuTrigger asChild><Button variant="ghost" size="icon" aria-label="Plus d’actions"><MoreHorizontal /></Button></MenuTrigger>
+              <MenuContent>
+                <MenuItem className="text-danger" onSelect={() => void removeFair()}><Trash2 />Supprimer le salon</MenuItem>
+              </MenuContent>
+            </Menu>
           </>
         }
       />

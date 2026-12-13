@@ -14,8 +14,8 @@ export async function resizeImage(file: Blob, max = 1600, quality = 0.82): Promi
 }
 
 /** Enregistre une photo dans la table `blobs` (image + vignette). Renvoie l'id. */
-export async function savePhoto(store: LocalStore, file: Blob, name?: string): Promise<string> {
-  const data = await resizeImage(file);
+export async function savePhoto(store: LocalStore, file: Blob, name?: string, max = 1600): Promise<string> {
+  const data = await resizeImage(file, max);
   const thumb = await resizeImage(file, 240, 0.7);
   const rec = await store.insert('blobs', { mime: 'image/jpeg', name, size: Math.round((data.length * 3) / 4), data, thumb });
   return rec.id;

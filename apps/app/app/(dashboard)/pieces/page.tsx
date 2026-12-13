@@ -2,11 +2,12 @@
 import Link from 'next/link';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ClipboardCheck, Package, Printer, ScanLine, Store } from 'lucide-react';
+import { ClipboardCheck, Package, Printer, ScanLine, Store, Trash2 } from 'lucide-react';
 import { formatGrams, isPrecious, METAL_LABEL, type Metal } from '@orfesync/metals';
 import { useById, useTable, useWorkshop } from '@/lib/hooks';
 import { PIECE_SORTS, PIECE_TODO_LABEL, daysSince, pieceInFilter, pieceTodos, sortPieceRows, type PieceFilter } from '@/lib/domain/pieces';
 import { PieceStatusPill, useLocationNames, usePieceStates } from '@/features/pieces/piece-status';
+import { deleteCatalog } from '@/features/catalog/delete-actions';
 import { useRememberList } from '@/components/ui/list-tools';
 import { BlobImage } from '@/components/photo-picker';
 import { Grams, MetalBadge } from '@/components/metal';
@@ -152,10 +153,11 @@ function Pieces() {
       )}
 
       {selected.size > 0 && (
-        <div className="sticky top-2 z-10 flex flex-wrap items-center gap-2 border bg-surface px-3 py-2 shadow-sheet">
+        <div className="sticky -top-5 z-10 flex flex-wrap items-center gap-2 border bg-surface px-3 py-2 shadow-sheet sm:-top-6 lg:-top-8">
           <span className="mr-auto text-[13.5px] font-medium">{selected.size} sélectionnée{selected.size > 1 ? 's' : ''}</span>
           <Button asChild size="sm" variant="outline"><Link href={`/pieces/etiquettes?ids=${ids}`}><Printer /> Étiquettes</Link></Button>
           {selectedInStock && <Button asChild size="sm" variant="outline"><Link href={`/confies/depot?nouveau=1&pieces=${ids}`}><Store /> Mettre en dépôt</Link></Button>}
+          <Button size="sm" variant="outline" className="text-danger" onClick={async () => { if (await deleteCatalog({ pieceIds: [...selected] }, selected.size === 1 ? pieces.find((p) => selected.has(p.id))?.ref : undefined)) setSelected(new Set()); }}><Trash2 /> Supprimer</Button>
           <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Désélectionner</Button>
         </div>
       )}

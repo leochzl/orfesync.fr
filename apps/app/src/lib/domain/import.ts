@@ -28,6 +28,8 @@ export interface ImportResult {
   skipped: number;
   invalid: number;
   batchId?: string;
+  /** Photos de modèle reprises de la boutique en ligne (première image). */
+  photos?: number;
 }
 
 /** Table de l'app où s'écrit chaque liste importée. */
@@ -89,7 +91,25 @@ const strip = (rec: PreparedRow['record']) => {
  * (`importBatches`) pour pouvoir l'annuler. Doublons : ignorés, fiche existante complétée (champs vides seulement)
  * ou importés quand même.
  */
-export async function commitImport(store: LocalStore, prepared: PreparedTable, opts: { duplicates: DuplicateMode; source: string }): Promise<ImportResult> {
+/**
+ * Catalogue : modèles qui recevront la première image de la boutique (adresse lue dans l'export ou le catalogue
+ * public) : modèles nouveaux, ou existants sans photo. Clé = nom normalisé du modèle.
+ */
+export function modelPhotoUrls(store: LocalStore, prepared: PreparedTable): Map<string, string> {
+  const out = new Map<string, string>();
+  if (prepared.entity !== 'catalog') return out;
+  const existing = new Map(live(store.all('models')).map((m) => [norm(m.name), m]));
+  for (const r of prepared.rows) {
+    const url = r.meta.imageUrl as string | undefined;
+    const key = norm(String(r.meta.model ?? ''));
+    if (r.errors.length || !url || !key || out.has(key)) continue;
+    if (existing.get(key)?.photoBlobIds.length) continue;
+    out.set(key, url);
+  }
+  return out;
+}
+
+export async function commitImport(store: LocalStore, prepared: PreparedTable, opts: { duplicates: DuplicateMode; source: string; photos?: Map<string, string> }): Promise<ImportResult> {
   if (prepared.entity === 'eshopOrders') return commitEshopOrders(store, prepared, opts);
   const { entity } = prepared;
   const res: ImportResult = { created: 0, models: 0, updated: 0, skipped: 0, invalid: 0 };
@@ -138,6 +158,7 @@ export async function commitImport(store: LocalStore, prepared: PreparedTable, o
       }
       case 'catalog': {
         const models = new Map<string, Model>(live(store.all('models')).map((m) => [norm(m.name), m]));
+        const photo = (key: string) => opts.photos?.get(key);
         for (const r of rows) {
           if (r.meta.online && r.duplicateOf && r.duplicateOf !== 'file') { markOnline(store.get('variants', r.duplicateOf)?.modelId); shopSnap(r, r.duplicateOf); }
           if (filling(r)) { fill('variants', r.duplicateOf!, r.record); continue; }
@@ -147,7 +168,7 @@ export async function commitImport(store: LocalStore, prepared: PreparedTable, o
           if (!model) {
             model = track('models', b.insert('models', {
               name, collection: r.meta.collection as string | undefined, category: (r.meta.category as Model['category']) ?? 'autre', description: r.meta.description as string | undefined,
-              photoBlobIds: [], published: false, bom: [], laborMinutes: 0, ...(r.meta.online ? { online: true } : {}),
+              photoBlobIds: photo(norm(name)) ? [photo(norm(name))!] : [], published: false, bom: [], laborMinutes: 0, ...(r.meta.online ? { online: true } : {}),
             }));
             models.set(norm(name), model);
           }
@@ -158,6 +179,24 @@ export async function commitImport(store: LocalStore, prepared: PreparedTable, o
           if (n > 0) stockPieces.push({ model, variant: v, n });
         }
         writeStockPieces(b, store, stockPieces, movements, track);
+        // Première image de la boutique : posée sur le modèle créé, ou sur un modèle existant encore sans photo.
+        // La photo fait partie de l'import (annulée avec lui) ; une image téléchargée sans modèle à illustrer est retirée.
+        const usedPhotos = new Set<string>();
+        for (const [key, blobId] of opts.photos ?? []) {
+          const m = models.get(key);
+          if (!m || !store.get('blobs', blobId)) continue;
+          const isNew = created.some((c) => c.table === 'models' && c.id === m.id);
+          if (!isNew && m.photoBlobIds.length) continue;
+          if (!isNew) b.update('models', m.id, { photoBlobIds: [blobId] });
+          usedPhotos.add(blobId);
+          res.photos = (res.photos ?? 0) + 1;
+        }
+        for (const blobId of new Set(opts.photos?.values() ?? [])) {
+          const blob = store.get('blobs', blobId);
+          if (!blob) continue;
+          if (usedPhotos.has(blobId)) created.push({ table: 'blobs', id: blobId, hlc: blob.hlc });
+          else b.update('blobs', blobId, { deletedAt: now });
+        }
         break;
       }
       case 'materials': {
@@ -361,7 +400,10 @@ export async function undoImport(store: LocalStore, batchId: string): Promise<{ 
   // Un modèle reste s'il garde une déclinaison
   const removedIds = new Set(remove.map((r) => r.id));
   const keepModels = new Set(live(store.all('variants')).filter((v) => !removedIds.has(v.id)).map((v) => v.modelId));
-  const final = remove.filter((r) => !(r.table === 'models' && keepModels.has(r.id)));
+  // Une photo reste si un modèle gardé (ou déjà là avant l'import) l'affiche encore
+  const removedModels = new Set(remove.filter((r) => r.table === 'models' && !keepModels.has(r.id)).map((r) => r.id));
+  const keepBlobs = new Set(live(store.all('models')).filter((m) => !removedModels.has(m.id)).flatMap((m) => m.photoBlobIds));
+  const final = remove.filter((r) => !(r.table === 'models' && keepModels.has(r.id)) && !(r.table === 'blobs' && keepBlobs.has(r.id)));
   kept += remove.length - final.length;
   const subjects = new Set(final.map((r) => r.id));
   // Ventes en ligne retirées : leurs sorties de stock reçoivent un contre-mouvement (et contre-écriture au livre)

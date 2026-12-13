@@ -1,8 +1,11 @@
 'use client';
 import Link from 'next/link';
 import { Suspense, useMemo, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
-import { AlertTriangle, Archive, ArchiveRestore, Gem, History, MoreHorizontal, Pencil, Scale, ShoppingBag } from 'lucide-react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { AlertTriangle, Archive, ArchiveRestore, Gem, History, MoreHorizontal, Pencil, Scale, ShoppingBag, Trash2 } from 'lucide-react';
+import { db } from '@/lib/data';
+import { removeWithUndo } from '@/lib/undo';
+import { materialDeleteBlock } from '@/lib/domain/deletion';
 import { toast } from 'sonner';
 import { fineWeightMg, formatGrams, isPrecious, valueAtMarketCents } from '@orfesync/metals';
 import { OUTSIDE, WORKSHOP, materialStock } from '@orfesync/stock';
@@ -26,7 +29,9 @@ export default function Page() {
 
 function MaterialSheet() {
   const id = useSearchParams().get('id');
-  const material = useRecord('materials', id);
+  const rec = useRecord('materials', id);
+  const material = rec && !rec.deletedAt ? rec : undefined;
+  const router = useRouter();
   const allMovements = useTable('movements');
   const locations = useById('locations');
   const { byMetal } = useMetalPrices();
@@ -59,6 +64,13 @@ function MaterialSheet() {
   const negative = perLocation.some((r) => r.own.qty < 0);
   const lastAt = movements.reduce<string | undefined>((d, m) => (!d || m.at > d ? m.at : d), undefined);
   const buyHref = `/achats/nouveau?type=fournisseur&matiere=${material.id}`;
+  // Jamais utilisée (aucun mouvement, aucune nomenclature) : suppression avec « Annuler » ; sinon on explique et on archive
+  const remove = async () => {
+    const block = materialDeleteBlock(db(), material.id);
+    if (block) return void toast.error(`Impossible de supprimer « ${material.name} » : ${block}.`, { duration: 10_000 });
+    await removeWithUndo('materials', material.id, `Matière « ${material.name} » supprimée`);
+    router.push('/matieres');
+  };
   const toggleArchive = async () => { await updateMaterial(material.id, { archived: !material.archived }); toast.success(material.archived ? 'Matière réactivée.' : 'Matière archivée : elle reste au journal.'); };
 
   return (
@@ -75,6 +87,7 @@ function MaterialSheet() {
             <MenuTrigger asChild><Button variant="ghost" size="icon" aria-label="Autres actions"><MoreHorizontal /></Button></MenuTrigger>
             <MenuContent>
               <MenuItem onSelect={toggleArchive}>{material.archived ? <><ArchiveRestore /> Réactiver</> : <><Archive /> Archiver</>}</MenuItem>
+              <MenuItem className="text-danger" onSelect={() => void remove()}><Trash2 /> Supprimer</MenuItem>
             </MenuContent>
           </Menu>
         </>}

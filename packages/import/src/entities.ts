@@ -126,6 +126,12 @@ const clients: EntitySpec = {
   title: (r) => [s(r.firstName), s(r.name)].filter(Boolean).join(' ') || 'Sans nom',
 };
 
+/** Première adresse d'image https d'une cellule (Squarespace : plusieurs adresses séparées par des espaces). */
+export function firstImageUrl(cell: string): string | undefined {
+  const m = cell.match(/https:\/\/[^\s,;"'<>]+/i);
+  return m ? m[0].slice(0, 1000) : undefined;
+}
+
 const catalog: EntitySpec = {
   table: 'catalog',
   label: 'Déclinaison',
@@ -149,10 +155,11 @@ const catalog: EntitySpec = {
     f('_eshopProduct', 'ID produit (boutique en ligne)', 'text', ['product id non editable', 'product id'], { importOnly: true, hint: 'Gardé pour mettre à jour la boutique ensuite' }),
     f('_eshopVariant', 'ID variante (boutique en ligne)', 'text', ['variant id non editable', 'variant id'], { importOnly: true }),
     f('_eshopHandle', 'Adresse produit (boutique en ligne)', 'text', ['url handle', 'handle', 'product url'], { importOnly: true }),
+    f('_image', 'Photo (adresse web)', 'text', ['hosted image urls', 'hosted image url', 'image src', 'images', 'image', 'image1', 'photo', 'photos', 'url image', 'url photo', 'lien photo', 'image url'], { importOnly: true, hint: 'Première image seulement : devient la photo du modèle' }),
     f('laborMinutes', 'Temps de travail (min)', 'int', ['temps', 'temps de travail', 'minutes', 'main d oeuvre', 'mo', 'duree'], { example: 45 }),
     f('_description', 'Description', 'longtext', ['description', 'descriptif', 'body', 'texte', 'body html'], { example: 'Créoles martelées à la main.' }),
   ],
-  inherit: { by: '_model', keys: ['_collection', '_category', '_description', '_eshopProduct', '_eshopHandle'] },
+  inherit: { by: '_model', keys: ['_collection', '_category', '_description', '_eshopProduct', '_eshopHandle', '_image'] },
   defaults: () => ({ label: 'Unique', priceMode: 'manual', pricePublicCents: 0 }),
   finalize(rec, v, ctx) {
     const model = s(v._model).replace(/\s+/g, ' ').trim();
@@ -175,6 +182,7 @@ const catalog: EntitySpec = {
       meta: clean({
         model, collection: s(v._collection).trim() || quoted || undefined, category, stock: stockN ? Math.round(stockN) : undefined,
         online: ctx.platform ? true : undefined,
+        imageUrl: firstImageUrl(s(v._image)),
         description: (/<[a-z]/i.test(s(v._description)) ? htmlToText(s(v._description)) : s(v._description).trim()) || undefined,
       }),
     };

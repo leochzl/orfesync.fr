@@ -125,6 +125,10 @@ export class LocalStore {
     const r = this.data.get(t)!.get(id);
     return r && !r.deletedAt ? (r as EntityMap[K]) : undefined;
   }
+  /** Toutes les lignes connues, supprimées comprises (ex. références déjà attribuées, jamais réutilisées). */
+  allWithDeleted<K extends TableName>(t: K): EntityMap[K][] {
+    return [...this.data.get(t)!.values()] as EntityMap[K][];
+  }
   /** Vrai si la ligne est connue ici et porte une suppression logique (tombstone) ; faux si active ou pas encore reçue. */
   isDeleted(t: TableName, id: string | undefined): boolean {
     return !!id && !!this.data.get(t)!.get(id)?.deletedAt;

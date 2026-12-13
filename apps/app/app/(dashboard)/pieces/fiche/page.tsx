@@ -1,8 +1,8 @@
 'use client';
 import Link from 'next/link';
 import { Suspense, useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
-import { ArrowRight, BookmarkMinus, BookmarkPlus, PackageCheck, Printer, Receipt, Scale, Store, Tag } from 'lucide-react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { ArrowRight, BookmarkMinus, BookmarkPlus, MoreHorizontal, PackageCheck, Printer, Receipt, Scale, Store, Tag, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatGrams, isPrecious } from '@orfesync/metals';
 import { activeMovements, sortMovements } from '@orfesync/stock';
@@ -22,6 +22,8 @@ import { Button } from '@/components/ui/button';
 import { Field, Switch } from '@/components/ui/input';
 import { cn, fmtDate, fmtTime, money } from '@/lib/utils';
 import { CertificateDialog } from '@/features/certificates/certificate-dialog';
+import { deleteCatalog } from '@/features/catalog/delete-actions';
+import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/ui/overlay';
 
 export default function Page() {
   return <Suspense><PieceSheet /></Suspense>;
@@ -29,7 +31,8 @@ export default function Page() {
 
 function PieceSheet() {
   const id = useSearchParams().get('id');
-  const piece = useRecord('pieces', id);
+  const rec = useRecord('pieces', id);
+  const piece = rec && !rec.deletedAt ? rec : undefined;
   const pieces = useTable('pieces');
   if (!id || (!piece && pieces.length > 0)) {
     return <Card><EmptyState title="Pièce introuvable" action={<Button asChild variant="outline"><Link href="/pieces">Retour aux pièces</Link></Button>} /></Card>;
@@ -53,6 +56,7 @@ function PieceDetail({ piece }: { piece: Piece }) {
   const [form, setForm] = useState<Form>(() => toForm(piece));
   const [reserving, setReserving] = useState(false);
   const [finding, setFinding] = useState(false);
+  const router = useRouter();
   useEffect(() => setForm(toForm(piece)), [piece.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const s = states.get(piece.id);
@@ -126,6 +130,12 @@ function PieceDetail({ piece }: { piece: Piece }) {
           : <Button variant="outline" onClick={() => setReserving(true)}><BookmarkPlus /> Réserver</Button>)}
         <Button asChild variant="outline"><Link href={`/pieces/etiquettes?ids=${piece.id}`}><Printer /> Étiquette</Link></Button>
         {w.preciousMetals && <CertificateDialog pieceId={piece.id} />}
+        <Menu>
+          <MenuTrigger asChild><Button variant="ghost" size="icon" aria-label="Plus d’actions"><MoreHorizontal /></Button></MenuTrigger>
+          <MenuContent>
+            <MenuItem className="text-danger" onSelect={() => void deleteCatalog({ pieceIds: [piece.id] }, piece.ref).then((ok) => ok && router.push('/pieces'))}><Trash2 />Supprimer la pièce</MenuItem>
+          </MenuContent>
+        </Menu>
       </div>
 
       {(todos.length > 0 || piece.reservedAt) && (
