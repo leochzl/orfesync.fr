@@ -1,7 +1,6 @@
 'use client';
 import Link from 'next/link';
 import { Suspense, useEffect, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useSearchParams } from 'next/navigation';
 import { CheckCheck, Printer, Tags } from 'lucide-react';
 import { toast } from 'sonner';
@@ -9,7 +8,7 @@ import type { Piece } from '@orfesync/db-local';
 import { db } from '@/lib/data';
 import { useById, useTable } from '@/lib/hooks';
 import { defaultLabelQty, importedPieceIds, labelState, layoutSheets, markLabelsPrinted, needsLabel, nextStartCell, type LabelState } from '@/lib/domain/labels';
-import { PieceLabel, type LabelFormat } from '@/features/pieces/piece-label';
+import { LabelPrint, LabelSheet as Sheet, PER_SHEET, PieceLabel, type LabelFormat } from '@/features/pieces/piece-label';
 import { useLocationNames, usePieceStates } from '@/features/pieces/piece-status';
 import { BackToList } from '@/components/ui/list-tools';
 import { FilterChips } from '@/components/ui/filter-chips';
@@ -26,9 +25,6 @@ export default function Page() {
   return <Suspense><Labels /></Suspense>;
 }
 
-// Planche A4 de 65 étiquettes autocollantes 38,1 × 21,2 mm (5 × 13), format courant du commerce.
-const SHEET = { cols: 5, rows: 13, w: 38.1, h: 21.2, top: 10.7, left: 4.65, gapX: 2.54, gapY: 0 };
-const PER_SHEET = SHEET.cols * SHEET.rows;
 const FORMAT_KEY = 'ofs-label-format';
 /** Première case libre de la planche A4 entamée, mémorisée après une impression confirmée. */
 const NEXT_CELL_KEY = 'ofs-label-next-cell';
@@ -161,7 +157,6 @@ function Labels() {
     ? `${ids.length} pièce${ids.length > 1 ? 's' : ''} sélectionnée${ids.length > 1 ? 's' : ''}`
     : lotId ? `Lot ${batches.get(lotId)?.number ?? ''}`
     : importId ? 'Pièces de l’import' : null;
-  const pageCss = format === 'queue' ? '@page { size: 22mm 10mm; margin: 0; }' : '@page { size: A4 portrait; margin: 0; }';
 
   return (
     <div className="space-y-5">
@@ -332,52 +327,7 @@ function Labels() {
         </DialogContent>
       </Dialog>
 
-      {mounted && createPortal(
-        <div className="ofs-print">
-          <style>{`
-            @media screen { .ofs-print { display: none; } }
-            @media print {
-              ${pageCss}
-              html, body { background: #fff !important; margin: 0 !important; padding: 0 !important; }
-              body > *:not(.ofs-print) { display: none !important; }
-              .ofs-print { display: block; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-              .ofs-print .ofs-page { break-after: page; page-break-after: always; overflow: hidden; }
-              .ofs-print .ofs-page:last-child { break-after: auto; page-break-after: auto; }
-            }
-          `}</style>
-          {format === 'queue'
-            ? labels.map((p, i) => <div key={i} className="ofs-page" style={{ width: '22mm', height: '10mm' }}><PieceLabel piece={p} format="queue" showPrice={showPrice} /></div>)
-            : sheets.map((cells, i) => <Sheet key={i} cells={cells} showPrice={showPrice} />)}
-        </div>,
-        document.body,
-      )}
-    </div>
-  );
-}
-
-function Sheet({ cells, showPrice, preview }: { cells: (Piece | null)[]; showPrice: boolean; preview?: boolean }) {
-  return (
-    <div
-      className={preview ? 'border bg-white shadow-sheet' : 'ofs-page'}
-      style={{
-        width: '210mm',
-        height: '297mm',
-        boxSizing: 'border-box',
-        paddingTop: `${SHEET.top}mm`,
-        paddingLeft: `${SHEET.left}mm`,
-        display: 'grid',
-        gridTemplateColumns: `repeat(${SHEET.cols}, ${SHEET.w}mm)`,
-        gridAutoRows: `${SHEET.h}mm`,
-        columnGap: `${SHEET.gapX}mm`,
-        rowGap: `${SHEET.gapY}mm`,
-        alignContent: 'start',
-      }}
-    >
-      {cells.map((p, i) => (
-        <div key={i} className={preview ? 'outline outline-1 -outline-offset-1 outline-foreground/10' : undefined}>
-          {p && <PieceLabel piece={p} format="a4" showPrice={showPrice} />}
-        </div>
-      ))}
+      {mounted && <LabelPrint format={format} labels={labels} sheets={sheets} showPrice={showPrice} />}
     </div>
   );
 }

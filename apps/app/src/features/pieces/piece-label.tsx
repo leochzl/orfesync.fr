@@ -1,4 +1,5 @@
 'use client';
+import { createPortal } from 'react-dom';
 import type { Piece } from '@orfesync/db-local';
 import { QrCode } from '@/components/qr';
 import { pieceQrPayload } from '@/lib/domain/pieces';
@@ -35,5 +36,63 @@ export function PieceLabel({ piece, format, showPrice = true, className }: { pie
         {showPrice && piece.pricePublicCents > 0 && <p className="mt-[0.5mm] font-mono text-[9pt] font-bold">{labelPrice(piece.pricePublicCents)}</p>}
       </div>
     </div>
+  );
+}
+
+export type LabelPiece = Pick<Piece, 'ref' | 'pricePublicCents' | 'label'>;
+
+// Planche A4 de 65 étiquettes autocollantes 38,1 × 21,2 mm (5 × 13), format courant du commerce.
+export const SHEET = { cols: 5, rows: 13, w: 38.1, h: 21.2, top: 10.7, left: 4.65, gapX: 2.54, gapY: 0 };
+export const PER_SHEET = SHEET.cols * SHEET.rows;
+
+/** Planche A4 (aperçu à l'écran ou page imprimée). */
+export function LabelSheet({ cells, showPrice, preview }: { cells: (LabelPiece | null)[]; showPrice: boolean; preview?: boolean }) {
+  return (
+    <div
+      className={preview ? 'border bg-white shadow-sheet' : 'ofs-page'}
+      style={{
+        width: '210mm',
+        height: '297mm',
+        boxSizing: 'border-box',
+        paddingTop: `${SHEET.top}mm`,
+        paddingLeft: `${SHEET.left}mm`,
+        display: 'grid',
+        gridTemplateColumns: `repeat(${SHEET.cols}, ${SHEET.w}mm)`,
+        gridAutoRows: `${SHEET.h}mm`,
+        columnGap: `${SHEET.gapX}mm`,
+        rowGap: `${SHEET.gapY}mm`,
+        alignContent: 'start',
+      }}
+    >
+      {cells.map((p, i) => (
+        <div key={i} className={preview ? 'outline outline-1 -outline-offset-1 outline-foreground/10' : undefined}>
+          {p && <PieceLabel piece={p} format="a4" showPrice={showPrice} />}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Contenu imprimé (portail sur `body`, masqué à l'écran) : une page par étiquette « queue de rat » ou par planche A4. */
+export function LabelPrint({ format, labels, sheets, showPrice }: { format: LabelFormat; labels: readonly LabelPiece[]; sheets: (LabelPiece | null)[][]; showPrice: boolean }) {
+  const pageCss = format === 'queue' ? '@page { size: 22mm 10mm; margin: 0; }' : '@page { size: A4 portrait; margin: 0; }';
+  return createPortal(
+    <div className="ofs-print">
+      <style>{`
+        @media screen { .ofs-print { display: none; } }
+        @media print {
+          ${pageCss}
+          html, body { background: #fff !important; margin: 0 !important; padding: 0 !important; }
+          body > *:not(.ofs-print) { display: none !important; }
+          .ofs-print { display: block; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+          .ofs-print .ofs-page { break-after: page; page-break-after: always; overflow: hidden; }
+          .ofs-print .ofs-page:last-child { break-after: auto; page-break-after: auto; }
+        }
+      `}</style>
+      {format === 'queue'
+        ? labels.map((p, i) => <div key={i} className="ofs-page" style={{ width: '22mm', height: '10mm' }}><PieceLabel piece={p} format="queue" showPrice={showPrice} /></div>)
+        : sheets.map((cells, i) => <LabelSheet key={i} cells={cells} showPrice={showPrice} />)}
+    </div>,
+    document.body,
   );
 }

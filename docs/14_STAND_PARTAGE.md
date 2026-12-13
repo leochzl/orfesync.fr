@@ -1,6 +1,6 @@
 # 14 — Stand partagé (salons)
 
-> Version 0.2 — 2026-12-13 · Statut : **version 1 codée** sur demande de Léo (« go »), à confronter à la pratique de l'atelier pilote (questions §10). Pas encore essayée en navigateur.
+> Version 0.3 — 2026-12-13 · Statut : **version 1 codée** (avec étiquettes QR provisoires, import CSV et facture de commission) sur demande de Léo (« go »), à confronter à la pratique de l'atelier pilote (questions §10). Pas encore essayée en navigateur.
 > Code : calculs purs dans `@orfesync/consignment` (`src/stand.ts`), domaine `apps/app/src/lib/domain/stand.ts`, caisse `pos.ts`, écrans `features/fairs/stand-card.tsx` (fiche salon), `features/pos/register.tsx` (caisse), PDF `features/fairs/stand-pdf.tsx`, rapprochement `@orfesync/finance` (bank.ts).
 
 ## 1. Constat
@@ -38,9 +38,9 @@ Les partenaires d'un salon peuvent être **repris d'un salon précédent** (« M
 ### 4.1 Préparer (facultatif)
 
 Chaque partenaire peut fournir sa liste avant le salon : **libellé, prix, quantité** et une référence si elle en a une.
-- Saisie rapide sur la fiche du salon (une ligne = une pièce), **ou collage** d'une liste copiée depuis un tableur, **ou import CSV** avec le même lecteur que `10_IMPORT_EXPORT.md`.
+- Saisie rapide sur la fiche du salon (une ligne = une pièce), **ou collage** d'une liste copiée depuis un tableur, **ou import d'un fichier CSV** (colonnes dans le même ordre ; « ; », tabulation ou virgule avec guillemets).
 - Une **référence** fournie par la partenaire se scanne ou se tape dans la caisse comme celle d'une pièce de l'atelier.
-- Option (non codée en V1) : imprimer des **étiquettes QR provisoires** au nom de la partenaire.
+- **Étiquettes QR provisoires** (« Pièces » de la partenaire → « Étiquettes QR ») : les pièces sans référence en reçoivent une (initiales de la partenaire + numéro, « AC-01 », jamais la même qu'une pièce de l'atelier ou du salon). Même QR `ofs:p:{ref}`, mêmes formats que les étiquettes de l'atelier (`/salons/etiquettes?id=&partenaire=`), libellé préfixé du nom de la partenaire. Rien n'est marqué « imprimé » : ces pièces ne sont pas au stock.
 
 ### 4.2 Encaisser
 
@@ -78,7 +78,7 @@ Le reste d'arrondi au centime revient à l'atelier. En compta, l'atelier ne gard
 
 Principe proposé, **à faire valider par l'experte-comptable** avant le code :
 - Les ventes des partenaires **ne sont pas des recettes de l'atelier**. Elles n'entrent ni au livre des recettes ni dans le chiffre d'affaires du mois, ni dans les montants URSSAF. Elles apparaissent dans une rubrique à part : **« Encaissé pour le compte de partenaires »**.
-- La **commission** éventuelle de l'atelier, elle, est une recette : une prestation de service. V1 : elle est déduite sur le relevé, et l'écran « Comptes » rappelle de la facturer (Factures, nature « Prestation ») pour qu'elle entre au livre des recettes.
+- La **commission** éventuelle de l'atelier, elle, est une recette : une prestation de service. Elle est déduite sur le relevé ; l'écran « Comptes » propose **« Préparer la facture »** : brouillon au nom de la partenaire (fiche client boutique créée ou retrouvée par SIRET, e-mail ou nom), une ligne « Prestation » du montant retenu (TTC si l'atelier est assujetti : HT recalculé au taux par défaut, à faire valider). Le brouillon se met à jour tant qu'il n'est pas émis. Une fois émise, « Payée par retenue » enregistre le paiement (moyen « Autre », date du règlement du relevé).
 - Pour les **frais payés par l'atelier**, seule sa part est une charge. La part des partenaires est un montant à récupérer, retenu sur le reversement.
 - **Relevé bancaire** (`12_RELEVE_BANCAIRE.md`) :
   - le versement du terminal de carte reste « déjà compté », même s'il inclut des ventes de partenaires ;
@@ -137,7 +137,7 @@ Pas de nouvelle table : tout tient dans le salon et le ticket (synchro inchangé
 
 | Champ | Contenu |
 |---|---|
-| `fair.partners[]` | {id, name, email?, siret?, shareBp?, commissionBp?, cardFeeBp?, items[], cashHandedCents?} ; l'id est gardé d'un salon à l'autre (carnet = partenaires des salons précédents) |
+| `fair.partners[]` | {id, name, email?, siret?, shareBp?, commissionBp?, cardFeeBp?, items[], cashHandedCents?, clientId?, commissionInvoiceId?} ; l'id est gardé d'un salon à l'autre (carnet = partenaires des salons précédents) |
 | `fair.partners[].items[]` | {id, label, priceCents, qty, ref?} : pièces de la partenaire, hors stock |
 | `fair.feeSplit` | `equal` (défaut) \| `prorata` \| `fixed` |
 | `fair.fees[]` | + `mine?` (à la charge de l'atelier seul), `paidBy?` (id de la partenaire qui l'a avancé) |
@@ -161,4 +161,4 @@ Cas testés : panier mixte, remise répartie, ticket annulé avant et après l'e
 
 ## 13. Hors périmètre V1
 
-Étiquettes QR provisoires des partenaires, facture automatique de la commission, comptes partenaires et synchronisation (V2), paiement en ligne du reversement, stock des partenaires, factures émises au nom d'une partenaire, livre de police pour leurs pièces (c'est leur affaire, dans leur propre registre).
+Comptes partenaires et synchronisation (V2), paiement en ligne du reversement, stock des partenaires, factures émises au nom d'une partenaire, livre de police pour leurs pièces (c'est leur affaire, dans leur propre registre).

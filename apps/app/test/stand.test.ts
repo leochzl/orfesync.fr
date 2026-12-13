@@ -13,8 +13,9 @@ import { applyProposal, importStatement, proposals, undoLine } from '@/lib/domai
 import {
   addKnownPartners, addPartnerItems, collectedForPartners, currentStatement, freezeStatement, knownPartners, parsePartnerItems, partnerStock,
   removePartner, removePartnerItem, savePartner, setCashHanded, setFeeSplit, settleStatement, standReport, statementState, unsettledPartners,
-  workshopFeesCents,
+  workshopFeesCents, ensurePartnerRefs, partnerRefPrefix, draftCommissionInvoice, commissionInvoice,
 } from '@/lib/domain/stand';
+import { issueDocument, totalsOf } from '@/lib/domain/invoices';
 
 let store: LocalStore;
 let n = 0;
@@ -187,5 +188,48 @@ describe('stand partagé', () => {
     await undoLine(store, store.get('bankLines', line.id)!);
     expect(statementState(store, fair(), lea).settled).toBe(false);
     expect(store.get('bankLines', line.id)!.standRef).toBeUndefined();
+  });
+
+  it('liste en CSV à virgules (guillemets)', () => {
+    const r = parsePartnerItems('libelle,prix,quantite,ref\n"Bague, argent","12,50",2,R9\nPendentif,30');
+    expect(r.items).toEqual([{ label: 'Bague, argent', priceCents: 1_250, qty: 2, ref: 'R9' }, { label: 'Pendentif', priceCents: 3_000, qty: 1 }]);
+  });
+
+  it('étiquettes provisoires : références attribuées sans doublon, lues par la caisse', async () => {
+    const { fairId, lea, fair } = await sharedFair();
+    expect(partnerRefPrefix('Atelier Léa Morel')).toBe('ALM');
+    expect(partnerRefPrefix('Nina')).toBe('NIN');
+    await addPartnerItems(store, fairId, lea, [{ label: 'Bague X', priceCents: 1_000, qty: 1, ref: 'ALM-01' }]);
+    expect(await ensurePartnerRefs(store, fairId, lea)).toBe(1);
+    const refs = fair().partners!.find((p) => p.id === lea)!.items.map((i) => i.ref);
+    expect(refs).toEqual(['LM-1', 'ALM-02', 'ALM-01']);
+    expect(await ensurePartnerRefs(store, fairId, lea)).toBe(0);
+    const collier = fair().partners!.find((p) => p.id === lea)!.items[1]!;
+    const sale = await recordPosSale(store, { fairId, method: 'card', discountCents: 0, lines: [], partnerLines: [{ partnerId: lea, itemId: collier.id, label: collier.label, priceCents: collier.priceCents }] });
+    expect(sale.partnerTotalCents).toBe(12_000);
+  });
+
+  it('facture de la commission : brouillon prestation, client créé une fois, TTC si assujetti', async () => {
+    const { fairId, lea, fair } = await sharedFair();
+    await expect(draftCommissionInvoice(store, fairId, lea, { vatRegime: 'franchise' })).rejects.toThrow(/Aucune commission/);
+    await savePartner(store, fairId, { id: lea, name: 'Atelier Léa Morel', email: 'lea@exemple.fr', commissionBp: 1_000 });
+    const ecume = fair().partners!.find((p) => p.id === lea)!.items[0]!;
+    await recordPosSale(store, { fairId, method: 'cash', discountCents: 0, lines: [], partnerLines: [{ partnerId: lea, itemId: ecume.id, label: ecume.label, priceCents: 4_500 }] });
+    const draft = await draftCommissionInvoice(store, fairId, lea, { vatRegime: 'franchise' });
+    expect(draft.status).toBe('draft');
+    expect(draft.lines).toEqual([expect.objectContaining({ nature: 'service', qty: 1, unitPriceCents: 450 })]);
+    const p = fair().partners!.find((x) => x.id === lea)!;
+    expect(p.commissionInvoiceId).toBe(draft.id);
+    expect(store.get('clients', p.clientId!)).toMatchObject({ kind: 'b2b', name: 'Atelier Léa Morel', email: 'lea@exemple.fr' });
+    // Assujetti : 4,50 € TTC → 3,75 € HT ; même brouillon, même client.
+    const again = await draftCommissionInvoice(store, fairId, lea, { vatRegime: 'assujetti' });
+    expect(again.id).toBe(draft.id);
+    expect(again.lines[0]!.unitPriceCents).toBe(375);
+    expect(totalsOf(again, { vatRegime: 'assujetti' }).ttcCents).toBe(450);
+    expect(store.all('clients').filter((c) => !c.deletedAt)).toHaveLength(1);
+    await issueDocument(store, draft.id);
+    const issued = await draftCommissionInvoice(store, fairId, lea, { vatRegime: 'franchise' });
+    expect(issued.status).not.toBe('draft');
+    expect(commissionInvoice(store, fair().partners!.find((x) => x.id === lea)!)?.id).toBe(draft.id);
   });
 });

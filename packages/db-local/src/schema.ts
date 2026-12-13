@@ -388,6 +388,10 @@ export interface FairPartner {
   items: PartnerItem[];
   /** Espèces déjà remises à la partenaire sur place. */
   cashHandedCents?: Cents;
+  /** Fiche client de la partenaire (pour lui facturer la commission). */
+  clientId?: Id;
+  /** Facture de la commission de ce salon (brouillon ou émise). */
+  commissionInvoiceId?: Id;
 }
 
 export interface PartnerItem {

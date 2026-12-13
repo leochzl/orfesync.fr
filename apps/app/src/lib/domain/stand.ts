@@ -5,8 +5,9 @@
  */
 import { ME, splitFees, splitProrata, standStatement, standSummary, type FeeSplitResult, type StandSale, type StandStatement } from '@orfesync/consignment';
 import type { PaymentMethod } from '@orfesync/stock';
-import type { Fair, FairPartner, LocalStore, PartnerItem, StandStatementRecord } from '@orfesync/db-local';
-import { parseAmount } from '@orfesync/finance';
+import type { Client, Fair, FairPartner, InvoiceRecord, LocalStore, NewRecord, PartnerItem, StandStatementRecord, Workshop } from '@orfesync/db-local';
+import { parseAmount, VAT_PARAMS } from '@orfesync/finance';
+import { saveDraft } from './invoices';
 
 export { ME };
 
@@ -112,9 +113,25 @@ export async function addKnownPartners(store: LocalStore, fairId: string, partne
 
 // ------------------------------------------------------------------ pièces des partenaires
 
+/** Cellules d'une ligne : « ; », tabulation ou « | » ; sinon CSV à virgules avec guillemets (« "12,50" »). */
+function splitCells(line: string): string[] {
+  if (/\t|;|\|/.test(line)) return line.split(/\t|;|\|/).map((c) => c.trim());
+  const out: string[] = [];
+  let cur = '';
+  let quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]!;
+    if (ch === '"') { if (quoted && line[i + 1] === '"') { cur += '"'; i++; } else quoted = !quoted; }
+    else if (ch === ',' && !quoted) { out.push(cur.trim()); cur = ''; }
+    else cur += ch;
+  }
+  out.push(cur.trim());
+  return out;
+}
+
 /**
  * Liste collée (tableur, e-mail) → pièces. Une ligne = une pièce : « libellé ; prix ; quantité ; référence »,
- * séparateur « ; », tabulation ou « | ». Le prix peut être en dernier s'il n'y a que deux colonnes. Lignes sans prix ignorées.
+ * séparateur « ; », tabulation, « | » ou virgule (fichier CSV). Le prix peut être en dernier s'il n'y a que deux colonnes. Lignes sans prix ignorées.
  */
 export function parsePartnerItems(text: string): { items: Omit<PartnerItem, 'id'>[]; skipped: string[] } {
   const items: Omit<PartnerItem, 'id'>[] = [];
@@ -122,7 +139,7 @@ export function parsePartnerItems(text: string): { items: Omit<PartnerItem, 'id'
   for (const raw of text.replace(/\r\n?/g, '\n').split('\n')) {
     const line = raw.trim();
     if (!line) continue;
-    const cells = line.split(/\t|;|\|/).map((c) => c.trim());
+    const cells = splitCells(line);
     const label = cells[0] ?? '';
     const price = parseAmount(cells[1] ?? '');
     if (!label || price === undefined || price < 0 || /^(libell|désignation|designation|article|pi[eè]ce)/i.test(label)) {
@@ -300,4 +317,92 @@ export function collectedForPartners(store: LocalStore, year: number) {
     }
   }
   return [...rows.values()].sort((a, b) => a.fairName.localeCompare(b.fairName, 'fr') || a.partnerName.localeCompare(b.partnerName, 'fr'));
+}
+
+// ------------------------------------------------------------------ étiquettes provisoires
+
+/** Préfixe de référence d'une partenaire : initiales en capitales (« Atelier Corail » → « AC »), 2 à 4 lettres. */
+export function partnerRefPrefix(name: string): string {
+  const words = name.normalize('NFD').replace(/\p{Diacritic}/gu, '').toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
+  const initials = words.length > 1 ? words.map((w) => w[0]).join('') : (words[0] ?? 'P').slice(0, 3);
+  return initials.slice(0, 4).padEnd(2, 'X');
+}
+
+/**
+ * Donne une référence aux pièces d'une partenaire qui n'en ont pas (« AC-01 »…), pour imprimer des étiquettes QR
+ * provisoires lues par la caisse. Jamais la même qu'une pièce de l'atelier ou qu'une autre pièce du salon.
+ */
+export async function ensurePartnerRefs(store: LocalStore, fairId: string, partnerId: string): Promise<number> {
+  const fair = store.get('fairs', fairId);
+  const partner = fair?.partners?.find((p) => p.id === partnerId);
+  if (!fair || !partner) throw new Error('Partenaire introuvable.');
+  const missing = partner.items.filter((i) => !i.ref?.trim());
+  if (!missing.length) return 0;
+  const taken = new Set<string>([
+    ...store.all('pieces').filter((p) => !p.deletedAt).map((p) => p.ref.toUpperCase()),
+    ...(fair.partners ?? []).flatMap((p) => p.items.map((i) => (i.ref ?? '').toUpperCase())).filter(Boolean),
+  ]);
+  const prefix = partnerRefPrefix(partner.name);
+  const refs = new Map<string, string>();
+  let n = 1;
+  for (const item of missing) {
+    let ref: string;
+    do ref = `${prefix}-${String(n++).padStart(2, '0')}`; while (taken.has(ref));
+    taken.add(ref);
+    refs.set(item.id, ref);
+  }
+  await patchFair(store, fairId, (f) => ({
+    partners: (f.partners ?? []).map((p) => (p.id === partnerId ? { ...p, items: p.items.map((i) => (refs.has(i.id) ? { ...i, ref: refs.get(i.id) } : i)) } : p)),
+  }));
+  return refs.size;
+}
+
+// ------------------------------------------------------------------ facture de la commission
+
+/** Facture de commission liée (ignorée si supprimée). */
+export function commissionInvoice(store: LocalStore, partner: Pick<FairPartner, 'commissionInvoiceId'>): InvoiceRecord | undefined {
+  const inv = partner.commissionInvoiceId ? store.get('invoices', partner.commissionInvoiceId) : undefined;
+  return inv && !inv.deletedAt ? inv : undefined;
+}
+
+/** Fiche client de la partenaire : celle déjà liée, sinon une boutique au même SIRET, e-mail ou nom, sinon une nouvelle. */
+async function partnerClient(store: LocalStore, partner: FairPartner): Promise<Client> {
+  const linked = partner.clientId ? store.get('clients', partner.clientId) : undefined;
+  if (linked && !linked.deletedAt) return linked;
+  const norm = (s?: string) => (s ?? '').trim().toLowerCase();
+  const found = store.all('clients').find((c) => !c.deletedAt && (
+    (partner.siret && c.siret?.replace(/\s+/g, '') === partner.siret) ||
+    (partner.email && norm(c.email) === norm(partner.email)) ||
+    (c.kind === 'b2b' && norm(c.name) === norm(partner.name))));
+  if (found) return found;
+  return store.insert('clients', { kind: 'b2b', name: partner.name, ...(partner.email ? { email: partner.email } : {}), ...(partner.siret ? { siret: partner.siret } : {}) } as NewRecord<Client>);
+}
+
+/**
+ * Prépare la facture de la commission (brouillon, nature « Prestation ») pour qu'elle entre dans les recettes.
+ * Montant = commission du relevé, TTC si l'atelier est assujetti à la TVA (le prix HT est recalculé au taux par défaut).
+ * Renvoie le brouillon existant s'il y en a déjà un ; le met à jour s'il est encore en brouillon.
+ */
+export async function draftCommissionInvoice(store: LocalStore, fairId: string, partnerId: string, w: Pick<Workshop, 'vatRegime'>): Promise<InvoiceRecord> {
+  const fair = store.get('fairs', fairId);
+  const partner = fair?.partners?.find((p) => p.id === partnerId);
+  if (!fair || !partner) throw new Error('Partenaire introuvable.');
+  const commission = currentStatement(store, fair, partnerId).commissionCents;
+  if (commission <= 0) throw new Error('Aucune commission sur ses ventes.');
+  const existing = commissionInvoice(store, partner);
+  if (existing && existing.status !== 'draft') return existing;
+  const client = await partnerClient(store, partner);
+  const unit = w.vatRegime === 'assujetti' ? Math.round((commission * 100) / (100 + VAT_PARAMS.defaultRatePct)) : commission;
+  const pct = bpToPct(partner.commissionBp);
+  const draft = {
+    kind: 'invoice' as const,
+    clientId: client.id,
+    lines: [{ label: `Commission ${pct ? `${pct} % ` : ''}sur ventes encaissées pour votre compte · ${fair.name}`, nature: 'service' as const, qty: 1, unitPriceCents: unit }],
+    note: 'Commission retenue sur le reversement du relevé de stand partagé.',
+  };
+  const rec = await saveDraft(store, existing?.id, draft);
+  if (partner.commissionInvoiceId !== rec.id || partner.clientId !== client.id) {
+    await patchFair(store, fairId, (f) => ({ partners: (f.partners ?? []).map((p) => (p.id === partnerId ? { ...p, clientId: client.id, commissionInvoiceId: rec.id } : p)) }));
+  }
+  return rec;
 }

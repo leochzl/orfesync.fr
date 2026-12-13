@@ -3,8 +3,10 @@
  * Stand partagé sur la fiche salon (docs/14_STAND_PARTAGE.md) : partenaires, leurs pièces, répartition des frais,
  * « Faire les comptes » (relevé par partenaire : PDF, e-mail, espèces remises, réglé) et bilan du stand.
  */
-import { useEffect, useMemo, useState } from 'react';
-import { Check, FileDown, Loader2, Mail, MoreHorizontal, Pencil, Plus, Trash2, Undo2, Users } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { Check, FileDown, FileText, Loader2, Mail, MoreHorizontal, Pencil, Plus, QrCode, Trash2, Undo2, Upload, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { workshopShareBp } from '@orfesync/consignment';
 import type { PaymentMethod } from '@orfesync/stock';
@@ -14,8 +16,9 @@ import { useTable, useWorkshop } from '@/lib/hooks';
 import {
   FEE_SPLIT_LABEL, ME, addKnownPartners, addPartnerItems, bpToPct, fairsWithPartners, freezeStatement, markStatementSent, parsePartnerItems,
   partnerStock, pctToBp, removePartner, removePartnerItem, savePartner, setCashHanded, setFeeSplit, settleStatement, standReport,
-  statementState, unsettleStatement,
+  statementState, unsettleStatement, commissionInvoice, draftCommissionInvoice, ensurePartnerRefs,
 } from '@/lib/domain/stand';
+import { paidOf, recordPayment, totalsOf } from '@/lib/domain/invoices';
 import { PAYMENT_LABEL, POS_METHODS } from '@/lib/domain/pos';
 import { workshopName } from '@/lib/domain/workshop';
 import { blobToBase64, isEmail, sendOrQueue } from '@/lib/domain/outbox';
@@ -204,19 +207,35 @@ function ItemsDialog({ fair, partnerId, onClose }: { fair: Fair; partnerId: stri
   const [price, setPrice] = useState<number | undefined>();
   const [qty, setQty] = useState('1');
   const [paste, setPaste] = useState('');
+  const file = useRef<HTMLInputElement>(null);
+  const router = useRouter();
   if (!partner) return null;
   const closed = fair.status === 'closed';
+  const addText = async (text: string) => {
+    const { items, skipped } = parsePartnerItems(text);
+    if (!items.length) { toast.error('Aucune ligne lisible : « libellé ; prix ; quantité ; référence ».'); return false; }
+    await addPartnerItems(db(), fair.id, partnerId, items);
+    toast.success(`${plural(items.length, 'pièce')} ajoutée${items.length > 1 ? 's' : ''}${skipped.length ? ` · ${skipped.length} ligne(s) ignorée(s)` : ''}`);
+    return true;
+  };
+  const importFile = async (f: File | undefined) => {
+    if (!f) return;
+    try { await addText(await f.text()); } catch (e) { fail(e); } finally { if (file.current) file.current.value = ''; }
+  };
+  const labels = async () => {
+    try {
+      const n = await ensurePartnerRefs(db(), fair.id, partnerId);
+      if (n) toast.success(`${plural(n, 'référence')} attribuée${n > 1 ? 's' : ''}`);
+      router.push(`/salons/etiquettes?id=${fair.id}&partenaire=${partnerId}`);
+    } catch (e) { fail(e); }
+  };
   const addOne = async () => {
     if (!label.trim() || price === undefined) return;
     await addPartnerItems(db(), fair.id, partnerId, [{ label: label.trim(), priceCents: price, qty: Math.max(1, Number(qty) || 1) }]).catch(fail);
     setLabel(''); setPrice(undefined); setQty('1');
   };
   const addPaste = async () => {
-    const { items, skipped } = parsePartnerItems(paste);
-    if (!items.length) return void toast.error('Aucune ligne lisible : « libellé ; prix ; quantité ; référence ».');
-    await addPartnerItems(db(), fair.id, partnerId, items).catch(fail);
-    setPaste('');
-    toast.success(`${plural(items.length, 'pièce')} ajoutée${items.length > 1 ? 's' : ''}${skipped.length ? ` · ${skipped.length} ligne(s) ignorée(s)` : ''}`);
+    try { if (await addText(paste)) setPaste(''); } catch (e) { fail(e); }
   };
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -244,13 +263,59 @@ function ItemsDialog({ fair, partnerId, onClose }: { fair: Fair; partnerId: stri
               <Field label="Ou collez sa liste" hint="Une pièce par ligne : libellé ; prix ; quantité ; référence (copiée d’un tableur : colonnes dans cet ordre).">
                 <Textarea rows={4} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder={'Bague Onde ; 85 ; 2\nCollier Sel ; 120,00 ; 1 ; LM-12'} />
               </Field>
-              {paste.trim() && <Button variant="outline" onClick={addPaste}>Ajouter ces pièces</Button>}
+              <div className="flex flex-wrap gap-2">
+                {paste.trim() && <Button variant="outline" onClick={addPaste}>Ajouter ces pièces</Button>}
+                <input ref={file} type="file" accept=".csv,.tsv,.txt,text/csv,text/plain" className="hidden" onChange={(e) => void importFile(e.target.files?.[0])} />
+                <Button variant="ghost" onClick={() => file.current?.click()}><Upload /> Importer un fichier CSV</Button>
+              </div>
             </>
           )}
-          <DialogFooter><Button onClick={onClose}>Fermer</Button></DialogFooter>
+          <DialogFooter>
+            {stock.length > 0 && <Button variant="outline" onClick={labels}><QrCode /> Étiquettes QR</Button>}
+            <Button onClick={onClose}>Fermer</Button>
+          </DialogFooter>
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+// ------------------------------------------------------------------ facture de la commission
+
+function CommissionInvoice({ fair, partner, commissionCents, settledAt }: { fair: Fair; partner: FairPartner; commissionCents: number; settledAt?: string }) {
+  const invoices = useTable('invoices');
+  const w = useWorkshop();
+  const router = useRouter();
+  const inv = useMemo(() => commissionInvoice(db(), partner), [partner, invoices]); // eslint-disable-line react-hooks/exhaustive-deps
+  const prepare = async () => {
+    try {
+      const rec = await draftCommissionInvoice(db(), fair.id, partner.id, w);
+      router.push(`/factures/fiche?id=${rec.id}`);
+    } catch (e) { fail(e); }
+  };
+  if (!inv) {
+    return (
+      <div className="flex flex-wrap items-center gap-2 border-t pt-3 text-[13px]">
+        <span className="flex-1 text-muted-foreground">Commission de {money(commissionCents)} retenue : à lui facturer.</span>
+        <Button variant="outline" onClick={prepare}><FileText /> Préparer la facture</Button>
+      </div>
+    );
+  }
+  const due = inv.status === 'draft' ? 0 : totalsOf(inv, w).ttcCents - paidOf(inv);
+  return (
+    <div className="flex flex-wrap items-center gap-2 border-t pt-3 text-[13px]">
+      <span className="flex-1">
+        Commission :{' '}
+        <Link className="font-mono underline" href={`/factures/fiche?id=${inv.id}`}>{inv.number ?? 'brouillon'}</Link>
+        {inv.status === 'draft' ? ' · à émettre' : due > 0 ? ` · ${money(due)} à encaisser` : ' · payée'}
+      </span>
+      {inv.status === 'draft' && <Button variant="ghost" onClick={prepare}>Mettre à jour le montant</Button>}
+      {inv.status !== 'draft' && due > 0 && (
+        <Button variant="outline" onClick={() => void recordPayment(db(), inv.id, { at: settledAt ?? localToday(), amountCents: due, method: 'other' }).then(() => toast.success('Commission marquée payée (retenue sur le reversement)')).catch(fail)}>
+          <Check /> Payée par retenue
+        </Button>
+      )}
+    </div>
   );
 }
 
@@ -336,7 +401,8 @@ function AccountsDialog({ fair, partnerId, onClose }: { fair: Fair; partnerId: s
               </div>
             )}
           </div>
-          <p className="text-[12px] text-muted-foreground">Ses ventes ne sont pas vos recettes : elles restent hors de votre livre des recettes et de votre déclaration. Votre commission éventuelle est à lui facturer (Factures, nature « Prestation ») pour entrer dans vos recettes. À faire valider par votre experte-comptable.</p>
+          {s.commissionCents > 0 && <CommissionInvoice fair={fair} partner={partner} commissionCents={s.commissionCents} settledAt={st.last?.settledAt} />}
+          <p className="text-[12px] text-muted-foreground">Ses ventes ne sont pas vos recettes : elles restent hors de votre livre des recettes et de votre déclaration. Votre commission, elle, est une prestation à lui facturer pour entrer dans vos recettes. À faire valider par votre experte-comptable.</p>
         </div>
         {mail && <StatementMailDialog fair={fair} partner={partner} me={me} replyTo={w.email} pdf={pdfBlob} onClose={() => setMail(false)} />}
       </DialogContent>
