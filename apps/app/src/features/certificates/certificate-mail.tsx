@@ -1,4 +1,5 @@
 'use client';
+import { pdfImage } from '@/lib/blobs';
 /**
  * Envoi d'un certificat d'authenticité par e-mail à la cliente (docs/9_PROPAGATION.md §4) : PDF joint, lien vers la
  * vitrine de l'atelier si elle existe. Adresse préremplie depuis la facture de la pièce, si on la retrouve.
@@ -46,7 +47,7 @@ export function CertificateMailButton({ c }: { c: Certificate }) {
     if (!isEmail(to)) return void toast.error('Adresse e-mail invalide.');
     setBusy(true);
     try {
-      const photo = c.content.photoBlobId ? db().get('blobs', c.content.photoBlobId)?.data : undefined;
+      const photo = await pdfImage(c.content.photoBlobId ? db().get('blobs', c.content.photoBlobId)?.data : undefined);
       const { renderCertificatePdf } = await import('./certificate-pdf');
       const pdf = await renderCertificatePdf(c, photo || undefined);
       const vitrine = c.content.showcaseUrl && /^https?:\/\//.test(c.content.showcaseUrl) ? c.content.showcaseUrl : w.showcase?.url;

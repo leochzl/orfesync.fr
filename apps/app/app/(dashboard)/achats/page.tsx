@@ -205,7 +205,7 @@ function PurchasesPage() {
                   <tr>
                     <th className="px-5 py-2 font-medium">N°</th>
                     <th className="px-3 py-2 font-medium">Date</th>
-                    <th className="px-3 py-2 font-medium">Type</th>
+                    <th className="hidden px-3 py-2 font-medium lg:table-cell">Type</th>
                     <th className="px-3 py-2 font-medium">Contrepartie</th>
                     <th className="px-3 py-2 font-medium">Métaux</th>
                     <th className="px-3 py-2 text-right font-medium">Poids</th>
@@ -217,8 +217,8 @@ function PurchasesPage() {
                     <tr key={x.p.id} className={cn('cursor-pointer hover:bg-muted/50', x.p.cancelledAt && 'text-muted-foreground')} onClick={() => router.push(`/achats/fiche?id=${x.p.id}`)}>
                       <td className="whitespace-nowrap px-5 py-2.5 font-mono text-[12.5px]"><Link href={`/achats/fiche?id=${x.p.id}`} onClick={(e) => e.stopPropagation()} className="hover:underline">{x.p.number}</Link></td>
                       <td className="whitespace-nowrap px-3 py-2.5">{fmtDate(x.p.at, 'dd/MM/yyyy')}</td>
-                      <td className="px-3 py-2.5"><span className="flex flex-wrap items-center gap-1">{PURCHASE_KIND_LABEL[x.p.kind]} {flags(x)}</span></td>
-                      <td className="px-3 py-2.5">{x.name}</td>
+                      <td className="hidden px-3 py-2.5 lg:table-cell"><span className="flex flex-wrap items-center gap-1">{PURCHASE_KIND_LABEL[x.p.kind]} {flags(x)}</span></td>
+                      <td className="px-3 py-2.5">{x.name}<span className="mt-0.5 flex flex-wrap items-center gap-1 text-[12px] text-muted-foreground lg:hidden">{PURCHASE_KIND_LABEL[x.p.kind]} {flags(x)}</span></td>
                       <td className="px-3 py-2.5"><span className="flex flex-wrap gap-1">{x.metals.map((l) => <MetalBadge key={`${l.metal}-${l.fineness}`} metal={l.metal} fineness={l.fineness} />)}</span></td>
                       <td className="whitespace-nowrap px-3 py-2.5 text-right font-mono tabular-nums">{x.weightMg ? formatGrams(x.weightMg) : '—'}</td>
                       <td className={cn('whitespace-nowrap px-5 py-2.5 text-right font-mono tabular-nums', x.p.cancelledAt && 'line-through')}>{amount(x.p)}</td>

@@ -5,6 +5,7 @@ import { workshopEmail, workshopFrom } from '@orfesync/auth/email';
 import { sendEmail } from '@/server/email';
 import { getSessionUserId } from '@/server/auth-session';
 import { codeFor, refLink } from '@/server/referral';
+import { appOrigins, publicOrigin } from '@/server/public-origin';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,7 +17,7 @@ export const dynamic = 'force-dynamic';
  * empreinte du destinataire (jamais l'adresse ni le contenu).
  * Format de la requête = `MailPayload` (src/lib/domain/outbox.ts).
  */
-type Template = 'invoice' | 'receipt' | 'reminder' | 'order' | 'consignment' | 'consignment_reminder' | 'consignment_statement' | 'stand_statement' | 'certificate';
+type Template = 'invoice' | 'receipt' | 'reminder' | 'order' | 'consignment' | 'consignment_catalog' | 'consignment_reminder' | 'consignment_statement' | 'stand_statement' | 'certificate';
 /** Par type : destinataire par défaut, libellé au-dessus du titre, surface (utm_source du lien parrainé). */
 const TEMPLATES: Record<Template, { audience: 'client' | 'pro'; eyebrow: string; source: string }> = {
   invoice: { audience: 'client', eyebrow: 'Document', source: 'facture' },
@@ -24,6 +25,7 @@ const TEMPLATES: Record<Template, { audience: 'client' | 'pro'; eyebrow: string;
   reminder: { audience: 'client', eyebrow: 'Rappel de paiement', source: 'relance' },
   order: { audience: 'client', eyebrow: 'Suivi de commande', source: 'commande' },
   consignment: { audience: 'pro', eyebrow: 'Bon de dépôt', source: 'bon-de-depot' },
+  consignment_catalog: { audience: 'pro', eyebrow: 'Pièces en dépôt', source: 'catalogue' },
   consignment_reminder: { audience: 'pro', eyebrow: 'Échéance du dépôt', source: 'rappel-depot' },
   consignment_statement: { audience: 'pro', eyebrow: 'Relevé de dépôt', source: 'releve-depot' },
   stand_statement: { audience: 'pro', eyebrow: 'Relevé de stand partagé', source: 'releve-stand' },
@@ -48,7 +50,25 @@ type Body = {
   replyTo?: string;
   link?: { label?: string; url?: string };
   attachment?: { filename?: string; contentBase64?: string };
+  catalog?: { logoUrl?: unknown; gallery?: unknown; manageUrl?: unknown };
 };
+
+/** Catalogue de dépôt : au plus 1 envoi par 10 min et 5 par jour au même destinataire. */
+const CATALOG_GAP_MS = 10 * 60_000;
+const CATALOG_PER_DAY = 5;
+
+/** Adresse de l'app elle-même, sur un chemin attendu (photos publiées, pages publiées) ; sinon rien. */
+function ownUrl(u: unknown, path: RegExp): string | undefined {
+  if (typeof u !== 'string' || u.length > 500) return undefined;
+  try {
+    const url = new URL(u);
+    const origins = appOrigins();
+    const okOrigin = origins.includes(url.origin) || (process.env.NODE_ENV === 'development' && /^http:\/\/localhost(:\d+)?$/.test(url.origin));
+    return okOrigin && path.test(url.pathname) && !url.search ? url.toString() : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 async function toHash(to: string) {
   const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${process.env.BETTER_AUTH_SECRET ?? ''}:${to.trim().toLowerCase()}`)));
@@ -84,7 +104,16 @@ export async function POST(req: NextRequest) {
   const audience: 'client' | 'pro' = b.audience === 'pro' || b.audience === 'client' ? b.audience : def.audience;
   const brandName = line(b.brand?.name, 80) || 'Atelier';
   const accent = typeof b.brand?.accent === 'string' && /^#[0-9a-f]{6}$/i.test(b.brand.accent) ? b.brand.accent : undefined;
-  const poweredBy = b.brand?.poweredBy !== false;
+  // Catalogue de dépôt : page hébergée par OrfèSync, mention toujours présente (docs/15_CATALOGUE_DEPOT.md §4.7).
+  const poweredBy = template === 'consignment_catalog' || b.brand?.poweredBy !== false;
+  const catalog = template === 'consignment_catalog' && b.catalog
+    ? {
+        logoUrl: ownUrl(b.catalog.logoUrl, /^\/api\/p\/[a-f0-9]{64}\.jpg$/),
+        gallery: (Array.isArray(b.catalog.gallery) ? b.catalog.gallery : []).map((u) => ownUrl(u, /^\/api\/p\/[a-f0-9]{64}\.jpg$/)).filter((u): u is string => !!u).slice(0, 6),
+        manageUrl: ownUrl(b.catalog.manageUrl, /^\/depot\/[\w-]{20,100}$/),
+      }
+    : undefined;
+  if (template === 'consignment_catalog' && (!link || !ownUrl(link.url, /^\/c\/[\w-]{20,100}$/))) return NextResponse.json({ error: 'Lien du catalogue invalide : publiez-le d’abord.' }, { status: 400 });
 
   let attachment: { filename: string; content: string } | undefined;
   if (b.attachment) {
@@ -102,12 +131,34 @@ export async function POST(req: NextRequest) {
       .from(schema.emailLog)
       .where(and(eq(schema.emailLog.userId, userId), gt(schema.emailLog.at, new Date(Date.now() - 864e5))));
     if ((count?.n ?? 0) >= MAX_PER_DAY) return NextResponse.json({ error: 'Beaucoup d’e-mails envoyés aujourd’hui : réessayez demain ou écrivez-nous.' }, { status: 429 });
+    if (template === 'consignment_catalog') {
+      const recent = await db
+        .select({ at: schema.emailLog.at })
+        .from(schema.emailLog)
+        .where(and(eq(schema.emailLog.userId, userId), eq(schema.emailLog.kind, template), eq(schema.emailLog.toHash, await toHash(to)), eq(schema.emailLog.status, 'sent'), gt(schema.emailLog.at, new Date(Date.now() - 864e5))));
+      if (recent.length >= CATALOG_PER_DAY) return NextResponse.json({ error: 'Catalogue déjà envoyé 5 fois aujourd’hui à cette adresse : réessayez demain.' }, { status: 429 });
+      if (recent.some((r) => Date.now() - r.at.getTime() < CATALOG_GAP_MS)) return NextResponse.json({ error: 'Catalogue envoyé il y a moins de 10 minutes à cette adresse : patientez un peu.' }, { status: 429 });
+    }
   }
 
   // Lien parrainé : code de l'utilisateur CONNECTÉ, calculé ici (jamais fourni par l'app).
   const code = poweredBy && db ? await codeFor(db, userId, brandName) : null;
+  const manageToken = catalog?.manageUrl?.split('/depot/')[1];
   const mail = workshopEmail({
-    workshop: { name: brandName, accent },
+    workshop: { name: brandName, accent, ...(catalog?.logoUrl ? { logoUrl: catalog.logoUrl } : {}) },
+    ...(catalog?.gallery.length ? { gallery: catalog.gallery } : {}),
+    ...(catalog?.manageUrl
+      ? {
+          secondary: {
+            title: 'Gestion du dépôt',
+            text: 'Pour indiquer une vente d’un geste, suivre l’échéance et imprimer votre fiche d’accès à garder près de la caisse.',
+            label: 'Gérer le dépôt',
+            url: catalog.manageUrl,
+            qrUrl: `${publicOrigin(req)}/api/qr/${manageToken}.png`,
+            note: 'Lien personnel, réservé à la boutique : merci de ne pas le transférer.',
+          },
+        }
+      : {}),
     subject,
     eyebrow,
     title,

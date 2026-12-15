@@ -126,11 +126,11 @@ export function InvoiceEditor({ id, initial, autoOpen }: { id?: string; initial:
   }
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
+    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_280px] xl:grid-cols-[minmax(0,1fr)_340px]">
       <div className="grid min-w-0 content-start gap-5">
         <Card>
           <CardHeader title={`${KIND_LABEL[d.kind]} — brouillon`} description="Sans numéro tant qu’il n’est pas émis. Modifiable librement jusque-là." />
-          <CardBody className="grid gap-4">
+          <CardBody className="@container grid gap-4">
             {!savedId && d.kind !== 'credit_note' && (
               <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Type de document">
                 {(['invoice', 'quote', 'deposit'] as const).map((k) => (
@@ -139,7 +139,7 @@ export function InvoiceEditor({ id, initial, autoOpen }: { id?: string; initial:
                 ))}
               </div>
             )}
-            <div className="grid gap-3 sm:grid-cols-[1fr_auto_200px] sm:items-end">
+            <div className="grid gap-3 @[34rem]:grid-cols-[1fr_auto_200px] @[34rem]:items-end">
               <Field label="Client">
                 <Select value={d.clientId ?? ''} onValueChange={(v) => set({ clientId: v || undefined, depositIds: [] })} placeholder="Choisir un client…" clearable
                   options={clients.map((c) => ({ value: c.id, label: clientName(c), hint: c.kind === 'b2b' ? 'Boutique' : c.email, group: c.kind === 'b2b' ? 'Boutiques' : 'Particuliers' }))} />
@@ -155,11 +155,12 @@ export function InvoiceEditor({ id, initial, autoOpen }: { id?: string; initial:
         <Card>
           <CardHeader title="Lignes" description="Chaque ligne est une vente de bijou ou une prestation : l’URSSAF les déclare séparément."
             action={<div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => set({ lines: [...d.lines, { ...EMPTY_LINE }] })}><Plus />Ligne</Button></div>} />
-          <CardBody className="grid gap-3">
+          {/* Disposition des lignes selon la largeur réelle de la carte (iPad paysage : colonne étroite à côté du récapitulatif) */}
+          <CardBody className="@container grid gap-3">
             {d.lines.map((l, i) => {
               const p = l.pieceId ? pieces.find((x) => x.id === l.pieceId) : undefined;
               return (
-                <div key={i} className="grid gap-2 border p-3 sm:grid-cols-[1fr_170px] md:grid-cols-[1fr_160px_70px_120px_auto]">
+                <div key={i} className="grid gap-2 border p-3 @[26rem]:grid-cols-[1fr_170px] @[42rem]:grid-cols-[1fr_160px_70px_120px_auto]">
                   <div className="grid gap-1">
                     <Input aria-label="Désignation" placeholder="Désignation (ex. Bague jonc or 750, mise à taille…)" value={l.label} onChange={(e) => setLine(i, { label: e.target.value })} />
                     {p && <p className="flex items-center gap-2 text-[12px] text-muted-foreground"><Gem className="size-3.5" /><span className="font-mono">{p.ref}</span><MetalBadge metal={p.metal} fineness={p.fineness} /></p>}
@@ -179,7 +180,7 @@ export function InvoiceEditor({ id, initial, autoOpen }: { id?: string; initial:
                     )}
                     <Button size="icon-sm" variant="ghost" aria-label="Retirer la ligne" onClick={() => set({ lines: d.lines.filter((_, j) => j !== i) })}><Trash2 /></Button>
                   </div>
-                  {!l.nature && <p className="text-[12px] text-warning md:col-span-5">Choisissez la nature : {NATURE_HINT.sale.toLowerCase()} ou {NATURE_HINT.service.toLowerCase()}.</p>}
+                  {!l.nature && <p className="text-[12px] text-warning @[26rem]:col-span-2 @[42rem]:col-span-5">Choisissez la nature : {NATURE_HINT.sale.toLowerCase()} ou {NATURE_HINT.service.toLowerCase()}.</p>}
                 </div>
               );
             })}

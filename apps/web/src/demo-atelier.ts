@@ -109,12 +109,23 @@ export const DEMO = {
     total: 14,
   },
 
+  /** Photos d'un modèle prises au téléphone (station 11 ; section d'accueil « Photos »). */
+  photos: {
+    model: 'Bague « Lices »',
+    collection: 'Hiver 2026',
+    metal: 'Ag 925',
+    stone: 'grenat',
+    price: '96,00 €',
+    left: 1,
+    max: 10,
+  },
+
   /**
    * Boutique en ligne (portable, station 10 ; section d'accueil). Échanges par fichiers (docs/11_ESHOP.md) :
    * commandes importées dans OrfèSync, fichier produits renvoyé à la boutique.
    */
   eshop: {
-    platform: 'WooCommerce',
+    platform: 'Squarespace',
     lastImport: '9 déc.',
     orders: 3,
     online: 18,

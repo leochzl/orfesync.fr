@@ -124,8 +124,9 @@ export async function blobData(id?: string): Promise<string | undefined> {
   if (!id) return undefined;
   try {
     const { db } = await import('@/lib/data');
-    const data = db().get('blobs', id)?.data;
-    return data && /^data:image\/(png|jpe?g);/i.test(data) ? data : undefined;
+    const { pdfImage } = await import('@/lib/blobs');
+    // Photos en WebP : converties en JPEG pour le PDF
+    return await pdfImage(db().get('blobs', id)?.data);
   } catch {
     return undefined;
   }

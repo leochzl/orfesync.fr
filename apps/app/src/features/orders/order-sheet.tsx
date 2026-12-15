@@ -65,7 +65,7 @@ export function OrderSheet({ order }: { order: Order }) {
   }
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
+    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_340px]">
       {(order.status === 'open' || order.status === 'ready' || (order.status === 'delivered' && remaining > 0)) && (
         <Card className={cn('lg:col-span-2', progress.late ? 'border-danger/40' : order.status === 'ready' ? 'border-primary/40' : '')}>
           <CardBody className="flex flex-wrap items-center gap-x-5 gap-y-3 pt-4 pb-4">

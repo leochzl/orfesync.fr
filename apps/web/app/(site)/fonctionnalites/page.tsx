@@ -36,11 +36,11 @@ export default function Features() {
           <div className="col-span-full lg:col-span-7">
             <Note dark rotate={-2}>et vos données ?</Note>
             <h2 className="display mt-5 text-[36px] text-white sm:text-[52px]">Vos données, là où vous le décidez.</h2>
-            <p className="mt-5 max-w-[60ch] text-[16.5px] leading-relaxed text-white/75">Tout ce que vous venez de voir fonctionne sur votre appareil, même sans réseau. La sauvegarde part dans le Cloud OrfèSync, dans votre Drive, ou nulle part ailleurs : vous choisissez, et vous exportez tout quand vous voulez.</p>
+            <p className="mt-5 max-w-[60ch] text-[16.5px] leading-relaxed text-white/75">Tout ce que vous venez de voir fonctionne sur votre appareil, même sans réseau. La sauvegarde part dans votre propre Drive, dans le Cloud OrfèSync, ou nulle part ailleurs : vous choisissez, et vous exportez tout quand vous voulez.</p>
           </div>
           <div className="col-span-full flex flex-col justify-end gap-6 lg:col-span-4 lg:col-start-9">
             <ul className="space-y-2.5 text-[15px] text-white/85">
-              {['Cloud OrfèSync par défaut', 'Google Drive, OneDrive ou Nextcloud', 'Ou uniquement sur votre appareil'].map((p) => (
+              {['Votre Google Drive, OneDrive ou Nextcloud', 'Ou le Cloud OrfèSync, rien à connecter', 'Ou uniquement sur votre appareil'].map((p) => (
                 <li key={p} className="flex gap-2.5"><span className="mt-2 size-1.5 shrink-0 bg-white/70" />{p}</li>
               ))}
             </ul>

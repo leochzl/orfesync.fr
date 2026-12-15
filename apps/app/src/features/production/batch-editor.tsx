@@ -212,7 +212,33 @@ export function BatchEditor({ initial, batchId, number }: { initial: BatchDraft;
               <p className="text-[14px]">
                 Coût de revient : <span className="font-mono font-semibold">{money(summary.cost.perUnitCents)}</span> par pièce ({summary.units} pièce{summary.units > 1 ? 's' : ''}, moyenne du lot).
               </p>
-              <div className="overflow-x-auto">
+              {/* Téléphone : une ligne par déclinaison, le choix du prix dessous */}
+              <ul className="-mx-5 divide-y border-y md:hidden">
+                {summary.perVariant.map((row) => {
+                  const v = variantsById.get(row.variantId);
+                  return (
+                    <li key={row.variantId} className="space-y-1.5 px-4 py-2.5">
+                      <div className="flex items-baseline gap-3">
+                        <p className="min-w-0 flex-1 truncate font-medium">{v?.label}</p>
+                        <p className="shrink-0 font-mono text-[13px] tabular-nums">× {row.qty}</p>
+                      </div>
+                      <dl className="grid grid-cols-[auto_1fr] gap-x-3 text-[12.5px]">
+                        <dt className="text-muted-foreground">Calculé (pro / public)</dt>
+                        <dd className="text-right font-mono tabular-nums">{money(row.computed.proCents)} / {money(row.computed.publicCents)}</dd>
+                        <dt className="text-muted-foreground">Actuel (pro / public)</dt>
+                        <dd className="text-right font-mono tabular-nums">{row.current.publicCents > 0 ? `${money(row.current.proCents)} / ${money(row.current.publicCents)}` : '—'}</dd>
+                      </dl>
+                      {row.alert && <p className="text-[11.5px] text-danger"><AlertTriangle className="mr-0.5 inline size-3" />sous le prix calculé de {String(row.alert.gapPct).replace('.', ',')} %</p>}
+                      <NativeSelect aria-label={`Prix des pièces ${v?.label ?? ''}`} value={chosenPrice(d, row, v)} onChange={(e) => set({ priceChoice: { ...d.priceChoice, [row.variantId]: e.target.value as 'computed' | 'current' } })}>
+                        <option value="computed">Prix calculé</option>
+                        <option value="current" disabled={row.current.publicCents <= 0}>Prix actuel</option>
+                      </NativeSelect>
+                    </li>
+                  );
+                })}
+              </ul>
+              {/* iPad et ordinateur : tableau */}
+              <div className="hidden overflow-x-auto md:block">
                 <table className="w-full min-w-[560px] text-[13.5px]">
                   <thead className="border-y bg-muted/50 text-left text-[12px] text-muted-foreground">
                     <tr>
@@ -254,7 +280,7 @@ export function BatchEditor({ initial, batchId, number }: { initial: BatchDraft;
         </CardBody>
       </Card>
 
-      <div className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center justify-end gap-2 border-t bg-background/95 px-1 py-3 backdrop-blur">
+      <div className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center justify-end gap-2 border-t bg-background/95 px-1 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
         {batchId && <Button variant="ghost" className="text-danger" onClick={removeDraft}><Trash2 /> Supprimer le brouillon</Button>}
         {errors.length > 0 && <p className="mr-auto text-[13px] text-muted-foreground">{errors[0]}</p>}
         <Button variant="outline" onClick={saveDraft} disabled={!d.modelId}>Enregistrer le brouillon</Button>

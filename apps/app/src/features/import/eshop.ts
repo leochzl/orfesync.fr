@@ -4,6 +4,7 @@ import type { Workshop } from '@orfesync/db-local';
 import { db } from '@/lib/data';
 import { eshopExportRows, markSent, saveEshop } from '@/lib/domain/eshop';
 import { downloadText } from '@/lib/download';
+import { uploadEshopPhotos, eshopPhotoIds } from '@/lib/eshop-photos';
 
 export const PLATFORM_LABEL: Record<EshopPlatform, string> = { squarespace: 'Squarespace', shopify: 'Shopify', woocommerce: 'WooCommerce', etsy: 'Etsy' };
 
@@ -15,7 +16,7 @@ export const PLATFORM_GUIDE: Record<EshopPlatform, { orders: string[]; products:
     orders: ['Commerce → Commandes → Exporter les données → Télécharger CSV.', 'Choisissez la période depuis votre dernier import (les commandes déjà importées sont reconnues de toute façon).'],
     sendLabel: 'Fichier pour Squarespace',
     products: [],
-    send: ['Commerce → Produits → ⋯ → Importer → choisissez le fichier.', 'Les produits déjà sur la boutique sont mis à jour (prix, stock) ; les nouveaux arrivent masqués : ajoutez photos et texte, puis rendez-les visibles.'],
+    send: ['Commerce → Produits → ⋯ → Importer → choisissez le fichier.', 'Les produits déjà sur la boutique sont mis à jour (prix, stock) ; les nouveaux arrivent masqués, avec leurs photos : vérifiez le texte, puis rendez-les visibles.', 'Photos d’un produit déjà en ligne : Squarespace ne les reprend pas par fichier. Fiche du modèle → « Toutes » (partager), puis ajoutez-les dans Squarespace.'],
   },
   shopify: {
     readsUrl: true,
@@ -67,16 +68,40 @@ export function eshopExportOpts(w: Pick<Workshop, 'nomCommercial' | 'raisonSocia
 
 /**
  * Fichier produits des modèles mis en ligne (prix public, pièces disponibles à l'atelier), au format de la plateforme.
- * Mémorise ce qui a été envoyé. Renvoie le nombre de déclinaisons.
+ * Squarespace : les photos des produits à créer sont copiées en ligne et leurs adresses écrites dans le fichier
+ * (`Hosted Image URLs`). Mémorise ce qui a été envoyé.
  */
-export async function exportForEshop(platform: EshopPlatform, w: Pick<Workshop, 'nomCommercial' | 'raisonSociale' | 'eshop'>, opts: { all?: boolean } = {}): Promise<number> {
+export async function exportForEshop(
+  platform: EshopPlatform, w: Pick<Workshop, 'nomCommercial' | 'raisonSociale' | 'eshop'>,
+  opts: { all?: boolean; onPhotos?: (done: number, total: number) => void } = {},
+): Promise<{ count: number; photos: number; photosFailed: number }> {
   const store = db();
   const rows = eshopExportRows(store, opts);
-  if (!rows.length) return 0;
+  if (!rows.length) return { count: 0, photos: 0, photosFailed: 0 };
   const o = eshopExportOpts(w);
   const date = new Date().toLocaleDateString('sv-SE');
-  if (platform === 'etsy') downloadText(`orfesync-quantites-etsy-${date}.csv`, '﻿' + csv(etsyStockGrid(rows), ';'));
+  let photos = 0;
+  let photosFailed = 0;
+  if (platform === 'squarespace') {
+    // Produits sans identifiant Squarespace = créés par le fichier : ce sont eux qui reçoivent les photos
+    const toCreate = [...new Set(rows.filter((r) => !rows.some((x) => x.model.id === r.model.id && x.variant.eshop?.platform === 'squarespace')).map((r) => r.model.id))];
+    const wanted = new Map<string, string[]>();
+    for (const id of toCreate) {
+      const ids = eshopPhotoIds(store, id);
+      if (ids.length) wanted.set(id, ids);
+    }
+    if (wanted.size) {
+      const got = await uploadEshopPhotos(store, wanted, opts.onPhotos);
+      photos = got.uploaded;
+      photosFailed = got.failed;
+      for (const r of rows) {
+        const urls = got.urls.get(r.model.id);
+        if (urls?.length) r.model.images = urls;
+      }
+    }
+  }
+  if (platform === 'etsy') downloadText(`orfesync-quantites-etsy-${date}.csv`, '\ufeff' + csv(etsyStockGrid(rows), ';'));
   else downloadText(`orfesync-produits-${platform}-${date}.csv`, csv(platform === 'shopify' ? shopifyProductsGrid(rows, { vendor: o.vendor }) : platform === 'woocommerce' ? wooProductsGrid(rows) : squarespaceProductsGrid(rows, { productPage: o.productPage })));
   await markSent(store, rows).catch(() => {});
-  return rows.length;
+  return { count: rows.length, photos, photosFailed };
 }

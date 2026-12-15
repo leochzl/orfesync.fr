@@ -11,7 +11,7 @@ export function getS3() {
 }
 
 /** Noms autorisés dans le dossier de sauvegarde d'un compte (docs/2_ARCHITECTURE.md §5.2). */
-export const BACKUP_NAME_RE = /^(atelier\.json|appareil-[A-Za-z0-9_-]{1,64}\.orfe|historique-\d{4}-\d{2}-\d{2}-[A-Za-z0-9_-]{1,64}\.orfe)$/;
+export const BACKUP_NAME_RE = /^(atelier\.json|appareil-[A-Za-z0-9_-]{1,64}\.orfe|historique-\d{4}-\d{2}-\d{2}-[A-Za-z0-9_-]{1,64}\.orfe|photo-[A-Za-z0-9_-]{1,64}\.orfp)$/;
 export const backupPrefix = (userId: string) => `users/${userId}/sauvegardes/`;
 export const MAX_BACKUP_BYTES = 50 * 1024 * 1024;
 
@@ -46,7 +46,12 @@ export async function s3Get(key: string) {
 
 export async function s3Put(key: string, body: ArrayBuffer | Uint8Array | string, contentType: string, extra: Record<string, string> = {}) {
   const s3 = getS3()!;
-  const r = await s3.client.fetch(`${s3.base}/${key.split('/').map(encodeURIComponent).join('/')}`, { method: 'PUT', headers: { 'content-type': contentType, ...extra }, body: body as BodyInit });
+  // corps en mémoire, longueur explicite : passé tel quel à `client.fetch`, il partait en flux sans longueur au-delà
+  // de quelques dizaines de ko et R2 répondait 411 (Length Required).
+  const bytes = typeof body === 'string' ? new TextEncoder().encode(body) : body instanceof Uint8Array ? body : new Uint8Array(body);
+  const signed = await s3.client.sign(`${s3.base}/${key.split('/').map(encodeURIComponent).join('/')}`, { method: 'PUT', headers: { 'content-type': contentType, ...extra }, body: bytes as BodyInit });
+  signed.headers.set('content-length', String(bytes.byteLength));
+  const r = await fetch(signed.url, { method: 'PUT', headers: signed.headers, body: bytes as BodyInit, cache: 'no-store' });
   if (!r.ok) throw new Error(`S3 put ${r.status}`);
 }
 

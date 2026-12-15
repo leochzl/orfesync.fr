@@ -5,7 +5,7 @@ export function Card({ className, ...props }: React.ComponentProps<'div'>) {
 }
 export function CardHeader({ title, description, action, className, icon }: { title: React.ReactNode; description?: React.ReactNode; action?: React.ReactNode; className?: string; icon?: React.ReactNode }) {
   return (
-    <div className={cn('flex items-start justify-between gap-3 px-5 pt-4 pb-3', className)}>
+    <div className={cn('flex items-start justify-between gap-3 px-5 pt-4 pb-3 max-sm:flex-wrap', className)}>
       <div className="flex items-start gap-3 min-w-0">
         {icon && <div className="grid size-9 shrink-0 place-items-center border border-lav-200 bg-lav-50 text-lav-600 [&_svg]:size-4.5">{icon}</div>}
         <div className="min-w-0">
@@ -35,13 +35,14 @@ export function Badge({ className, tone = 'neutral', ...props }: React.Component
 
 export function KpiCard({ icon, label, value, delta, hint, tone }: { icon: React.ReactNode; label: string; value: React.ReactNode; delta?: { value: string; positive: boolean }; hint?: string; tone?: 'danger' }) {
   return (
-    <Card className="p-4">
+    <Card className="@container min-w-0 p-3 sm:p-4">
       <div className="flex items-center gap-2.5">
-        <div className={cn('grid size-9 place-items-center border border-lav-200 bg-lav-50 text-lav-600 [&_svg]:size-4.5', tone === 'danger' && 'border-danger/25 bg-danger-soft text-danger')}>{icon}</div>
-        <span className="text-[13.5px] font-medium">{label}</span>
+        <div className={cn('grid size-9 shrink-0 place-items-center border border-lav-200 bg-lav-50 text-lav-600 [&_svg]:size-4.5', tone === 'danger' && 'border-danger/25 bg-danger-soft text-danger')}>{icon}</div>
+        <span className="min-w-0 text-[13.5px] font-medium leading-tight">{label}</span>
       </div>
-      <div className="mt-3 flex items-end gap-2">
-        <span className="display text-[30px] tabular leading-none">{value}</span>
+      <div className="mt-3 flex flex-wrap items-end gap-2">
+        {/* Taille selon la largeur de la carte (téléphone : deux cartes dans ~330 px ; iPad : quatre dans ~700 px) : le montant doit tenir sur une ligne */}
+        <span className="display min-w-0 text-[22px] tabular leading-none [overflow-wrap:anywhere] @[11rem]:text-[26px] @[14rem]:text-[30px]">{value}</span>
         {delta && <Badge tone={delta.positive ? 'success' : 'danger'}>{delta.positive ? '▲' : '▼'} {delta.value}</Badge>}
       </div>
       {hint && <p className="mt-1.5 text-xs text-muted-foreground">{hint}</p>}
@@ -63,8 +64,8 @@ export function EmptyState({ icon, title, description, action }: { icon?: React.
 export function PageHeader({ title, description, actions }: { title: React.ReactNode; description?: React.ReactNode; actions?: React.ReactNode }) {
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h1 className="display text-[28px] sm:text-[34px]">{title}</h1>
+      <div className="min-w-0">
+        <h1 className="display text-[28px] break-words sm:text-[34px]">{title}</h1>
         {description && <p className="mt-0.5 text-[13.5px] text-muted-foreground">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}

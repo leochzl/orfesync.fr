@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 import Lenis from 'lenis';
 import { usePathname } from 'next/navigation';
 import { gsap, ScrollTrigger } from './gsap';
+import { scrollToId, setLenis, takeQueuedScroll } from './scroll-to';
 
 const HEADER = 72;
 
@@ -23,6 +24,7 @@ export function SmoothScroll() {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const lenis = new Lenis({ duration: 1.2, smoothWheel: true, wheelMultiplier: 1, touchMultiplier: 1.5, anchors: { offset: -HEADER } });
     lenisRef.current = lenis;
+    setLenis(lenis);
     lenis.on('scroll', ScrollTrigger.update);
     const tick = (t: number) => lenis.raf(t * 1000);
     gsap.ticker.add(tick);
@@ -44,6 +46,7 @@ export function SmoothScroll() {
       document.removeEventListener('click', onClick, true);
       ScrollTrigger.removeEventListener('refresh', onRefresh);
       gsap.ticker.remove(tick);
+      setLenis(null);
       lenis.destroy();
       lenisRef.current = null;
     };
@@ -70,7 +73,10 @@ export function SmoothScroll() {
     // Les polices / la 3D peuvent décaler la mise en page : on recale l'ancre uniquement.
     document.fonts?.ready.then(() => { if (location.hash) place(); ScrollTrigger.refresh(); });
     const t = setTimeout(() => ScrollTrigger.refresh(), 600);
-    return () => { cancelAnimationFrame(id); clearTimeout(t); };
+    // Section demandée depuis une autre page (ScrollLink) : défilement animé une fois la page posée.
+    const queued = takeQueuedScroll();
+    const q = queued ? setTimeout(() => scrollToId(queued), 750) : undefined;
+    return () => { cancelAnimationFrame(id); clearTimeout(t); clearTimeout(q); };
   }, [pathname]);
 
   return null;

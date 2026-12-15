@@ -96,8 +96,8 @@ L'atelier choisit où vivent ses données (Réglages › Stockage) :
 
 | Lieu | Pour qui | Fonctionnement |
 |---|---|---|
-| **Cloud OrfèSync** (par défaut) | La plupart | Sauvegarde et synchro multi-appareils sur nos serveurs (Cloudflare R2). Rien à configurer |
-| **Google Drive** (+ OneDrive, Nextcloud) | Celles qui veulent garder la main | Sauvegardes dans un dossier « OrfèSync » de leur Drive. Bouton « Connecter » |
+| **Google Drive** (recommandé ; + OneDrive, Nextcloud) | La plupart (décidé par Léo le 2026-12-14 : les créatrices ont déjà leurs fichiers et images dans leur Drive) | Tout l'atelier, photos comprises, dans un dossier « OrfèSync » de leur Drive. Bouton « Connecter », proposé en premier à l'accueil |
+| **Cloud OrfèSync** | Celles sans Drive ou qui ne veulent rien connecter | Sauvegarde et synchro multi-appareils sur nos serveurs (Cloudflare R2). Rien à configurer. Repli si Drive n'est pas configuré sur le serveur |
 | **Sur cet appareil** | Les plus prudentes | Rien ne sort de l'appareil, export manuel du fichier de sauvegarde |
 
 Pas de données de santé : contrairement à OrthoSync, on **peut** envoyer des e-mails (factures, tickets, suivi de commande), publier une vitrine et ouvrir un portail aux boutiques. Ces publications sont les seules données métier côté serveur (`2_ARCHITECTURE.md` §5).

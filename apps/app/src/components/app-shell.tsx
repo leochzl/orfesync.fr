@@ -4,7 +4,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Sun, Gem, ShoppingBag, Flame, Hammer, Shapes, Package, ClipboardList, Users, Store, Tent, Receipt, BookLock, Wallet, Globe,
-  Settings, Search, Plus, ChevronsLeft, ChevronDown, Menu as MenuIcon, ScanLine, LifeBuoy, LogOut, FilePlus2, PackagePlus, ShoppingCart, Truck } from 'lucide-react';
+  Settings, Search, Plus, ChevronsLeft, ChevronsRight, ChevronDown, ScanLine, LifeBuoy, LogOut, FilePlus2, PackagePlus, ShoppingCart, Truck } from 'lucide-react';
 import { useData } from '@/lib/data';
 import { useAccount, trialDaysLeft, isReadOnly } from '@/lib/account';
 import { useWorkshop, useTable } from '@/lib/hooks';
@@ -22,14 +22,6 @@ import { ContactDialog } from '@/features/help/contact-dialog';
 import { hiddenModules, isHiddenPath, workshopName } from '@/lib/domain/workshop';
 import { today as localToday } from '@/lib/utils';
 
-/** Barre d'onglets du téléphone (< 768 px) : docs/4_UI_UX.md §3. */
-const TABS = [
-  { href: '/aujourdhui', label: 'Ma journée', icon: Sun },
-  { href: '/pieces', label: 'Pièces', icon: Package },
-  { href: '/scanner', label: 'Scanner', icon: ScanLine },
-  { href: '/factures', label: 'Ventes', icon: Receipt, badge: 'unpaid' as const },
-];
-
 /** Largeur ≥ 1024 px : barre latérale complète ; en dessous, rail d'icônes (iPad portrait). */
 function useWide() {
   const [wide, setWide] = useState(true);
@@ -41,6 +33,65 @@ function useWide() {
     return () => mq.removeEventListener('change', on);
   }, []);
   return wide;
+}
+
+/** Largeur du tiroir du téléphone (px). */
+const drawerWidth = () => Math.min(300, Math.round(window.innerWidth * 0.85));
+
+/**
+ * Téléphone : rail d'icônes à gauche ; la poignée en haut du rail se tire vers la droite pour ouvrir le menu complet
+ * (les libellés), un toucher l'ouvre aussi. Le tiroir ouvert se repousse vers la gauche pour le fermer.
+ * `progress` : 0 = fermé, 1 = ouvert ; `dragging` : le doigt est posé (pas d'animation).
+ */
+function useDrawerDrag(open: boolean, setOpen: (o: boolean) => void) {
+  const [progress, setProgressState] = useState<number | null>(null);
+  const progressRef = useRef<number | null>(null);
+  const setProgress = (p: number | null) => { progressRef.current = p; setProgressState(p); };
+  const start = useRef<{ x: number; y: number; from: number; w: number; horizontal?: boolean; moved: boolean } | null>(null);
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    start.current = { x: e.clientX, y: e.clientY, from: open ? 1 : 0, w: drawerWidth(), moved: false };
+  };
+  const onPointerMove = (e: React.PointerEvent) => {
+    const s = start.current;
+    if (!s) return;
+    const dx = e.clientX - s.x;
+    const dy = e.clientY - s.y;
+    if (s.horizontal === undefined) {
+      if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+      s.horizontal = Math.abs(dx) > Math.abs(dy);
+      if (!s.horizontal) { start.current = null; return; }
+      (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+    }
+    s.moved = true;
+    setProgress(Math.max(0, Math.min(1, s.from + dx / s.w)));
+  };
+  const end = (tap: boolean) => {
+    const s = start.current;
+    const p = progressRef.current;
+    start.current = null;
+    setProgress(null);
+    if (s?.moved && p !== null) setOpen(s.from === 0 ? p > 0.3 : p > 0.7);
+    else if (tap && s) setOpen(!open);
+  };
+  return {
+    progress,
+    handlers: {
+      onPointerDown,
+      onPointerMove,
+      onPointerUp: () => end(true),
+      onPointerCancel: () => end(false),
+      // Clavier (Entrée, Espace) : pas d'événement pointeur
+      onClick: (e: React.MouseEvent) => { if (e.detail === 0) setOpen(!open); },
+    },
+    /** Pour le tiroir ouvert : glisser vers la gauche ferme, un toucher ne fait rien (les liens restent cliquables). */
+    panelHandlers: {
+      onPointerDown,
+      onPointerMove,
+      onPointerUp: () => end(false),
+      onPointerCancel: () => end(false),
+    },
+  };
 }
 
 type Badge = 'unpaid' | 'deposits' | 'orders';
@@ -95,6 +146,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
+  const drag = useDrawerDrag(mobileOpen, setMobileOpen);
   const wide = useWide();
   const help = useHelpBadge();
   const hidden = useMemo(() => hiddenModules(workshop), [workshop]);
@@ -168,18 +220,33 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     });
   };
 
-  const renderSidebar = (collapsed: boolean, drawer = false) => (
-    <aside className={cn('flex h-full flex-col gap-2 bg-background p-3', collapsed ? 'w-[68px]' : 'w-[240px]', drawer && 'w-[min(300px,85vw)] pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))]')}>
-      <div className={cn('-mx-3 -mt-3 mb-1 flex h-16 items-center justify-between border-b px-5', collapsed && 'justify-center px-0')}>
+  /** `rail` : rail d'icônes du téléphone (poignée en haut) ; `drawer` : menu complet du téléphone (tiroir). */
+  const renderSidebar = (collapsed: boolean, drawer = false, rail = false) => (
+    <aside className={cn('flex h-full flex-col gap-2 bg-background p-3', collapsed ? 'w-[68px]' : 'w-[240px]', rail && 'w-14 px-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:w-16 md:px-2', drawer && 'w-[min(300px,85vw)] pb-[max(0.75rem,env(safe-area-inset-bottom))]')}>
+      {rail ? (
+        // Poignée : tirer vers la droite (ou toucher) ouvre le menu avec les libellés
+        <button type="button" {...drag.handlers} aria-label="Ouvrir le menu" aria-expanded={mobileOpen} data-tour="menu-mobile"
+          className="-mx-1.5 -mt-3 mb-1 flex h-14 shrink-0 touch-none sm:h-16 md:-mx-2 select-none items-center justify-center gap-0.5 border-b text-lav-600 active:bg-lav-50 [-webkit-touch-callout:none]">
+          <LogoMark className="size-7" />
+          <ChevronsRight className="-mr-1 size-3.5 text-muted-foreground" />
+        </button>
+      ) : (
+      <div className={cn('-mx-3 -mt-3 mb-1 flex h-16 items-center justify-between border-b px-5', collapsed && 'justify-center px-0', drawer && 'h-14 pr-2')}>
         {collapsed ? <LogoMark /> : <Logo />}
         {!collapsed && !drawer && (
           <button onClick={toggleCollapsed} className="hidden rounded-md p-1 pointer-coarse:p-3 text-muted-foreground hover:bg-muted hover:text-foreground lg:block" aria-label="Replier">
             <ChevronsLeft className="size-4" />
           </button>
         )}
+        {drawer && (
+          <button type="button" onClick={() => setMobileOpen(false)} className="grid size-11 place-items-center text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Fermer le menu">
+            <ChevronsLeft className="size-5" />
+          </button>
+        )}
       </div>
+      )}
       <div className="relative flex min-h-0 flex-1 flex-col">
-      <nav ref={drawer ? undefined : navRef} className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain pt-0.5 pb-2 [scrollbar-width:thin]" aria-label="Menu principal" data-tour="menu">
+      <nav ref={drawer || rail ? undefined : navRef} className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain pt-0.5 pb-2 [scrollbar-width:thin]" aria-label="Menu principal" data-tour={rail || drawer ? undefined : 'menu'}>
         {navGroups.map((g, gi) => {
           const isActive = (href: string) => path === href || path.startsWith(href + '/');
           const hasActive = g.items.some((i) => isActive(i.href));
@@ -210,6 +277,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     'relative flex items-center gap-3 border-l-2 border-transparent px-3 py-[5px] pointer-coarse:py-2 text-[13.5px] text-foreground/70 transition-colors hover:bg-lav-50/70 hover:text-foreground',
                     active && 'border-lav-600 bg-lav-50 font-medium text-lav-800 hover:bg-lav-50 hover:text-lav-800',
                     collapsed && 'justify-center px-0',
+                    rail && 'h-11 py-0 pointer-coarse:py-0',
                     drawer && 'py-2 pointer-coarse:py-2.5 text-[14px]',
                   )}
                 >
@@ -225,7 +293,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           );
         })}
       </nav>
-      {!drawer && moreBelow && (
+      {!drawer && !rail && moreBelow && (
         <button type="button" aria-label="Voir la suite du menu" onClick={() => navRef.current?.scrollBy({ top: 160, behavior: 'smooth' })}
           className="absolute inset-x-0 bottom-0 flex h-7 items-end justify-center bg-gradient-to-t from-background via-background/90 to-transparent pb-1 text-muted-foreground hover:text-foreground">
           <ChevronDown className="size-4" />
@@ -271,30 +339,33 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     </aside>
   );
 
-  const tabActive = (href: string) => path === href || path.startsWith(href + '/');
-  const inTabs = TABS.some((t) => tabActive(t.href));
-
   return (
     // Hauteur = écran, la page défile dans <main> : l'en-tête et la barre latérale ne bougent jamais (iOS : pas de rebond
     // du body, pas d'en-tête emporté par un tableau trop large). À l'impression, on revient au flux normal.
-    <div className="flex h-dvh overflow-hidden bg-background pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] [--bottom-bar:calc(4rem+env(safe-area-inset-bottom))] md:[--bottom-bar:0px] print:block print:h-auto print:overflow-visible">
+    <div className="flex h-dvh overflow-hidden bg-background pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] [--rail:calc(3.5rem+env(safe-area-inset-left))] md:[--rail:calc(4rem+env(safe-area-inset-left))] lg:[--rail:0px] print:block print:h-auto print:overflow-visible">
       <SupportPoller />
       <ContactDialog />
       <div className="flex min-h-0 min-w-0 flex-1 print:block">
-        {/* iPad portrait : rail d'icônes ; ≥ 1024 px : barre latérale complète (repliable) */}
-        <div className="no-print hidden h-full shrink-0 border-r md:block">{renderSidebar(collapsed || !wide)}</div>
-        {mobileOpen && (
-          <div className="fixed inset-0 z-40 md:hidden" onClick={() => setMobileOpen(false)}>
-            <div className="absolute inset-0 bg-black/30" />
-            <div className="absolute inset-y-0 left-0 border-r shadow-pop" onClick={(e) => e.stopPropagation()}>
-              {renderSidebar(false, true)}
+        {/* ≥ 1024 px (iPad paysage, ordinateur) : barre latérale complète, repliable */}
+        <div className="no-print hidden h-full shrink-0 border-r lg:block">{renderSidebar(collapsed || !wide)}</div>
+        {/* Téléphone et iPad portrait : rail d'icônes à gauche, toujours là ; sa poignée ouvre le menu complet */}
+        <div className="no-print h-full shrink-0 border-r lg:hidden">{renderSidebar(true, false, true)}</div>
+        {(() => {
+          const p = drag.progress ?? (mobileOpen ? 1 : 0);
+          const shown = p > 0 || drag.progress !== null;
+          const transition = drag.progress === null ? 'transform 220ms cubic-bezier(0.2, 0.7, 0.2, 1), opacity 220ms' : 'none';
+          return (
+            <div className={cn('no-print fixed inset-0 z-40 lg:hidden', !shown && 'pointer-events-none')} inert={!mobileOpen && drag.progress === null}>
+              <div className="absolute inset-0 bg-black/30" style={{ opacity: p, transition }} onClick={() => setMobileOpen(false)} />
+              <div {...drag.panelHandlers} className={cn('absolute inset-y-0 left-0 touch-pan-y border-r pl-[env(safe-area-inset-left)] bg-background', p > 0 ? 'shadow-pop' : 'shadow-none')}
+                style={{ transform: `translateX(${(p - 1) * 100}%)`, transition }}>
+                {renderSidebar(false, true)}
+              </div>
             </div>
-          </div>
-        )}
-        {/* Téléphone : la zone de défilement s'arrête au-dessus de la barre d'onglets (barres « collées en bas » visibles) */}
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col pb-[var(--bottom-bar)] print:block print:pb-0">
+          );
+        })()}
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col print:block">
           <header className="no-print relative z-30 flex h-14 shrink-0 items-center gap-2 border-b bg-white/90 px-3 shadow-[0_10px_30px_-24px_oklch(0.36_0.12_282/0.5)] backdrop-blur-xl sm:h-16 sm:px-4 lg:px-8">
-            <span className="md:hidden"><LogoMark /></span>
             <button data-tour="recherche" onClick={() => setCmdOpen(true)} className="flex h-10 min-w-0 flex-1 items-center gap-2.5 border border-foreground/15 bg-white px-3 text-sm text-muted-foreground transition-colors hover:border-foreground/30 sm:max-w-md">
               <Search className="size-4 shrink-0" />
               <span className="flex-1 truncate text-left"><span className="hidden sm:inline">Rechercher une pièce, un client, une facture…</span><span className="sm:hidden">Rechercher</span></span>
@@ -335,7 +406,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   )}
                 </MenuContent>
               </Menu>
-              {/* Téléphone : l'aide est dans « Plus » (place laissée à la recherche) */}
+              {/* Téléphone : l'aide est dans le rail de gauche (place laissée à la recherche) */}
               <span data-tour="aide" className="hidden sm:inline-flex"><HelpButton className="size-10" /></span>
               
               <Button variant="outline" size="icon" className="size-10 pointer-coarse:size-11 md:hidden" onClick={() => router.push('/scanner')} aria-label="Scanner" title="Scanner">
@@ -343,29 +414,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </Button>
             </div>
           </header>
-          <main id="app-main" ref={mainRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-5 pb-6 [scrollbar-gutter:stable] sm:pt-6 md:px-6 lg:px-8 lg:py-8 print:overflow-visible"><DemoBanner /><AnnouncementBar />{!demo && <BackupBanner />}{children}</main>
+          <main id="app-main" ref={mainRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] [scrollbar-gutter:stable] sm:pt-6 md:px-6 lg:px-8 lg:py-8 print:overflow-visible"><DemoBanner /><AnnouncementBar />{!demo && <BackupBanner />}{children}</main>
         </div>
       </div>
 
-      {/* Téléphone : barre d'onglets en bas (pouce), « Plus » ouvre le menu complet */}
-      <nav data-tour="menu-mobile" className="no-print fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden" aria-label="Navigation principale">
-        {TABS.map((t) => {
-          const active = tabActive(t.href);
-          const count = t.badge ? badges[t.badge] : 0;
-          return (
-            <Link key={t.href} href={t.href} aria-current={active ? 'page' : undefined} className={cn('relative flex h-16 flex-col items-center justify-center gap-1 text-[11px]', active ? 'font-medium text-lav-800' : 'text-muted-foreground')}>
-              <t.icon className={cn('size-5', active && 'text-lav-600')} />
-              {t.label}
-              {count > 0 && <span className="absolute top-2 left-[calc(50%+6px)] grid min-w-4 place-items-center rounded-full bg-danger px-1 text-[10px] font-semibold text-white">{count}</span>}
-            </Link>
-          );
-        })}
-        <button type="button" onClick={() => setMobileOpen(true)} className={cn('relative flex h-16 flex-col items-center justify-center gap-1 text-[11px]', !inTabs ? 'font-medium text-lav-800' : 'text-muted-foreground')} aria-label="Plus : toutes les rubriques">
-          <MenuIcon className={cn('size-5', !inTabs && 'text-lav-600')} />
-          Plus
-          {badges.deposits + badges.orders + help.unread > 0 && <span className="absolute top-2 left-[calc(50%+6px)] size-2 rounded-full bg-danger" />}
-        </button>
-      </nav>
       <CommandPalette open={cmdOpen} onOpenChange={setCmdOpen} />
     </div>
   );

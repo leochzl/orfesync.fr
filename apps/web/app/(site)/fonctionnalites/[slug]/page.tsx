@@ -73,17 +73,31 @@ export default async function FeatureDetail({ params }: { params: Promise<{ slug
         <Section className="pb-0">
           <Note rotate={-2}>dans l’application</Note>
           <h2 className="display mt-5 mb-10 text-[38px] sm:text-[52px]">L’écran, tel que vous l’aurez.</h2>
-          <div className="grid items-start gap-x-8 gap-y-12 md:grid-cols-2">
-            {f.shots.map((s, n) => (
-              <figure key={s.src} className={n === 0 || f.shots.length === 2 || (n === f.shots.length - 1 && n % 2 === 1) ? 'm-0 md:col-span-2' : 'm-0'}>
-                <div className="border border-line bg-white shadow-[0_30px_60px_-40px_oklch(0.36_0.12_20/0.45)]">
-                  <div aria-hidden className="flex items-center gap-1.5 border-b border-line px-3 py-2"><span className="size-2 rounded-full bg-ink/15" /><span className="size-2 rounded-full bg-ink/15" /><span className="size-2 rounded-full bg-ink/15" /></div>
-                  <img src={s.src} alt={s.alt} width={s.w} height={s.h} loading="lazy" decoding="async" className="block h-auto w-full" />
-                </div>
-                <figcaption className="mt-3 text-[14px] text-muted">{s.caption}</figcaption>
-              </figure>
-            ))}
-          </div>
+          {f.shots.every((s) => s.h > s.w) ? (
+            // captures de téléphone : côte à côte, dans un cadre d'iPhone
+            <div className="grid items-start gap-x-8 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">
+              {f.shots.map((s) => (
+                <figure key={s.src} className="m-0 mx-auto w-full max-w-[340px]">
+                  <div className="rounded-[44px] bg-ink p-[9px] shadow-[0_40px_70px_-40px_oklch(0.36_0.12_20/0.6)]">
+                    <img src={s.src} alt={s.alt} width={s.w} height={s.h} loading="lazy" decoding="async" className="block h-auto w-full rounded-[36px]" />
+                  </div>
+                  <figcaption className="mt-4 text-center text-[14px] text-muted">{s.caption}</figcaption>
+                </figure>
+              ))}
+            </div>
+          ) : (
+            <div className="grid items-start gap-x-8 gap-y-12 md:grid-cols-2">
+              {f.shots.map((s, n) => (
+                <figure key={s.src} className={n === 0 || f.shots.length === 2 || (n === f.shots.length - 1 && n % 2 === 1) ? 'm-0 md:col-span-2' : 'm-0'}>
+                  <div className="border border-line bg-white shadow-[0_30px_60px_-40px_oklch(0.36_0.12_20/0.45)]">
+                    <div aria-hidden className="flex items-center gap-1.5 border-b border-line px-3 py-2"><span className="size-2 rounded-full bg-ink/15" /><span className="size-2 rounded-full bg-ink/15" /><span className="size-2 rounded-full bg-ink/15" /></div>
+                    <img src={s.src} alt={s.alt} width={s.w} height={s.h} loading="lazy" decoding="async" className="block h-auto w-full" />
+                  </div>
+                  <figcaption className="mt-3 text-[14px] text-muted">{s.caption}</figcaption>
+                </figure>
+              ))}
+            </div>
+          )}
         </Section>
       )}
 
@@ -128,6 +142,15 @@ export default async function FeatureDetail({ params }: { params: Promise<{ slug
             <p className="mt-2 text-[15px] leading-relaxed text-ink/75">{f.goodToKnow}</p>
           </aside>
         )}
+        {f.seeAlso && (
+          <Link href={f.seeAlso.href} className="group mt-6 flex items-center justify-between gap-6 border border-line bg-white px-6 py-5 transition-colors hover:bg-garnet-50">
+            <span>
+              <span className="block font-mono text-[12px] tracking-wider text-garnet-800 uppercase">À voir aussi · {f.seeAlso.label}</span>
+              <span className="mt-1.5 block text-[15px] leading-relaxed text-ink/75">{f.seeAlso.text}</span>
+            </span>
+            <ArrowRight className="size-5 shrink-0 text-garnet-600 transition-transform group-hover:translate-x-0.5" strokeWidth={1.5} />
+          </Link>
+        )}
       </Section>
 
       {/* Pour aller plus loin */}
@@ -149,7 +172,7 @@ export default async function FeatureDetail({ params }: { params: Promise<{ slug
                 <p className="font-mono text-[12px] tracking-wider text-muted uppercase">À lire sur le sujet</p>
                 <ul className="mt-4 border-t border-line">
                   {reads.map((r) => (
-                    <li key={r.slug}><Link href={`/blog/${r.slug}`} className="group flex items-center justify-between gap-4 border-b border-line py-3.5 text-[15px] hover:text-garnet-600">{r.title}<ArrowRight className="size-4 shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-garnet-600" strokeWidth={1.5} /></Link></li>
+                    <li key={r.slug}><Link href={`/ressources/${r.slug}`} className="group flex items-center justify-between gap-4 border-b border-line py-3.5 text-[15px] hover:text-garnet-600">{r.title}<ArrowRight className="size-4 shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-garnet-600" strokeWidth={1.5} /></Link></li>
                   ))}
                 </ul>
               </div>

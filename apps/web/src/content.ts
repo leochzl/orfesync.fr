@@ -2,14 +2,16 @@ import 'server-only';
 import fs from 'node:fs';
 import path from 'node:path';
 import { marked } from 'marked';
-import { BLOG } from './generated/blog';
+import { RESSOURCES } from './generated/ressources';
 
 export interface Category { slug: string; name: string; description: string }
 
-/** Catégories du blog (l'ordre = ordre d'affichage). */
+/** Catégories des ressources (l'ordre = ordre d'affichage). `name` = valeur de `category:` dans l'en-tête Markdown. */
 export const CATEGORIES: Category[] = [
-  { slug: 'atelier', name: 'Atelier', description: 'Matière, fabrication, registres : organiser l’atelier d’une créatrice de bijoux.' },
-  { slug: 'ventes', name: 'Ventes', description: 'Dépôt-vente, salons, boutiques : vendre ses bijoux sans perdre le fil.' },
+  { slug: 'metaux-precieux', name: 'Métaux précieux', description: 'Livre de police, poinçon de maître, bureau de garantie, achat d’or aux particuliers, cours de l’or et de l’argent : des repères pour travailler les métaux précieux.' },
+  { slug: 'prix-fabrication', name: 'Prix & fabrication', description: 'Calcul du prix de vente d’un bijou, stock de matière, fonte et récupération des chutes : chiffrer et organiser la fabrication.' },
+  { slug: 'vendre-ses-bijoux', name: 'Vendre ses bijoux', description: 'Dépôt-vente en boutique, salons et marchés de créateurs, photos, vente en ligne : vendre ses bijoux sans perdre le fil de son stock.' },
+  { slug: 'gestion-statut', name: 'Gestion & statut', description: 'Micro-entreprise, factures, assurance du stock : la partie administrative d’un atelier de bijoux, avec les points à faire vérifier.' },
 ];
 const FALLBACK = CATEGORIES[0]!;
 export const categoryBySlug = (slug: string) => CATEGORIES.find((c) => c.slug === slug);
@@ -30,9 +32,9 @@ export interface Article {
 }
 
 export const PER_PAGE = 12;
-export const BLOG_TITLE = 'Le blog d’OrfèSync';
-export const BLOG_DESCRIPTION = 'Articles courts et pratiques pour créatrices et créateurs de bijoux : livre de police, dépôt-vente, organisation de l’atelier.';
-const DIR = path.join(process.cwd(), 'content', 'blog');
+export const RESOURCES_TITLE = 'Ressources pour créatrices et créateurs de bijoux';
+export const RESOURCES_DESCRIPTION = 'Guides pratiques pour bijoutiers et créateurs de bijoux : livre de police, poinçon de maître, prix de vente d’un bijou, stock de matière, dépôt-vente, salons, vente en ligne, micro-entreprise.';
+const DIR = path.join(process.cwd(), 'content', 'ressources');
 
 /** « Écrans & langage ! » → « ecrans-langage » */
 export const slugify = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[’']/g, '-').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
@@ -94,7 +96,7 @@ function parse([file, source]: [string, string]): Article {
 const sources = (): [string, string][] =>
   process.env.NODE_ENV === 'development'
     ? fs.readdirSync(DIR).filter((f) => f.endsWith('.md')).map((f) => [f, fs.readFileSync(path.join(DIR, f), 'utf8')])
-    : Object.entries(BLOG);
+    : Object.entries(RESSOURCES);
 
 let cache: Article[] | undefined;
 /** Tous les fichiers, y compris les articles programmés (date future). */

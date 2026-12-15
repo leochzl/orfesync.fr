@@ -3,7 +3,7 @@ import * as XLSX from 'xlsx';
 import {
   ENTITIES, norm, autoMap, decodeText, detectEntity, exportFields, formatValue, headerHash, importFields, isBlank, looksTabular, matchOption, parseBool, parseDate,
   parseEmail, parseFineness, parseList, parseMoney, parseNumber, parsePhone, parseWeightMg, prepareTable, readCsv, readFile, readPaste, readWorkbook, splitFullName,
-  capitalizeName, templateGrid, detectEshop, firstImageUrl, fromSquarespaceJson, fromShopifyJson, squarespaceProductsGrid, shopifyProductsGrid, htmlToText, slugify, normalizeEshopTable, wooProductsGrid, etsyStockGrid, toCsv, toGrid, toTable, toXlsx, fillEmpty, getPath, setPath, type BuildContext, type ExportContext, type RawTable,
+  capitalizeName, templateGrid, detectEshop, firstImageUrl, imageUrls, fromSquarespaceJson, fromShopifyJson, squarespaceProductsGrid, shopifyProductsGrid, htmlToText, slugify, normalizeEshopTable, wooProductsGrid, etsyStockGrid, toCsv, toGrid, toTable, toXlsx, fillEmpty, getPath, setPath, type BuildContext, type ExportContext, type RawTable,
 } from '../src';
 
 let n = 0;
@@ -308,27 +308,29 @@ describe('boutiques en ligne', () => {
   it('catalogue public Squarespace et Shopify (JSON)', () => {
     const sq = fromSquarespaceJson([{ items: [
       { id: 'p1', title: ' Bague Galet ', urlId: 'bague-galet', assetUrl: 'https://images.squarespace-cdn.com/a/galet.jpg', body: '<p>x</p>', categories: ['Bagues'], tags: ['hiver'], structuredContent: { variants: [{ id: 'v1', sku: 'SQ1', priceMoney: { value: '75.00' }, qtyInStock: 1, attributes: { Taille: '52' } }, { id: 'v2', sku: 'SQ2', price: 7500, unlimited: true, attributes: {} }] } },
-      { id: 'p2', title: 'Vide', items: [{}, { assetUrl: 'https://images.squarespace-cdn.com/b/vide.jpg' }] },
+      { id: 'p2', title: 'Vide', items: [{}, { assetUrl: 'https://images.squarespace-cdn.com/b/vide.jpg' }, { assetUrl: 'https://images.squarespace-cdn.com/b/vide2.jpg' }] },
     ] }]);
     expect(sq.platform).toBe('squarespace');
     expect(sq.rows).toEqual([
       ['p1', 'v1', 'bague-galet', 'Bague Galet', '<p>x</p>', 'SQ1', '52', '', '75.00', 1, 'Bagues', 'hiver', 'https://images.squarespace-cdn.com/a/galet.jpg'],
       ['p1', 'v2', 'bague-galet', 'Bague Galet', '<p>x</p>', 'SQ2', '', '', '75.00', 'Unlimited', 'Bagues', 'hiver', 'https://images.squarespace-cdn.com/a/galet.jpg'],
-      ['p2', '', '', 'Vide', '', '', '', '', '', '', '', '', 'https://images.squarespace-cdn.com/b/vide.jpg'],
+      ['p2', '', '', 'Vide', '', '', '', '', '', '', '', '', 'https://images.squarespace-cdn.com/b/vide.jpg https://images.squarespace-cdn.com/b/vide2.jpg'],
     ]);
     const prepared = prepareTable(sq, 'catalog', autoMap(sq, 'catalog'), ctx);
     expect(prepared.rows[0]!.record.eshop).toMatchObject({ platform: 'squarespace', productId: 'p1', variantId: 'v1' });
-    expect(prepared.rows[0]!.meta.imageUrl).toBe('https://images.squarespace-cdn.com/a/galet.jpg');
+    expect(prepared.rows[0]!.meta.imageUrls).toEqual(['https://images.squarespace-cdn.com/a/galet.jpg']);
     const sh = fromShopifyJson([{ products: [{ id: 9, title: 'Jonc', handle: 'jonc', body_html: '', product_type: 'Bracelet', tags: ['a', 'b'], images: [{ src: 'https://cdn.shopify.com/jonc.jpg' }], variants: [{ id: 91, sku: 'J1', price: '45.00', option1: 'Default Title' }] }, { title: 'Sans variante', tags: 'x' }] }]);
     expect(sh.rows[0]).toEqual(['jonc', 'Jonc', '', 'Bracelet', 'a, b', 'J1', '', '', '45.00', '', '9', '91', 'https://cdn.shopify.com/jonc.jpg']);
     expect(sh.rows[1]![4]).toBe('x');
     const sp = prepareTable(sh, 'catalog', autoMap(sh, 'catalog'), ctx);
     expect(sp.rows[0]!.record.eshop).toMatchObject({ platform: 'shopify', handle: 'jonc', productId: '9', variantId: '91' });
     expect(sp.rows[0]!.meta.category).toBe('bracelet');
-    expect(sp.rows[0]!.meta.imageUrl).toBe('https://cdn.shopify.com/jonc.jpg');
+    expect(sp.rows[0]!.meta.imageUrls).toEqual(['https://cdn.shopify.com/jonc.jpg']);
   });
 
-  it('photo du modèle : première image d’un export, images secondaires ignorées', () => {
+  it('photos du modèle : toutes les images d’un export, la première en tête', () => {
+    expect(imageUrls('https://a.example/1.jpg https://a.example/2.jpg\nhttps://a.example/1.jpg,https://a.example/3.jpg')).toEqual(['https://a.example/1.jpg', 'https://a.example/2.jpg', 'https://a.example/3.jpg']);
+    expect(imageUrls(Array.from({ length: 12 }, (_, i) => `https://a.example/${i}.jpg`).join(' '))).toHaveLength(10);
     expect(firstImageUrl('https://a.example/1.jpg https://a.example/2.jpg')).toBe('https://a.example/1.jpg');
     expect(firstImageUrl('http://a.example/1.jpg')).toBeUndefined();
     expect(firstImageUrl('')).toBeUndefined();
@@ -339,7 +341,7 @@ describe('boutiques en ligne', () => {
     const mSq = autoMap(sq, 'catalog');
     expect(mSq['Hosted Image URLs']).toBe('_image');
     const p = prepareTable(sq, 'catalog', mSq, ctx);
-    expect(p.rows.map((r) => r.meta.imageUrl)).toEqual(['https://images.squarespace-cdn.com/1.jpg', 'https://images.squarespace-cdn.com/1.jpg']);
+    expect(p.rows.map((r) => r.meta.imageUrls)).toEqual([['https://images.squarespace-cdn.com/1.jpg', 'https://images.squarespace-cdn.com/2.jpg'], ['https://images.squarespace-cdn.com/1.jpg', 'https://images.squarespace-cdn.com/2.jpg']]);
     const sh = table(['Handle', 'Title', 'Variant Price', 'Image Src', 'Image Position', 'Image Alt Text', 'Variant Image'], [['jonc', 'Jonc', '45', 'https://cdn.shopify.com/j.jpg', '1', 'Jonc', '']]);
     const mSh = autoMap(sh, 'catalog');
     expect(mSh['Image Src']).toBe('_image');
@@ -349,6 +351,29 @@ describe('boutiques en ligne', () => {
     const mEt = autoMap(et, 'catalog');
     expect(mEt.IMAGE1).toBe('_image');
     expect(mEt.IMAGE2).toBeFalsy();
+    // Shopify : images secondaires sur des lignes à part → rejoignent la première ligne du produit
+    const shAll = normalizeEshopTable(table(['Handle', 'Title', 'Option1 Value', 'Variant SKU', 'Variant Price', 'Image Src'], [
+      ['jonc', 'Jonc', '52', 'J52', '45', 'https://cdn.shopify.com/j1.jpg'],
+      ['jonc', '', '54', 'J54', '45', ''],
+      ['jonc', '', '', '', '', 'https://cdn.shopify.com/j2.jpg'],
+      ['lune', 'Lune', '', 'L', '60', 'https://cdn.shopify.com/l.jpg'],
+    ]));
+    expect(shAll.rows.map((r) => r[5])).toEqual(['https://cdn.shopify.com/j1.jpg https://cdn.shopify.com/j2.jpg', '', 'https://cdn.shopify.com/l.jpg']);
+    // Etsy : IMAGE1…IMAGE10 réunies
+    const etAll = normalizeEshopTable(table(['TITLE', 'DESCRIPTION', 'PRICE', 'CURRENCY_CODE', 'QUANTITY', 'IMAGE1', 'IMAGE2'], [['Jonc', '', '45', 'EUR', '1', 'https://i.etsystatic.com/1.jpg', 'https://i.etsystatic.com/2.jpg']]));
+    const pEt = prepareTable(etAll, 'catalog', autoMap(etAll, 'catalog'), ctx);
+    expect(pEt.rows[0]!.meta.imageUrls).toEqual(['https://i.etsystatic.com/1.jpg', 'https://i.etsystatic.com/2.jpg']);
+  });
+
+  it('clients de la boutique (profils Squarespace) : coordonnées reconnues', () => {
+    const t = table(['First Name', 'Last Name', 'Email', 'Phone Number', 'Address Line 1', 'Address Line 2', 'Zip', 'City', 'Accepts Marketing', 'Total Spent'], [
+      ['Camille', 'Durand', 'camille@example.fr', '0612345678', '12 rue des Lices', 'Bât. B', '35000', 'Rennes', 'Yes', '120.00'],
+    ]);
+    const m = autoMap(t, 'clients');
+    expect(m).toMatchObject({ 'First Name': 'firstName', 'Last Name': 'name', Email: 'email', 'Phone Number': 'phone', 'Address Line 1': 'address.line1', 'Address Line 2': 'address.line2', Zip: 'address.postalCode', City: 'address.city', 'Accepts Marketing': 'consentMarketing' });
+    expect(m['Total Spent']).toBeFalsy();
+    const p = prepareTable(t, 'clients', m, ctx);
+    expect(p.rows[0]!.record).toMatchObject({ firstName: 'Camille', name: 'Durand', consentMarketing: true, address: { line1: '12 rue des Lices', line2: 'Bât. B', postalCode: '35000', city: 'Rennes' } });
   });
 
   it('commandes : articles d’une même commande, remboursements, doublons', () => {
@@ -377,9 +402,9 @@ describe('boutiques en ligne', () => {
 
   it('fichiers d’import produits pour Squarespace et Shopify', () => {
     const rows = [
-      { model: { id: 'm1', name: 'Bague Galet', collection: 'Rivage', categoryLabel: 'Bague', description: 'Martelée' }, variant: { label: '52', sku: 'SQ1', pricePublicCents: 7500, eshop: { platform: 'squarespace' as const, productId: 'p1', variantId: 'v1', handle: 'bague-galet' } }, stock: 1 },
+      { model: { id: 'm1', name: 'Bague Galet', collection: 'Rivage', categoryLabel: 'Bague', description: 'Martelée', images: ['https://app.example/p/1.jpg'] }, variant: { label: '52', sku: 'SQ1', pricePublicCents: 7500, eshop: { platform: 'squarespace' as const, productId: 'p1', variantId: 'v1', handle: 'bague-galet' } }, stock: 1 },
       { model: { id: 'm1', name: 'Bague Galet' }, variant: { label: '56', pricePublicCents: 7500 }, stock: -1 },
-      { model: { id: 'm2', name: 'Jonc Écume' }, variant: { label: 'Unique', pricePublicCents: 4500 }, stock: 3 },
+      { model: { id: 'm2', name: 'Jonc Écume', images: ['https://app.example/p/2.jpg', 'https://app.example/p/3.jpg'] }, variant: { label: 'Unique', pricePublicCents: 4500 }, stock: 3 },
       { model: { id: 'm3', name: 'Puces' }, variant: { label: 'Argent poli', pricePublicCents: 3000 }, stock: 1 },
     ];
     const sq = squarespaceProductsGrid(rows);
@@ -388,6 +413,8 @@ describe('boutiques en ligne', () => {
     expect(sq.rows[0]!.slice(18, 20)).toEqual(['', 'Bague, Rivage']);
     expect(squarespaceProductsGrid(rows, { productPage: 'shop' }).rows[0]![3]).toBe('shop');
     expect(sq.rows[1]!.slice(0, 6)).toEqual(['p1', '', 'Physical', '', '', '']);
+    // Photos : produits créés par le fichier seulement, sur leur première ligne, séparées par des espaces
+    expect(sq.rows.map((r) => r[25])).toEqual(['', '', 'https://app.example/p/2.jpg https://app.example/p/3.jpg', '']);
     expect(sq.rows[1]![17]).toBe('0');
     expect(sq.rows[2]!.slice(3, 10)).toEqual(['', 'jonc-ecume', 'Jonc Écume', '', '', '', '']);
     expect(sq.rows[2]![24]).toBe('No');
@@ -422,9 +449,9 @@ describe('boutiques en ligne', () => {
     expect(detectEshop(listings.headers)).toBe('etsy');
     const n = normalizeEshopTable(listings);
     expect(n.rows).toEqual([
-      ['Bague Galet', 'Martelée', '52', '75.00', '', 'BG', 'Argent', 'bague,argent'],
-      ['', '', '54', '75.00', '', '', 'Argent', ''],
-      ['Puces Écume', '', '', '30.00', '2', '', 'Laiton', ''],
+      ['Bague Galet', 'Martelée', '52', '75.00', '', 'BG', 'Argent', 'bague,argent', 'https://x'],
+      ['', '', '54', '75.00', '', '', 'Argent', '', ''],
+      ['Puces Écume', '', '', '30.00', '2', '', 'Laiton', '', ''],
     ]);
     expect(normalizeEshopTable(table(['Nom'], [['x']])).headers).toEqual(['Nom']);
     const p = prepareTable(n, 'catalog', autoMap(n, 'catalog'), ctx);

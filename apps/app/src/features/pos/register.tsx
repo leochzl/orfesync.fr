@@ -112,7 +112,7 @@ export function Register({ fairId, preset }: { fairId?: string; preset: string[]
   }
 
   return (
-    <div className="mx-auto max-w-2xl space-y-4">
+    <div className="mx-auto max-w-2xl space-y-4 md:max-w-3xl lg:max-w-6xl">
       <Link href={fair ? `/salons/fiche?id=${fair.id}` : '/salons'} className="inline-flex min-h-10 items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" /> {fair ? fair.name : 'Salons'}</Link>
       <PageHeader
         title="Caisse"
@@ -123,7 +123,9 @@ export function Register({ fairId, preset }: { fairId?: string; preset: string[]
           <TabsTrigger value="caisse">Encaisser</TabsTrigger>
           <TabsTrigger value="cloture">Clôture de journée</TabsTrigger>
         </TabsList>
-        <TabsContent value="caisse" className="mt-4 space-y-4">
+        {/* iPad paysage et ordinateur : catalogue à gauche, panier et encaissement à droite ; iPad portrait et téléphone : l'un sous l'autre. */}
+        <TabsContent value="caisse" className="mt-4 space-y-4 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(340px,400px)] lg:items-start lg:gap-5 lg:space-y-0">
+          <div className="min-w-0 space-y-4">
           {last && <Ticket sale={last} onClose={() => setLast(null)} />}
           <Card>
             <CardBody className="space-y-3 pt-4">
@@ -141,16 +143,16 @@ export function Register({ fairId, preset }: { fairId?: string; preset: string[]
               {gridCount > 0 && (
                 <>
                   {gridCount > 8 && <SearchInput value={lotQ} onChange={setLotQ} slash={false} placeholder={`Chercher parmi les ${gridCount} pièces…`} />}
-                  <div className="grid max-h-[38vh] grid-cols-3 gap-2 overflow-y-auto sm:grid-cols-4">
+                  <div className="grid max-h-[38vh] grid-cols-3 gap-2 overflow-y-auto overscroll-contain sm:grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] lg:max-h-[calc(100dvh-20rem)]">
                     {available.filter((p) => matches(`${p.ref} ${p.label}`, lotQ)).map((p) => (
-                      <button key={p.id} type="button" onClick={() => add([p.id])} className="flex min-h-24 flex-col items-center gap-1 border p-1.5 text-center hover:bg-muted/60 active:bg-primary-soft">
-                        <BlobImage id={p.photoBlobIds[0]} thumb className="size-14 border object-cover" />
+                      <button key={p.id} type="button" onClick={() => add([p.id])} className="flex min-h-24 flex-col items-center gap-1 border p-1.5 text-center hover:bg-muted/60 active:bg-primary-soft md:min-h-28 md:p-2">
+                        <BlobImage id={p.photoBlobIds[0]} thumb className="size-14 border object-cover md:size-16" />
                         <span className="w-full truncate text-[11.5px]">{p.label}</span>
                         <span className="font-mono text-[11.5px]">{money(p.pricePublicCents)}</span>
                       </button>
                     ))}
                     {availableItems.filter((x) => matches(`${x.item.label} ${x.item.ref ?? ''} ${x.partner.name}`, lotQ)).map((x) => (
-                      <button key={x.item.id} type="button" onClick={() => addItem(x.item.id)} className="flex min-h-24 flex-col items-center justify-center gap-1 border border-dashed p-1.5 text-center hover:bg-muted/60 active:bg-primary-soft">
+                      <button key={x.item.id} type="button" onClick={() => addItem(x.item.id)} className="flex min-h-24 flex-col items-center justify-center gap-1 border border-dashed p-1.5 text-center hover:bg-muted/60 active:bg-primary-soft md:min-h-28 md:p-2">
                         <span className="w-full truncate text-[11px] text-muted-foreground">{x.partner.name}</span>
                         <span className="line-clamp-2 w-full text-[11.5px]">{x.item.label}</span>
                         <span className="font-mono text-[11.5px]">{money(x.item.priceCents)}{leftOf(x.item.id) > 1 ? ` · ×${leftOf(x.item.id)}` : ''}</span>
@@ -161,6 +163,8 @@ export function Register({ fairId, preset }: { fairId?: string; preset: string[]
               )}
             </CardBody>
           </Card>
+          </div>
+          <div className="min-w-0 space-y-4">
           <Card>
             <CardHeader title="Panier" icon={<ShoppingBag />} description={count ? `${count} pièce${count > 1 ? 's' : ''}` : 'Scannez ou touchez une pièce pour l’ajouter.'} action={count > 1 && <Button size="sm" variant="ghost" onClick={() => { setCart([]); setPcart([]); setDiscount(undefined); }}>Vider</Button>} />
             {count > 0 && (
@@ -209,7 +213,7 @@ export function Register({ fairId, preset }: { fairId?: string; preset: string[]
           </Card>
           {count > 0 && (
             // Encaissement toujours sous le pouce : total, mode de paiement, bouton (collé en bas pendant qu'on fait défiler le panier).
-            <div className="sticky bottom-0 z-10 -mx-4 space-y-3 border-t bg-surface/95 px-4 py-3 backdrop-blur md:mx-0 md:border md:px-4">
+            <div className="sticky bottom-0 z-10 -mx-4 space-y-3 border-t bg-surface/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur md:mx-0 md:border md:px-4">
               <div className="flex items-end justify-between gap-3">
                 <span className="text-[13px] text-muted-foreground">{discountCents > 0 ? <>Sous-total {money(subtotal)} · remise −{money(discountCents)}</> : `${count} pièce${count > 1 ? 's' : ''}`}</span>
                 <span className="display font-mono text-[32px] leading-none">{money(total)}</span>
@@ -233,6 +237,7 @@ export function Register({ fairId, preset }: { fairId?: string; preset: string[]
               <Button size="lg" className="h-14 w-full text-[16px] pointer-coarse:h-14" onClick={checkout}>Encaisser {money(total)}</Button>
             </div>
           )}
+          </div>
         </TabsContent>
         <TabsContent value="cloture" className="mt-4">
           <DayClose fairId={fair?.id} />

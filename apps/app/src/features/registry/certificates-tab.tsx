@@ -22,7 +22,7 @@ export function CertificatesTab() {
     <Card>
       <CardHeader title="Certificats d’authenticité" icon={<Award />} description="Figés à l’émission. Ils s’émettent depuis la fiche d’une pièce (bouton Certificat) ou d’une ligne de facture." />
       {rows.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 border-t px-5 py-3 text-[12.5px] text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-2 border-t px-4 py-3 text-[12.5px] sm:px-5 text-muted-foreground">
           <span>{shown.length} certificat{shown.length > 1 ? 's' : ''}{q.trim() ? ` sur ${rows.length}` : ''}</span>
           <SearchInput value={q} onChange={setQ} placeholder="N°, réf. ou nom de la pièce…" className="w-full sm:ml-auto sm:w-64" />
         </div>
@@ -32,7 +32,26 @@ export function CertificatesTab() {
       ) : shown.length === 0 ? (
         <EmptyState title="Aucun résultat" action={<Button size="sm" variant="outline" onClick={() => setQ('')}>Effacer la recherche</Button>} />
       ) : (
-        <div className="overflow-x-auto border-t">
+        <>
+        {/* Téléphone : lignes compactes */}
+        <ul className="divide-y border-t md:hidden">
+          {shown.map((c) => (
+            <li key={c.id} className="flex items-start gap-3 px-4 py-2.5">
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-medium">{c.content.label}</p>
+                <p className="truncate text-[12.5px] text-muted-foreground"><span className="font-mono">{c.number}</span> · {fmtDate(c.issuedAt, 'dd/MM/yyyy')} · <span className="font-mono">{c.content.ref}</span></p>
+                <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                  <MetalBadge metal={c.content.metal} fineness={c.content.fineness} />
+                  {c.content.weightMg ? <span className="font-mono text-[12px] tabular-nums text-muted-foreground">{formatGrams(c.content.weightMg)}</span> : null}
+                  {c.content.recycled && <StatusPill tone="success">Matière recyclée</StatusPill>}
+                </div>
+              </div>
+              <div className="-my-1 -mr-2 flex shrink-0 gap-0.5"><Button size="icon-sm" variant="ghost" aria-label="Télécharger" onClick={() => downloadCertificate(c)}><Download /></Button><CertificateMailButton c={c} /></div>
+            </li>
+          ))}
+        </ul>
+        {/* iPad et ordinateur : tableau */}
+        <div className="hidden overflow-x-auto border-t md:block">
           <table className="w-full min-w-[600px] text-[13.5px]">
             <thead className="border-b text-left text-[12px] text-muted-foreground">
               <tr><th className="px-5 py-2 font-medium">N°</th><th className="px-3 py-2 font-medium">Émis le</th><th className="px-3 py-2 font-medium">Pièce</th><th className="px-3 py-2 font-medium">Métal</th><th className="px-3 py-2 text-right font-medium">Poids</th><th className="px-3 py-2 font-medium">Origine</th><th className="px-5 py-2"><span className="sr-only">Actions</span></th></tr>
@@ -52,6 +71,7 @@ export function CertificatesTab() {
             </tbody>
           </table>
         </div>
+        </>
       )}
     </Card>
   );

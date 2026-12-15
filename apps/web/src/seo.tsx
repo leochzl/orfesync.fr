@@ -13,7 +13,7 @@ export const ID = {
   org: `${SITE_URL}/#organization`,
   site: `${SITE_URL}/#website`,
   app: `${SITE_URL}/#software`,
-  editorial: `${SITE_URL}/blog#redaction`,
+  editorial: `${SITE_URL}/ressources#redaction`,
 };
 
 /**

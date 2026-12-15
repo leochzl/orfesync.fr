@@ -9,8 +9,8 @@ const ICONS: Record<string, React.ReactNode> = {
 };
 
 const COLS: [string, [string, string][]][] = [
-  ['Produit', [['/fonctionnalites', 'Fonctionnalités'], ['/vos-donnees', 'Vos données'], ['/fonctionnalites/boutique-en-ligne', 'Boutique en ligne'], ['/tarifs', 'Tarifs'], ['/boutiques', 'Pour les boutiques'], ['/contact', 'Contact']]],
-  ['Ressources', [['/aide', 'Centre d’aide'], ['/aide/nouveautes', 'Nouveautés'], ['/blog', 'Blog'], [SIGNUP_URL, 'Essai gratuit'], [`${APP_URL}/login`, 'Se connecter']]],
+  ['Produit', [['/logiciel-gestion-atelier-bijoux', 'Logiciel pour atelier de bijoux'], ['/fonctionnalites', 'Fonctionnalités'], ['/vos-donnees', 'Vos données'], ['/fonctionnalites/boutique-en-ligne', 'Boutique en ligne'], ['/site-internet', 'Votre site internet'], ['/tarifs', 'Tarifs'], ['/catalogue-de-depot', 'Catalogue de dépôt'], ['/boutiques', 'Pour les boutiques'], ['/contact', 'Contact']]],
+  ['Ressources', [['/aide', 'Centre d’aide'], ['/aide/nouveautes', 'Nouveautés'], ['/ressources', 'Guides pour créateurs de bijoux'], [SIGNUP_URL, 'Essai gratuit'], [`${APP_URL}/login`, 'Se connecter']]],
   ['Légal', [['/mentions-legales', 'Mentions légales'], ['/confidentialite', 'Confidentialité'], ['/cgu', 'CGU'], ['/cgv', 'CGV']]],
 ];
 

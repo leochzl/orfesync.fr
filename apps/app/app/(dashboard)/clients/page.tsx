@@ -114,7 +114,7 @@ function Clients() {
                     {a.lastPurchaseAt ? <>Acheté le {fmtDate(a.lastPurchaseAt, 'd MMM yy')}</> : 'Pas d’achat'}
                     {a.spentCents > 0 && <span className="block font-mono">{money(a.spentCents)}</span>}
                   </div>
-                  <div className="w-24 shrink-0 text-right">
+                  <div className="shrink-0 text-right max-md:empty:hidden md:w-24">
                     {a.dueCents > 0 && <span className={cn('font-mono text-[12.5px]', a.overdue ? 'font-medium text-danger' : 'text-warning')}>{money(a.dueCents)}<span className="block font-sans text-[11.5px]">{a.overdue ? 'en retard' : 'dû'}</span></span>}
                   </div>
                 </Link>

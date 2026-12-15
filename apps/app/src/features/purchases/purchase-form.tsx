@@ -294,7 +294,7 @@ export function PurchaseForm({ kind }: { kind: PurchaseKind }) {
       <Field label="Note (facultatif)"><Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
 
       {/* ----- Barre de validation */}
-      <div className="no-print fixed inset-x-0 bottom-[var(--bottom-bar,0px)] z-20 border-t bg-surface/95 px-4 py-3 backdrop-blur md:sticky md:bottom-0 md:-mx-1 md:border md:px-4">
+      <div className="no-print fixed right-0 bottom-0 left-[var(--rail,0px)] z-20 border-t bg-surface/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur md:sticky md:bottom-0 md:-mx-1 md:border md:px-4">
         <div className="mx-auto flex max-w-xl items-center gap-3 md:max-w-none">
           <div className="min-w-0 flex-1">
             <p className="text-[12px] text-muted-foreground">{lines.length} ligne{lines.length > 1 ? 's' : ''}{totalWeight ? ` · ${formatGrams(totalWeight)}` : ''}</p>

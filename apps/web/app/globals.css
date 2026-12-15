@@ -202,3 +202,27 @@
 
 /* Apparition douce (texte qui change : plateforme de la section boutique en ligne) */
 @keyframes fade-in { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: none; } }
+
+/* Page « Site connecté » (docs/16_SITE_CONNECTE.md) : étincelles qui circulent sur le fil de la synchronisation */
+.sync-spark { position: absolute; z-index: 5; width: 12px; height: 12px; border-radius: 999px; background: #fff4dc; box-shadow: 0 0 0 3px oklch(0.78 0.13 80 / .55), 0 0 18px 6px oklch(0.78 0.13 80 / .6); }
+.sync-spark-a { animation: sync-x 2.6s cubic-bezier(.6,0,.4,1) infinite; }
+.sync-spark-b { animation: sync-x 2.6s cubic-bezier(.6,0,.4,1) infinite reverse; animation-delay: -1.3s; background: var(--garnet-600); box-shadow: 0 0 0 3px oklch(0.42 0.13 20 / .25), 0 0 16px 5px oklch(0.42 0.13 20 / .35); }
+@keyframes sync-x { 0% { left: 0; opacity: 0; } 12% { opacity: 1; } 88% { opacity: 1; } 100% { left: calc(100% - 12px); opacity: 0; } }
+@media (max-width: 1023px) {
+  .sync-spark { left: calc(50% - 6px) !important; }
+  .sync-spark-a, .sync-spark-b { animation-name: sync-y; }
+  @keyframes sync-y { 0% { top: 0; opacity: 0; } 12% { opacity: 1; } 88% { opacity: 1; } 100% { top: calc(100% - 12px); opacity: 0; } }
+}
+/* Encart de l'accueil : points lumineux sur le fil pointillé entre l'app et le site */
+.st-wire { stroke-dasharray: 3 6; animation: st-dash 1.2s linear infinite; }
+@keyframes st-dash { to { stroke-dashoffset: -18; } }
+.st-stock > span { grid-area: 1 / 1; animation: st-swap 6.4s steps(1) infinite; }
+.st-stock > span + span { animation-delay: -3.2s; }
+@keyframes st-swap { 0%, 49.99% { opacity: 1; } 50%, 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .sync-spark { animation: none; opacity: 0; }
+  .st-dot { display: none; }
+  .st-wire { animation: none; }
+  .st-stock > span { animation: none; }
+  .st-stock > span + span { opacity: 0; }
+}

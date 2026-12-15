@@ -1,13 +1,22 @@
 'use client';
 import { create } from 'zustand';
-import { ForeignDataError, syncOnce, type SyncBackend } from '@orfesync/sync';
+import { ForeignDataError, syncOnce, unusedPhotos, type SyncBackend } from '@orfesync/sync';
+import { TABLE_NAMES, type LocalStore } from '@orfesync/db-local';
 import { useData } from '../data';
 import { isDemo } from '../demo/mode';
+
+/**
+ * Démonstration : jamais de synchro ni de ménage. On regarde le drapeau ET la base réellement ouverte : le drapeau
+ * est partagé entre onglets, un onglet resté sur la base d'exemple ne doit jamais la pousser vers la vraie sauvegarde
+ * (ni y retirer des photos qu'elle ne connaît pas).
+ */
+const demoActive = () => isDemo() || !!useData.getState().accountId?.startsWith('demo_');
 import { getDeviceMeta, setDeviceMeta } from '../device-meta';
 import { cloudBackend, CloudError } from './cloud';
 import { driveBackend, driveStatus } from './drive';
 import { onedriveBackend, onedriveStatus } from './onedrive';
 import { nextcloudBackend, nextcloudStatus } from './nextcloud';
+import { syncPhotoFolder } from './photo-folder';
 import { isRemote, PROVIDER_LABEL, RemoteError, type RemoteProvider, type RemoteStatus } from './remote';
 
 /**
@@ -54,7 +63,7 @@ let lastBeat = 0;
 
 /** Signal de vie (au plus toutes les 30 min) : dates et état, rien d'autre. */
 function heartbeat(s: Pick<Sync, 'mode' | 'state' | 'lastSyncAt' | 'lastExportAt'>) {
-  if (isDemo() || Date.now() - lastBeat < 30 * 60_000 || !navigator.onLine) return;
+  if (demoActive() || Date.now() - lastBeat < 30 * 60_000 || !navigator.onLine) return;
   lastBeat = Date.now();
   const ua = navigator.userAgent;
   const label = `${/Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Navigateur'} · ${/iPad/.test(ua) ? 'iPad' : /iPhone/.test(ua) ? 'iPhone' : /Android/.test(ua) ? 'Android' : /Mac/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : 'Autre'}`;
@@ -84,7 +93,7 @@ export const useSync = create<Sync>((set, get) => ({
   },
 
   setMode: async (m) => {
-    if (isDemo()) throw new Error('Indisponible en mode démonstration.');
+    if (demoActive()) throw new Error('Indisponible en mode démonstration.');
     await setDeviceMeta('syncMode', m);
     set({ mode: m, state: 'idle', error: undefined });
     if (running) await running.catch(() => {});
@@ -99,11 +108,12 @@ export const useSync = create<Sync>((set, get) => ({
 
   syncNow: async () => {
     if (running) return running;
+    sweepPhotos();
     running = (async () => {
       const { store, deviceId, accountId } = useData.getState();
       const { mode } = get();
       const backend = backendFor(mode);
-      if (!store || !accountId || !backend || isDemo()) return;
+      if (!store || !accountId || !backend || demoActive()) return;
       if (!navigator.onLine) return set({ state: 'offline' });
       set({ state: 'syncing', error: undefined });
       try {
@@ -120,6 +130,8 @@ export const useSync = create<Sync>((set, get) => ({
         const conflicts = [...new Set([...get().conflicts, ...r.conflicts, ...r.unreadable.map((n) => `Fichier « ${n} » illisible : ignoré`)])];
         if (conflicts.length !== get().conflicts.length) await setDeviceMeta('conflicts', conflicts);
         set({ state: 'idle', lastSyncAt: at, conflicts });
+        // dossier « Photos » lisible (option de l'atelier) : en arrière-plan, sans bloquer la synchro
+        if (isRemote(mode)) void syncPhotoFolder(store, mode);
       } catch (e) {
         if (e instanceof ForeignDataError) return set({ state: 'foreign', error: e.message });
         if (e instanceof RemoteError && (e.code === 'not-connected' || e.code === 'revoked')) return set({ state: 'needs-remote', error: e.code === 'revoked' ? e.message : undefined });
@@ -157,3 +169,21 @@ export const useSync = create<Sync>((set, get) => ({
     };
   },
 }));
+
+/**
+ * Ménage de la base : photos que plus rien n'utilise (retirées d'une fiche, fiche supprimée depuis plus d'un jour,
+ * formulaire abandonné) marquées supprimées, leur contenu effacé ; leur fichier quitte la sauvegarde 30 jours après
+ * (`syncOnce`). Au plus une fois par heure.
+ */
+let lastSweep = 0;
+function sweepPhotos() {
+  const { store } = useData.getState();
+  if (!store || demoActive() || store.isReadOnly() || Date.now() - lastSweep < 3600_000) return;
+  lastSweep = Date.now();
+  void sweep(store).catch(() => {});
+}
+async function sweep(store: LocalStore) {
+  const tables = Object.fromEntries(TABLE_NAMES.map((t) => [t, store.allWithDeleted(t)]));
+  const ids = unusedPhotos(tables);
+  for (const id of ids) await store.remove('blobs', id);
+}

@@ -137,9 +137,17 @@ function Dashboard({ platform }: { platform: EshopPlatform }) {
   };
 
   const send = async () => {
-    const n = await exportForEshop(platform, w);
-    if (!n) toast.info('Aucun produit en ligne : activez d’abord les modèles à vendre sur la boutique.');
-    else toast.success(`${plural(n, 'déclinaison', 'déclinaisons')} dans le fichier. ${platform === 'etsy' ? 'Reportez les quantités sur Etsy.' : `Importez-le dans ${PLATFORM_LABEL[platform]}.`}`);
+    const tid = toast.loading('Préparation du fichier…');
+    try {
+      const r = await exportForEshop(platform, w, { onPhotos: (done, total) => toast.loading(`Envoi des photos : ${done} / ${total}`, { id: tid }) });
+      toast.dismiss(tid);
+      if (!r.count) return void toast.info('Aucun produit en ligne : activez d’abord les modèles à vendre sur la boutique.');
+      const photos = r.photos ? ` ${plural(r.photos, 'photo jointe', 'photos jointes')}.` : '';
+      toast.success(`${plural(r.count, 'déclinaison', 'déclinaisons')} dans le fichier.${photos} ${platform === 'etsy' ? 'Reportez les quantités sur Etsy.' : `Importez-le dans ${PLATFORM_LABEL[platform]}.`}`);
+      if (r.photosFailed) toast.warning(`${plural(r.photosFailed, 'photo n’a pas pu être envoyée', 'photos n’ont pas pu être envoyées')} (connexion ou compte) : le fichier part sans elles. Réessayez connectée à internet, ou ajoutez-les dans ${PLATFORM_LABEL[platform]}.`);
+    } catch (e) {
+      toast.error((e as Error).message, { id: tid });
+    }
   };
 
   return (

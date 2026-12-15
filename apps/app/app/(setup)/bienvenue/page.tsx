@@ -44,12 +44,16 @@ export default function Welcome() {
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
   const [w, setW] = useState<Partial<Workshop>>({ ...DEFAULT_WORKSHOP, raisonSociale: account?.user.name ?? '' });
-  const [mode, setMode] = useState<SyncMode>('cloud');
+  // Google Drive proposé d'abord (docs/4_UI_UX.md §5.1) ; Cloud OrfèSync si Drive n'est pas configuré sur ce serveur.
+  const [mode, setMode] = useState<SyncMode>('drive');
   const [hourly, setHourly] = useState('30');
   const [starter, setStarter] = useState<Record<string, string | undefined>>({});
   const set = (p: Partial<Workshop>) => setW((x) => ({ ...x, ...p }));
   const pricing = w.pricing ?? DEFAULT_WORKSHOP.pricing;
   const { remote, markConnected } = useRemoteStatuses();
+  useEffect(() => {
+    if (mode === 'drive' && remote.drive && !remote.drive.configured) setMode('cloud');
+  }, [remote.drive]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Retour de la connexion Google Drive / OneDrive : on reprend les réponses et l'étape « Vos données ».
   useEffect(() => {

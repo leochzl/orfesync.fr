@@ -1,8 +1,33 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" fill="#8a2a35"/>
-  <g transform="translate(96 96) scale(10)" fill="none" stroke="#ffffff">
-    <circle cx="16" cy="18" r="10" stroke-width="2.2"/>
-    <circle cx="16" cy="18" r="6.2" stroke-width="1.2" opacity="0.55"/>
-    <path d="M12.5 7.2 16 3.5l3.5 3.7L16 9.6Z" fill="#ffffff" stroke="none"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#a23a46"/>
+      <stop offset="0.55" stop-color="#7d2431"/>
+      <stop offset="1" stop-color="#541722"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.32" cy="0.22" r="0.75">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#f3e6e2"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fbe3a0"/>
+      <stop offset="0.5" stop-color="#e3b457"/>
+      <stop offset="1" stop-color="#b9842c"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <rect width="1024" height="1024" fill="url(#glow)"/>
+  <!-- Marque : anneau (le « O ») et pierre sertie. Tient dans la zone sûre des icônes « maskable » (cercle de 80 %). -->
+  <g transform="translate(147.2 152.6) scale(22.8)">
+    <circle cx="16" cy="18" r="10" fill="none" stroke="#000" stroke-opacity="0.18" stroke-width="2.4" transform="translate(0.25 0.45)"/>
+    <circle cx="16" cy="18" r="10" fill="none" stroke="url(#ring)" stroke-width="2.4"/>
+    <circle cx="16" cy="18" r="6.2" fill="none" stroke="#ffffff" stroke-opacity="0.45" stroke-width="1"/>
+    <path d="M12.3 7.3 16 3.4l3.7 3.9L16 10Z" fill="url(#gold)"/>
+    <path d="M12.3 7.3 16 3.4 16 10Z" fill="#ffffff" fill-opacity="0.28"/>
+    <path d="M12.3 7.3h7.4" stroke="#7a4f12" stroke-opacity="0.35" stroke-width="0.25"/>
   </g>
 </svg>

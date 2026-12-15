@@ -11,6 +11,8 @@ export const metadata: Metadata = {
   description: 'L’atelier du créateur de bijoux : matière, fabrication, confiés, ventes, registres et compta.',
   applicationName: 'OrfèSync',
   appleWebApp: { capable: true, title: 'OrfèSync', statusBarStyle: 'default' },
+  // iOS : pas de liens « téléphone » automatiques sur les références, poids et prix
+  formatDetection: { telephone: false, date: false, address: false, email: false },
   robots: { index: false, follow: false },
 };
 export const viewport: Viewport = {
@@ -26,7 +28,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <Providers>{children}</Providers>
         <ConfirmHost />
-        <Toaster position="bottom-right" richColors closeButton mobileOffset={{ bottom: "calc(4.75rem + env(safe-area-inset-bottom))", left: 12, right: 12 }} />
+        <Toaster position="bottom-right" richColors closeButton mobileOffset={{ bottom: "calc(0.75rem + env(safe-area-inset-bottom))", left: "calc(4.25rem + env(safe-area-inset-left))", right: 12 }} />
       </body>
     </html>
   );

@@ -166,7 +166,8 @@ function PieceDetail({ piece }: { piece: Piece }) {
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
         <Card>
           <CardBody className="space-y-4 pt-5">
-            <div className="flex gap-4">
+            {/* Pleine largeur (iPad portrait) : photo et QR gardent une taille raisonnable */}
+            <div className="flex max-w-lg gap-4 lg:max-w-none">
               <div className="aspect-square w-1/2 overflow-hidden border bg-muted">
                 {photo ? <BlobImage id={photo} className="size-full object-cover" /> : <div className="grid size-full place-items-center text-[12px] text-muted-foreground">Pas de photo</div>}
               </div>
@@ -176,14 +177,14 @@ function PieceDetail({ piece }: { piece: Piece }) {
               </div>
             </div>
             <Field label="Photos de la pièce" hint={!piece.photoBlobIds.length && model?.photoBlobIds.length ? 'Sans photo propre, celle du modèle est affichée.' : undefined}>
-              <PhotoPicker ids={piece.photoBlobIds} onChange={(ids) => updatePiece(db(), piece.id, { photoBlobIds: ids })} />
+              <PhotoPicker ids={piece.photoBlobIds} onChange={(ids) => updatePiece(db(), piece.id, { photoBlobIds: ids })} max={10} ordered shareName={[model?.name, piece.ref].filter(Boolean).join(' ')} />
             </Field>
           </CardBody>
         </Card>
 
         <Card>
           <CardHeader title="La pièce" />
-          <CardBody className="space-y-4">
+          <CardBody className="@container space-y-4">
             <dl className="grid grid-cols-[8rem_1fr] gap-x-3 gap-y-2 text-[14px]">
               <dt className="text-muted-foreground">Modèle</dt>
               <dd>{model ? <Link href={`/modeles/fiche?id=${model.id}`} className="hover:underline">{model.name}</Link> : '—'}{variant ? ` — ${variant.label}` : ''}</dd>
@@ -197,7 +198,7 @@ function PieceDetail({ piece }: { piece: Piece }) {
               <dd>{piece.labelPrintedAt ? `Imprimée le ${fmtDate(piece.labelPrintedAt.slice(0, 10))}` : 'Jamais imprimée'}</dd>
             </dl>
             <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void save(); }}>
-              <div className="grid gap-4 sm:grid-cols-3">
+              <div className="grid gap-4 @[18rem]:grid-cols-2 @[30rem]:grid-cols-3">
                 <Field label="Poids réel" hint={variant?.refWeightMg ? `Référence : ${formatGrams(variant.refWeightMg)}` : 'À peser'}>
                   <WeightInput id="piece-weight" valueMg={form.realWeightMg} onChangeMg={(realWeightMg) => setForm((f) => ({ ...f, realWeightMg }))} />
                 </Field>

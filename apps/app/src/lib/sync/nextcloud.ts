@@ -11,7 +11,7 @@
  * le relais ne stocke rien, et les fichiers sont déjà chiffrés.
  */
 import { getDeviceMeta, setDeviceMeta, deleteDeviceMeta } from '@/lib/device-meta';
-import { makeBackend, RemoteError, type RemoteFile, type RemoteStatus } from './remote';
+import { makeBackend, RemoteError, type PhotoIO, type RemoteFile, type RemoteStatus } from './remote';
 
 export type NextcloudCreds = { server: string; loginName: string; appPassword: string };
 const KEY = 'nextcloud';
@@ -189,3 +189,46 @@ export const nextcloudBackend = makeBackend({
     }
   },
 });
+
+// ---------------------------------------------------------------- dossier Photos (sous-dossiers)
+async function davPath(method: string, path: string[], opts: Parameters<typeof relay>[2] = {}) {
+  const c = await creds();
+  const r = await relay(base(c) + path.map(encodeURIComponent).join('/'), method, { ...opts, creds: c });
+  if (r.status === 401) throw new RemoteError('revoked', 'L’accès Nextcloud a été retiré. Reconnectez votre compte.');
+  return r;
+}
+
+export const nextcloudPhotos: PhotoIO = {
+  async readText(path) {
+    const r = await davPath('GET', path);
+    return r.ok ? r.text() : null;
+  },
+  async put(path, data, mime) {
+    const send = () => davPath('PUT', path, { body: new Blob([data as BlobPart], { type: mime }), contentType: mime });
+    let r = await send();
+    if (r.status === 404 || r.status === 409) {
+      // dossiers manquants : WebDAV ne les crée pas, on les crée un par un (405 = existe déjà)
+      for (let i = 0; i < path.length - 1; i++) await davPath('MKCOL', path.slice(0, i + 1));
+      r = await send();
+    }
+    if (!r.ok) throw new RemoteError('api', `Nextcloud : envoi de « ${path.at(-1)} » impossible (${r.status})`);
+  },
+  async remove(path) {
+    await davPath('DELETE', path);
+  },
+  async renameDir(path, to) {
+    const dest = [...path.slice(0, -1), to];
+    const exists = await davPath('PROPFIND', dest, { depth: '0', body: PROPFIND_BODY, contentType: 'application/xml; charset=utf-8' });
+    if (exists.ok) throw new RemoteError('api', `Nextcloud : « ${to} » existe déjà`);
+    const c = await creds();
+    const r = await davPath('MOVE', path, { destination: base(c) + dest.map(encodeURIComponent).join('/') });
+    if (!r.ok) throw new RemoteError('api', `Nextcloud : renommage de « ${path.at(-1)} » impossible (${r.status})`);
+  },
+  async removeDirIfEmpty(path) {
+    const r = await davPath('PROPFIND', path, { depth: '1', body: PROPFIND_BODY, contentType: 'application/xml; charset=utf-8' });
+    if (!r.ok) return;
+    const doc = new DOMParser().parseFromString(await r.text(), 'application/xml');
+    // la réponse liste le dossier lui-même + chacun de ses éléments
+    if (doc.getElementsByTagNameNS('DAV:', 'response').length <= 1) await davPath('DELETE', path);
+  },
+};

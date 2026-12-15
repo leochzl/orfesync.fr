@@ -22,7 +22,8 @@ const NEW_SHOP = '__new__';
 
 export function TermsFields({ terms, onChange }: { terms: ConsignmentTerms; onChange: (t: ConsignmentTerms) => void }) {
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
+    // Deux colonnes selon la largeur de la carte qui contient les champs (`@container`), pas celle de l'écran.
+    <div className="grid gap-3 @[24rem]:grid-cols-2">
       <Field label="Rémunération de la boutique">
         <Select
           value={terms.mode}
@@ -125,7 +126,7 @@ export function DepotPrepare({ preset }: { preset: string[] }) {
       <div className="grid gap-5 lg:grid-cols-[1fr_1.3fr]">
         <Card>
           <CardHeader title="Boutique et conditions" />
-          <CardBody className="space-y-4">
+          <CardBody className="@container space-y-4">
             <Field label="Boutique dépositaire">
               <Select
                 value={shopId}
@@ -135,13 +136,13 @@ export function DepotPrepare({ preset }: { preset: string[] }) {
               />
             </Field>
             {shopId === NEW_SHOP && (
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-3 @[24rem]:grid-cols-2">
                 <Field label="Nom de la boutique"><Input value={newShop.name} onChange={(e) => setNewShop({ ...newShop, name: e.target.value })} autoFocus /></Field>
                 <Field label="E-mail" hint="Pour envoyer le lien du portail."><Input type="email" value={newShop.email} onChange={(e) => setNewShop({ ...newShop, email: e.target.value })} /></Field>
               </div>
             )}
             <TermsFields terms={terms} onChange={setTerms} />
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-3 @[24rem]:grid-cols-2 @[34rem]:grid-cols-3">
               <Field label="Date de dépôt"><DateInput value={startDate} onValueChange={(v) => { if (!v) return; setStartDate(v); setDueDate(addDays(v, days)); }} clearable={false} /></Field>
               <Field label="Durée (jours)"><Input inputMode="numeric" value={days} onChange={(e) => { const n = Math.max(1, Math.min(730, Number(e.target.value) || 0)); setDays(n); setDueDate(addDays(startDate, n)); }} className="font-mono" /></Field>
               <Field label="Échéance"><DateInput value={dueDate} onValueChange={(v) => v && setDueDate(v)} min={startDate} clearable={false} /></Field>

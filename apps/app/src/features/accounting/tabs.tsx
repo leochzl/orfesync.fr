@@ -62,7 +62,7 @@ function MonthSelect({ value, onChange }: { value: string; onChange: (v: string)
 /** Ligne « n résultats · total » sous les filtres, avec « Effacer les filtres » quand un filtre est actif. */
 function ViewFooter({ count, noun, totalCents, filtered, onClear }: { count: number; noun: [string, string]; totalCents: number; filtered: boolean; onClear: () => void }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t px-5 py-2 text-[12.5px] text-muted-foreground">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t px-4 py-2 text-[12.5px] sm:px-5 text-muted-foreground">
       <span>{count} {count > 1 ? noun[1] : noun[0]}{filtered ? ' dans cette vue' : ''}</span>
       <span className="ml-auto font-mono text-[13.5px] font-semibold text-foreground">{money(totalCents)}</span>
       {filtered && <button type="button" onClick={onClear} className="text-primary-strong hover:underline pointer-coarse:min-h-11">Effacer les filtres</button>}
@@ -109,7 +109,7 @@ export function RecettesTab({ year }: { year: number }) {
           <EmptyState icon={<Receipt />} title="Aucun encaissement" description="Enregistrez les paiements sur vos factures ou vendez en caisse : ils apparaissent ici, dans l’ordre." />
         ) : (
           <>
-            <div className="flex flex-wrap items-center gap-2 border-t px-5 py-3">
+            <div className="flex flex-wrap items-center gap-2 border-t px-3 py-3 sm:px-5">
               <FilterChips label="Nature" value={nature} onChange={setNature} options={[
                 { value: 'tout', label: 'Tout', count: counts.tout },
                 { value: 'ventes', label: 'Ventes', count: counts.ventes },
@@ -121,32 +121,58 @@ export function RecettesTab({ year }: { year: number }) {
                   <option value="">Tous les modes</option>
                   {methods.map((m) => <option key={m} value={m}>{PAYMENT_METHOD_LABELS[m]}</option>)}
                 </NativeSelect>
-                <SearchInput value={q} onChange={setQ} placeholder="Référence, client…" className="min-w-44 flex-1 sm:w-52 sm:flex-none" />
+                <SearchInput value={q} onChange={setQ} placeholder="Référence, client…" className="min-w-40 flex-1 sm:w-52 sm:flex-none" />
               </div>
             </div>
             {shown.length === 0 ? (
               <EmptyState title="Rien dans ce filtre" action={<Button size="sm" variant="outline" onClick={clear}>Effacer les filtres</Button>} />
             ) : (
-              <div className="overflow-x-auto">
+              <>
+              {/* Téléphone : lignes compactes (une facture s'ouvre d'un toucher) */}
+              <ul className="divide-y border-t md:hidden">
+                {shown.map((r, i) => {
+                  const id = r.source === 'invoice' ? byNumber.get(r.ref) : undefined;
+                  const body = (
+                    <>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-medium">{r.client || (r.source === 'pos' ? 'Ticket de caisse' : r.ref)}</p>
+                        <p className="truncate text-[12.5px] text-muted-foreground">{fmtDate(r.date, 'dd/MM/yyyy')} · <span className="font-mono">{r.ref}</span></p>
+                        <p className="truncate text-[12.5px] text-muted-foreground">{NATURE[r.nature]} · {PAYMENT_METHOD_LABELS[r.method]}</p>
+                      </div>
+                      <p className={cn('shrink-0 text-right font-mono tabular-nums', r.amountCents < 0 && 'text-danger')}>{money(r.amountCents)}</p>
+                    </>
+                  );
+                  return (
+                    <li key={`${r.ref}-${i}`}>
+                      {id
+                        ? <Link href={`/factures/fiche?id=${id}`} className="flex items-start gap-3 px-4 py-2.5 active:bg-muted/60">{body}</Link>
+                        : <div className="flex items-start gap-3 px-4 py-2.5">{body}</div>}
+                    </li>
+                  );
+                })}
+              </ul>
+              {/* iPad et ordinateur : tableau */}
+              <div className="hidden overflow-x-auto md:block">
                 <table className="w-full text-[13.5px]">
-                  <thead><tr className="border-y bg-muted/40 text-left text-[12px] text-muted-foreground"><th className="px-4 py-2 font-medium">Date</th><th className="font-medium">Référence</th><th className="font-medium">Client</th><th className="font-medium">Nature</th><th className="font-medium">Mode</th><th className="px-4 text-right font-medium">Montant</th></tr></thead>
+                  <thead><tr className="border-y bg-muted/40 text-left text-[12px] text-muted-foreground"><th className="px-4 py-2 font-medium">Date</th><th className="px-2 font-medium">Référence</th><th className="px-2 font-medium">Client</th><th className="px-2 font-medium">Nature</th><th className="px-2 font-medium">Mode</th><th className="px-4 text-right font-medium">Montant</th></tr></thead>
                   <tbody className="divide-y">
                     {shown.map((r, i) => {
                       const id = r.source === 'invoice' ? byNumber.get(r.ref) : undefined;
                       return (
                         <tr key={`${r.ref}-${i}`}>
                           <td className="px-4 py-2 whitespace-nowrap">{fmtDate(r.date, 'dd/MM/yyyy')}</td>
-                          <td className="font-mono text-[12.5px]">{id ? <Link className="hover:underline" href={`/factures/fiche?id=${id}`}>{r.ref}</Link> : r.ref}</td>
-                          <td className="max-w-48 truncate">{r.client || (r.source === 'pos' ? 'Ticket de caisse' : '')}</td>
-                          <td>{NATURE[r.nature]}</td>
-                          <td>{PAYMENT_METHOD_LABELS[r.method]}</td>
-                          <td className={cn('px-4 text-right font-mono', r.amountCents < 0 && 'text-danger')}>{money(r.amountCents)}</td>
+                          <td className="px-2 font-mono text-[12.5px]">{id ? <Link className="hover:underline" href={`/factures/fiche?id=${id}`}>{r.ref}</Link> : r.ref}</td>
+                          <td className="max-w-48 truncate px-2">{r.client || (r.source === 'pos' ? 'Ticket de caisse' : '')}</td>
+                          <td className="px-2">{NATURE[r.nature]}</td>
+                          <td className="px-2">{PAYMENT_METHOD_LABELS[r.method]}</td>
+                          <td className={cn('whitespace-nowrap px-4 text-right font-mono tabular-nums', r.amountCents < 0 && 'text-danger')}>{money(r.amountCents)}</td>
                         </tr>
                       );
                     })}
                   </tbody>
                 </table>
               </div>
+              </>
             )}
             <ViewFooter count={shown.length} noun={['encaissement', 'encaissements']} totalCents={shown.reduce((n, r) => n + r.amountCents, 0)} filtered={filtered} onClear={clear} />
           </>
@@ -233,7 +259,7 @@ export function DepensesTab({ year }: { year: number }) {
             <EmptyState icon={<Wallet />} title="Aucune dépense saisie" description="Photographiez le ticket à l’achat : la dépense et son justificatif sont prêts pour l’experte-comptable. Les achats de métal et les rachats (Achats & récupérations) sont déjà repris dans le registre ci-dessous." action={<Button size="sm" onClick={() => setEditing('new')}><Plus />Saisir une dépense</Button>} />
           ) : (
             <>
-              <div className="flex flex-wrap items-center gap-2 border-t px-5 py-3">
+              <div className="flex flex-wrap items-center gap-2 border-t px-3 py-3 sm:px-5">
                 <FilterChips label="Justificatif" value={receipt} onChange={setReceipt} options={[
                   { value: 'tout', label: 'Toutes', count: inMonth.filter((e) => !category || e.category === category).length },
                   { value: 'sans-justificatif', label: 'Sans justificatif', count: noReceipt, tone: 'warning' },
@@ -249,7 +275,7 @@ export function DepensesTab({ year }: { year: number }) {
                     <option value="montant">Montant</option>
                     <option value="fournisseur">Fournisseur</option>
                   </NativeSelect>
-                  <SearchInput value={q} onChange={setQ} placeholder="Fournisseur, libellé…" className="min-w-44 flex-1 sm:w-48 sm:flex-none" />
+                  <SearchInput value={q} onChange={setQ} placeholder="Fournisseur, libellé…" className="min-w-40 flex-1 sm:w-48 sm:flex-none" />
                 </div>
               </div>
               {shown.length === 0 ? (
@@ -257,7 +283,7 @@ export function DepensesTab({ year }: { year: number }) {
               ) : (
                 <div className="divide-y border-t">
                   {shown.map((e) => (
-                    <button key={e.id} type="button" onClick={() => setEditing(e)} className="flex w-full items-center gap-3 px-5 py-2.5 text-left text-[14px] hover:bg-muted/60 pointer-coarse:min-h-12">
+                    <button key={e.id} type="button" onClick={() => setEditing(e)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-[14px] sm:px-5 hover:bg-muted/60 pointer-coarse:min-h-12">
                       <span className="w-12 shrink-0 text-[12.5px] text-muted-foreground">{fmtDate(e.date, 'dd/MM')}</span>
                       <span className="min-w-0 flex-1 truncate">{e.label}<span className="block truncate text-[12px] text-muted-foreground">{e.supplier} · {EXPENSE_CATEGORY_LABEL[e.category]} · {METHOD_LABEL[e.method]}</span></span>
                       {e.receiptBlobId ? <BlobImage id={e.receiptBlobId} thumb className="size-8 shrink-0 border object-cover" /> : <span className="shrink-0 text-[11.5px] text-[oklch(0.5_0.12_65)]">sans justificatif</span>}
@@ -289,23 +315,39 @@ export function DepensesTab({ year }: { year: number }) {
         {registerRows.length === 0 ? (
           <p className="px-5 pb-5 text-[13.5px] text-muted-foreground">Aucun achat sur la période.</p>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          {/* Téléphone : lignes compactes */}
+          <ul className="divide-y border-t md:hidden">
+            {registerRows.map((r, i) => (
+              <li key={i} className="flex items-start gap-3 px-4 py-2.5">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-medium">{r.supplier}</p>
+                  <p className="truncate text-[12.5px] text-muted-foreground">{fmtDate(r.date, 'dd/MM/yyyy')} · {r.label}</p>
+                  <p className="truncate text-[12.5px] text-muted-foreground">{PAYMENT_METHOD_LABELS[r.method]}{r.docRef ? <> · <span className="font-mono">{r.docRef}</span></> : null}</p>
+                </div>
+                <p className="shrink-0 text-right font-mono tabular-nums">{money(r.amountCents)}</p>
+              </li>
+            ))}
+          </ul>
+          {/* iPad et ordinateur : tableau */}
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full text-[13.5px]">
-              <thead><tr className="border-y bg-muted/40 text-left text-[12px] text-muted-foreground"><th className="px-4 py-2 font-medium">Date</th><th className="font-medium">Fournisseur</th><th className="font-medium">Libellé</th><th className="font-medium">Mode</th><th className="font-medium">Pièce</th><th className="px-4 text-right font-medium">Montant</th></tr></thead>
+              <thead><tr className="border-y bg-muted/40 text-left text-[12px] text-muted-foreground"><th className="px-4 py-2 font-medium">Date</th><th className="px-2 font-medium">Fournisseur</th><th className="px-2 font-medium">Libellé</th><th className="px-2 font-medium">Mode</th><th className="px-2 font-medium">Pièce</th><th className="px-4 text-right font-medium">Montant</th></tr></thead>
               <tbody className="divide-y">
                 {registerRows.map((r, i) => (
                   <tr key={i}>
                     <td className="px-4 py-2 whitespace-nowrap">{fmtDate(r.date, 'dd/MM/yyyy')}</td>
-                    <td className="max-w-40 truncate">{r.supplier}</td>
-                    <td className="max-w-64 truncate">{r.label}</td>
-                    <td>{PAYMENT_METHOD_LABELS[r.method]}</td>
-                    <td className="font-mono text-[12px]">{r.docRef ?? ''}</td>
-                    <td className="px-4 text-right font-mono">{money(r.amountCents)}</td>
+                    <td className="max-w-40 truncate px-2">{r.supplier}</td>
+                    <td className="max-w-64 truncate px-2">{r.label}</td>
+                    <td className="px-2">{PAYMENT_METHOD_LABELS[r.method]}</td>
+                    <td className="px-2 font-mono text-[12px]">{r.docRef ?? ''}</td>
+                    <td className="whitespace-nowrap px-4 text-right font-mono tabular-nums">{money(r.amountCents)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+          </>
         )}
       </Card>
       <ExpenseDialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)} expense={editing && editing !== 'new' ? editing : undefined} />

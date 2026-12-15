@@ -6,7 +6,7 @@
  */
 import { ENTITIES, fillEmpty, norm, type AnyRecord, type BuildContext, type EshopExportRow, type ExportContext, type ImportTable, type PreparedRow, type PreparedTable } from '@orfesync/import';
 import { OUTSIDE, WORKSHOP, materialStock } from '@orfesync/stock';
-import type { LocalStore, Model, Piece, TableName, Variant, Workshop } from '@orfesync/db-local';
+import type { Client, LocalStore, Model, Piece, TableName, Variant, Workshop } from '@orfesync/db-local';
 import { ensureBaseLocations, writeMovements, type NewMovement } from './journal';
 import { reverseInBatch } from './materials';
 import { PIECE_STATUS_LABEL, movementMetal, pieceRefs, pieceStates, refPrefixFor } from './pieces';
@@ -28,8 +28,11 @@ export interface ImportResult {
   skipped: number;
   invalid: number;
   batchId?: string;
-  /** Photos de modèle reprises de la boutique en ligne (première image). */
+  /** Photos de modèle reprises de la boutique en ligne. */
   photos?: number;
+  /** Ventes en ligne : fiches clients créées pour les acheteurs, et fiches existantes retrouvées. */
+  clients?: number;
+  clientsLinked?: number;
 }
 
 /** Table de l'app où s'écrit chaque liste importée. */
@@ -92,24 +95,25 @@ const strip = (rec: PreparedRow['record']) => {
  * ou importés quand même.
  */
 /**
- * Catalogue : modèles qui recevront la première image de la boutique (adresse lue dans l'export ou le catalogue
- * public) : modèles nouveaux, ou existants sans photo. Clé = nom normalisé du modèle.
+ * Catalogue : modèles qui recevront les images de la boutique (adresses lues dans l'export ou le catalogue public) :
+ * modèles nouveaux, ou existants sans photo. Clé = nom normalisé du modèle ; valeur = adresses dans l'ordre
+ * (la première = photo principale).
  */
-export function modelPhotoUrls(store: LocalStore, prepared: PreparedTable): Map<string, string> {
-  const out = new Map<string, string>();
+export function modelPhotoUrls(store: LocalStore, prepared: PreparedTable): Map<string, string[]> {
+  const out = new Map<string, string[]>();
   if (prepared.entity !== 'catalog') return out;
   const existing = new Map(live(store.all('models')).map((m) => [norm(m.name), m]));
   for (const r of prepared.rows) {
-    const url = r.meta.imageUrl as string | undefined;
+    const urls = r.meta.imageUrls as string[] | undefined;
     const key = norm(String(r.meta.model ?? ''));
-    if (r.errors.length || !url || !key || out.has(key)) continue;
+    if (r.errors.length || !urls?.length || !key || out.has(key)) continue;
     if (existing.get(key)?.photoBlobIds.length) continue;
-    out.set(key, url);
+    out.set(key, urls);
   }
   return out;
 }
 
-export async function commitImport(store: LocalStore, prepared: PreparedTable, opts: { duplicates: DuplicateMode; source: string; photos?: Map<string, string> }): Promise<ImportResult> {
+export async function commitImport(store: LocalStore, prepared: PreparedTable, opts: { duplicates: DuplicateMode; source: string; photos?: Map<string, string[]> }): Promise<ImportResult> {
   if (prepared.entity === 'eshopOrders') return commitEshopOrders(store, prepared, opts);
   const { entity } = prepared;
   const res: ImportResult = { created: 0, models: 0, updated: 0, skipped: 0, invalid: 0 };
@@ -158,7 +162,7 @@ export async function commitImport(store: LocalStore, prepared: PreparedTable, o
       }
       case 'catalog': {
         const models = new Map<string, Model>(live(store.all('models')).map((m) => [norm(m.name), m]));
-        const photo = (key: string) => opts.photos?.get(key);
+        const photosOf = (key: string) => (opts.photos?.get(key) ?? []).filter((id) => store.get('blobs', id));
         for (const r of rows) {
           if (r.meta.online && r.duplicateOf && r.duplicateOf !== 'file') { markOnline(store.get('variants', r.duplicateOf)?.modelId); shopSnap(r, r.duplicateOf); }
           if (filling(r)) { fill('variants', r.duplicateOf!, r.record); continue; }
@@ -168,7 +172,7 @@ export async function commitImport(store: LocalStore, prepared: PreparedTable, o
           if (!model) {
             model = track('models', b.insert('models', {
               name, collection: r.meta.collection as string | undefined, category: (r.meta.category as Model['category']) ?? 'autre', description: r.meta.description as string | undefined,
-              photoBlobIds: photo(norm(name)) ? [photo(norm(name))!] : [], published: false, bom: [], laborMinutes: 0, ...(r.meta.online ? { online: true } : {}),
+              photoBlobIds: photosOf(norm(name)), published: false, bom: [], laborMinutes: 0, ...(r.meta.online ? { online: true } : {}),
             }));
             models.set(norm(name), model);
           }
@@ -179,19 +183,20 @@ export async function commitImport(store: LocalStore, prepared: PreparedTable, o
           if (n > 0) stockPieces.push({ model, variant: v, n });
         }
         writeStockPieces(b, store, stockPieces, movements, track);
-        // Première image de la boutique : posée sur le modèle créé, ou sur un modèle existant encore sans photo.
-        // La photo fait partie de l'import (annulée avec lui) ; une image téléchargée sans modèle à illustrer est retirée.
+        // Images de la boutique : posées sur le modèle créé, ou sur un modèle existant encore sans photo (jamais
+        // remplacées). Elles font partie de l'import (annulées avec lui) ; une image sans modèle à illustrer est retirée.
         const usedPhotos = new Set<string>();
-        for (const [key, blobId] of opts.photos ?? []) {
+        for (const key of opts.photos?.keys() ?? []) {
           const m = models.get(key);
-          if (!m || !store.get('blobs', blobId)) continue;
+          const blobIds = photosOf(key);
+          if (!m || !blobIds.length) continue;
           const isNew = created.some((c) => c.table === 'models' && c.id === m.id);
           if (!isNew && m.photoBlobIds.length) continue;
-          if (!isNew) b.update('models', m.id, { photoBlobIds: [blobId] });
-          usedPhotos.add(blobId);
-          res.photos = (res.photos ?? 0) + 1;
+          if (!isNew) b.update('models', m.id, { photoBlobIds: blobIds });
+          for (const id of blobIds) usedPhotos.add(id);
+          res.photos = (res.photos ?? 0) + blobIds.length;
         }
-        for (const blobId of new Set(opts.photos?.values() ?? [])) {
+        for (const blobId of new Set([...(opts.photos?.values() ?? [])].flat())) {
           const blob = store.get('blobs', blobId);
           if (!blob) continue;
           if (usedPhotos.has(blobId)) created.push({ table: 'blobs', id: blobId, hlc: blob.hlc });
@@ -343,6 +348,37 @@ export function checkAgainstStore(store: LocalStore, prepared: PreparedTable): P
   return prepared;
 }
 
+/**
+ * Acheteur d'une commande en ligne → fiche client (docs/11_ESHOP.md §4) : retrouvée par e-mail, sinon par prénom + nom
+ * (fiche sans e-mail différent) ; complétée (champs vides seulement : téléphone, adresse, accord pour les nouvelles) ;
+ * créée sinon, en « Particulier », et annulée avec l'import si personne n'y a touché depuis.
+ */
+function eshopBuyerResolver(store: LocalStore, created: { table: TableName; id: string; hlc: string }[], res: ImportResult) {
+  const clients = live(store.all('clients'));
+  const byEmail = new Map(clients.filter((c) => c.email).map((c) => [norm(c.email), c]));
+  const nameKey = (c: Partial<Client>) => `${norm(c.firstName)}|${norm(c.name)}`;
+  const byName = new Map(clients.map((c) => [nameKey(c), c]));
+  const linked = new Set<string>();
+  return async (buyer?: Partial<Client>): Promise<string | undefined> => {
+    if (!buyer?.name) return undefined;
+    const sameName = byName.get(nameKey(buyer));
+    let c = (buyer.email && byEmail.get(norm(buyer.email))) || (sameName && (!sameName.email || !buyer.email || norm(sameName.email) === norm(buyer.email)) ? sameName : undefined);
+    if (c) {
+      const patch = fillEmpty(c as unknown as Record<string, unknown>, strip({ email: buyer.email, phone: buyer.phone, consentMarketing: buyer.consentMarketing } as unknown as PreparedRow['record']));
+      if (buyer.address && !c.address?.line1 && !c.address?.city) patch.address = buyer.address;
+      if (Object.keys(patch).length && !store.isReadOnly?.()) c = (await store.update('clients', c.id, patch as never)) ?? c;
+      if (!linked.has(c.id) && !created.some((x) => x.id === c!.id)) (linked.add(c.id), (res.clientsLinked = (res.clientsLinked ?? 0) + 1));
+    } else {
+      c = await store.insert('clients', { kind: 'b2c', ...buyer, name: buyer.name, notes: 'Client de la boutique en ligne' } as never) as Client;
+      created.push({ table: 'clients', id: c.id, hlc: c.hlc });
+      res.clients = (res.clients ?? 0) + 1;
+    }
+    if (c.email) byEmail.set(norm(c.email), c);
+    byName.set(nameKey(c), c);
+    return c.id;
+  };
+}
+
 /** Enregistre chaque commande comme une vente (ticket, sortie de stock, livre de police), puis journalise l'import. */
 export async function commitEshopOrders(store: LocalStore, prepared: PreparedTable, opts: { duplicates: DuplicateMode; source: string }): Promise<ImportResult> {
   const res: ImportResult = { created: 0, models: 0, updated: 0, skipped: 0, invalid: 0 };
@@ -355,12 +391,14 @@ export async function commitEshopOrders(store: LocalStore, prepared: PreparedTab
     (byOrder.get(ref) ?? byOrder.set(ref, []).get(ref)!).push(r);
   }
   const created: { table: TableName; id: string; hlc: string }[] = [];
+  const clientFor = eshopBuyerResolver(store, created, res);
   for (const [ref, rows] of byOrder) {
     const first = rows[0]!;
+    const clientId = await clientFor(first.meta.buyer as Partial<Client> | undefined);
     const lines = rows.flatMap((r) => (r.meta.pieceIds as string[]).map((pieceId) => ({ pieceId, priceCents: Number(r.meta.priceCents ?? store.get('pieces', pieceId)?.pricePublicCents ?? 0) })));
     const sale = await recordPosSale(store, {
       lines, discountCents: 0, method: (first.record.method as never) ?? 'card',
-      eshop: { at: String(first.meta.at), ref, buyerName: first.record.buyerName as string | undefined, keys: rows.map((r) => r.dedupeKey!).filter(Boolean) },
+      eshop: { at: String(first.meta.at), ref, buyerName: first.record.buyerName as string | undefined, keys: rows.map((r) => r.dedupeKey!).filter(Boolean), clientId },
     });
     created.push({ table: 'posSales', id: sale.id, hlc: store.get('posSales', sale.id)!.hlc });
     res.created += rows.length;
@@ -387,13 +425,18 @@ export async function undoImport(store: LocalStore, batchId: string): Promise<{ 
   const batchMoves = new Set(batch.created.filter((c) => c.table === 'movements').map((c) => c.id));
   const allMoves = store.all('movements');
   const usedElsewhere = (field: 'pieceId' | 'materialId', id: string) => allMoves.some((m) => m[field] === id && !batchMoves.has(m.id) && !m.reverses);
+  // Fiche client créée pour un acheteur en ligne : gardée si une facture, une commande, un dépôt ou une autre vente la cite
+  const batchSales = new Set(batch.created.filter((c) => c.table === 'posSales').map((c) => c.id));
+  const clientUsedElsewhere = (id: string) =>
+    live(store.all('invoices')).some((x) => x.clientId === id) || live(store.all('orders')).some((x) => x.clientId === id)
+    || live(store.all('consignments')).some((x) => x.shopId === id) || live(store.all('posSales')).some((x) => x.clientId === id && !batchSales.has(x.id));
   const remove: { table: TableName; id: string }[] = [];
   let kept = 0;
   for (const c of batch.created) {
     if (c.table === 'movements') continue;
     const cur = store.get(c.table, c.id) as { hlc: string; deletedAt?: string } | undefined;
     if (!cur || cur.deletedAt) continue;
-    const used = (c.table === 'pieces' && usedElsewhere('pieceId', c.id)) || (c.table === 'materials' && usedElsewhere('materialId', c.id));
+    const used = (c.table === 'pieces' && usedElsewhere('pieceId', c.id)) || (c.table === 'materials' && usedElsewhere('materialId', c.id)) || (c.table === 'clients' && clientUsedElsewhere(c.id));
     if (cur.hlc !== c.hlc || used) { kept++; continue; }
     remove.push({ table: c.table, id: c.id });
   }

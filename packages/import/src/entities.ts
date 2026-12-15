@@ -28,9 +28,10 @@ export const METALS: EnumOption[] = [
 ];
 
 const ADDRESS: FieldSpec[] = [
-  f('address.line1', 'Adresse', 'text', ['adresse', 'rue', 'adresse postale', 'address', 'adresse 1', 'adresse ligne 1'], { example: '12 rue des Lices' }),
-  f('address.postalCode', 'Code postal', 'text', ['code postal', 'cp', 'postal code', 'zip'], { example: '35000' }),
-  f('address.city', 'Ville', 'text', ['ville', 'commune', 'localite', 'city'], { example: 'Rennes' }),
+  f('address.line1', 'Adresse', 'text', ['adresse', 'rue', 'adresse postale', 'address', 'adresse 1', 'adresse ligne 1', 'address line 1', 'address 1', 'address1', 'street', 'street address', 'billing address1', 'billing address 1', 'shipping address1'], { example: '12 rue des Lices' }),
+  f('address.line2', 'Complément d’adresse', 'text', ['complement d adresse', 'adresse 2', 'adresse ligne 2', 'address line 2', 'address 2', 'address2', 'billing address2'], { example: 'Bâtiment B' }),
+  f('address.postalCode', 'Code postal', 'text', ['code postal', 'cp', 'postal code', 'zip', 'zip code', 'postcode', 'billing zip', 'shipping zip'], { example: '35000' }),
+  f('address.city', 'Ville', 'text', ['ville', 'commune', 'localite', 'city', 'billing city', 'shipping city'], { example: 'Rennes' }),
 ];
 
 const MODEL_CATEGORIES: EnumOption[] = [
@@ -101,13 +102,13 @@ const clients: EntitySpec = {
       example: 'Particulier',
     }),
     f('email', 'E-mail', 'email', ['email', 'e mail', 'mail', 'courriel', 'adresse mail', 'adresse email'], { example: 'camille.durand@example.fr' }),
-    f('phone', 'Téléphone', 'phone', ['telephone', 'tel', 'portable', 'mobile', 'phone', 'numero'], { example: '06 12 34 56 78' }),
+    f('phone', 'Téléphone', 'phone', ['telephone', 'tel', 'portable', 'mobile', 'phone', 'numero', 'phone number', 'billing phone', 'shipping phone'], { example: '06 12 34 56 78' }),
     ...ADDRESS,
     f('ringSizes', 'Tours de doigt', 'list', ['tour de doigt', 'tours de doigt', 'taille de bague', 'taille bague', 'tdd'], { example: '52, 54' }),
     f('birthday', 'Anniversaire', 'date', ['anniversaire', 'date de naissance', 'naissance', 'birthday'], { example: '14/03/1990' }),
     f('siret', 'SIRET', 'text', ['siret', 'siren', 'n siret'], { example: '' }),
     f('tvaIntra', 'TVA intracommunautaire', 'text', ['tva intra', 'tva intracommunautaire', 'n tva', 'numero de tva', 'vat']),
-    f('consentMarketing', 'Accepte les nouvelles', 'bool', ['newsletter', 'accepte la newsletter', 'optin', 'opt in', 'consentement', 'accepte les e mails'], { example: 'Oui' }),
+    f('consentMarketing', 'Accepte les nouvelles', 'bool', ['newsletter', 'accepte la newsletter', 'optin', 'opt in', 'consentement', 'accepte les e mails', 'accepts marketing', 'email marketing', 'newsletter subscriber', 'email subscriber', 'subscriber'], { example: 'Oui' }),
     f('notes', 'Notes', 'longtext', ['notes', 'note', 'commentaire', 'commentaires', 'remarques', 'observations', 'infos'], { example: 'Aime l’or rose' }),
   ],
   defaults: () => ({ kind: 'b2c' }),
@@ -128,8 +129,24 @@ const clients: EntitySpec = {
 
 /** Première adresse d'image https d'une cellule (Squarespace : plusieurs adresses séparées par des espaces). */
 export function firstImageUrl(cell: string): string | undefined {
-  const m = cell.match(/https:\/\/[^\s,;"'<>]+/i);
-  return m ? m[0].slice(0, 1000) : undefined;
+  return imageUrls(cell)[0];
+}
+
+/** Nombre maximal de photos reprises par modèle. */
+export const MAX_MODEL_PHOTOS = 10;
+
+/**
+ * Toutes les images d'une cellule (`Hosted Image URLs` de Squarespace : séparées par des espaces ou des retours à la
+ * ligne ; WooCommerce : virgules), https seulement, sans doublon, dans l'ordre (la première = photo principale).
+ */
+export function imageUrls(cell: string): string[] {
+  const out: string[] = [];
+  for (const m of cell.matchAll(/https:\/\/[^\s,;"'<>]+/gi)) {
+    const u = m[0].slice(0, 1000);
+    if (!out.includes(u)) out.push(u);
+    if (out.length >= MAX_MODEL_PHOTOS) break;
+  }
+  return out;
 }
 
 const catalog: EntitySpec = {
@@ -155,7 +172,7 @@ const catalog: EntitySpec = {
     f('_eshopProduct', 'ID produit (boutique en ligne)', 'text', ['product id non editable', 'product id'], { importOnly: true, hint: 'Gardé pour mettre à jour la boutique ensuite' }),
     f('_eshopVariant', 'ID variante (boutique en ligne)', 'text', ['variant id non editable', 'variant id'], { importOnly: true }),
     f('_eshopHandle', 'Adresse produit (boutique en ligne)', 'text', ['url handle', 'handle', 'product url'], { importOnly: true }),
-    f('_image', 'Photo (adresse web)', 'text', ['hosted image urls', 'hosted image url', 'image src', 'images', 'image', 'image1', 'photo', 'photos', 'url image', 'url photo', 'lien photo', 'image url'], { importOnly: true, hint: 'Première image seulement : devient la photo du modèle' }),
+    f('_image', 'Photo (adresse web)', 'text', ['hosted image urls', 'hosted image url', 'image src', 'images', 'image', 'image1', 'photo', 'photos', 'url image', 'url photo', 'lien photo', 'image url', 'product image url'], { importOnly: true, hint: 'Toutes les images (10 au plus) : photos du modèle, la première en tête' }),
     f('laborMinutes', 'Temps de travail (min)', 'int', ['temps', 'temps de travail', 'minutes', 'main d oeuvre', 'mo', 'duree'], { example: 45 }),
     f('_description', 'Description', 'longtext', ['description', 'descriptif', 'body', 'texte', 'body html'], { example: 'Créoles martelées à la main.' }),
   ],
@@ -182,7 +199,7 @@ const catalog: EntitySpec = {
       meta: clean({
         model, collection: s(v._collection).trim() || quoted || undefined, category, stock: stockN ? Math.round(stockN) : undefined,
         online: ctx.platform ? true : undefined,
-        imageUrl: firstImageUrl(s(v._image)),
+        imageUrls: imageUrls(s(v._image)).length ? imageUrls(s(v._image)) : undefined,
         description: (/<[a-z]/i.test(s(v._description)) ? htmlToText(s(v._description)) : s(v._description).trim()) || undefined,
       }),
     };
@@ -361,6 +378,19 @@ function parseOrderDate(raw: unknown, platform?: string): string | null | undefi
 /** « Taille:52,Couleur:Argent » (Etsy) ou « Taille: 52 » → « 52 Argent ». */
 const variantText = (raw: unknown) => s(raw).split(/[,;\n]/).map((x) => x.replace(/^[^:]{1,30}:\s*/, '').trim()).filter(Boolean).join(' ').trim();
 
+/** Acheteur d'une commande en ligne → éléments de fiche client (prénom / nom, e-mail, téléphone, adresse, accord). */
+function buyerOf(name: unknown, v: Record<string, unknown>): Record<string, unknown> | undefined {
+  const full = s(name).replace(/\s+/g, ' ').trim();
+  const email = s(v._email).trim().toLowerCase();
+  if (!full && !email) return undefined;
+  const n = full ? splitFullName(full) : {};
+  const address = clean({ line1: s(v._address).trim() || undefined, line2: s(v._address2).trim() || undefined, postalCode: s(v._zip).trim() || undefined, city: s(v._city).trim() || undefined });
+  return clean({
+    name: n.lastName || n.firstName || email.split('@')[0], firstName: n.lastName ? n.firstName : undefined, email: email || undefined,
+    phone: s(v._phone).trim() || undefined, address: Object.keys(address).length ? address : undefined, consentMarketing: v._consent === true ? true : undefined,
+  });
+}
+
 const eshopOrders: EntitySpec = {
   table: 'eshopOrders',
   label: 'Article vendu',
@@ -380,8 +410,15 @@ const eshopOrders: EntitySpec = {
     f('_method', 'Paiement', 'text', ['paiement', 'payment method', 'moyen de paiement', 'gateway', 'mode de paiement', 'payment type', 'payment method title'], { hint: 'Virement, chèque, espèces reconnus ; tout le reste = carte (paiement en ligne)' }),
     f('_status', 'Statut du paiement', 'text', ['financial status', 'payment status', 'statut', 'statut du paiement', 'etat', 'status', 'order status'], { hint: 'Remboursée, annulée : ignorée' }),
     f('_canceled', 'Annulée le', 'text', ['canceled at', 'cancelled at', 'annulee le', 'annulation']),
+    // Coordonnées de l'acheteur : fiche client créée ou complétée (docs/11_ESHOP.md §4)
+    f('_phone', 'Téléphone', 'phone', ['billing phone', 'telephone', 'tel', 'phone', 'shipping phone', 'phone number'], { importOnly: true }),
+    f('_address', 'Adresse', 'text', ['billing address1', 'billing address 1', 'billing address', 'billing street', 'adresse de facturation', 'adresse', 'shipping address1', 'shipping address 1', 'shipping street'], { importOnly: true }),
+    f('_address2', 'Complément d’adresse', 'text', ['billing address2', 'billing address 2', 'complement d adresse'], { importOnly: true }),
+    f('_zip', 'Code postal', 'text', ['billing zip', 'billing postal code', 'billing postcode', 'code postal', 'shipping zip', 'shipping postal code'], { importOnly: true }),
+    f('_city', 'Ville', 'text', ['billing city', 'ville', 'shipping city'], { importOnly: true }),
+    f('_consent', 'Accepte les nouvelles', 'bool', ['accepts marketing', 'newsletter', 'newsletter subscriber', 'email marketing', 'accepte la newsletter'], { importOnly: true }),
   ],
-  inherit: { by: 'externalRef', keys: ['_date', 'buyerName', '_email', '_method', '_status', '_canceled'] },
+  inherit: { by: 'externalRef', keys: ['_date', 'buyerName', '_email', '_method', '_status', '_canceled', '_phone', '_address', '_address2', '_zip', '_city', '_consent'] },
   defaults: () => ({ method: 'card' }),
   finalize(rec, v, ctx) {
     const errors: string[] = [];
@@ -398,7 +435,10 @@ const eshopOrders: EntitySpec = {
     if (typeof rec.externalRef === 'string') rec.externalRef = rec.externalRef.replace(/^#/, '').trim();
     return {
       errors,
-      meta: clean({ date: date ?? undefined, email: v._email, item: s(v._item).trim(), variant: variantText(v._variant) || undefined, sku: s(v._sku).trim() || undefined, qty, priceCents: v._price }),
+      meta: clean({
+        date: date ?? undefined, email: v._email, item: s(v._item).trim(), variant: variantText(v._variant) || undefined, sku: s(v._sku).trim() || undefined, qty, priceCents: v._price,
+        buyer: buyerOf(rec.buyerName, v),
+      }),
     };
   },
   repeatable: true,

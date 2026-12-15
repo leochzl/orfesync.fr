@@ -9,7 +9,8 @@
 import { WORKSHOP_ID, type LocalStore, type Model, type Variant } from '@orfesync/db-local';
 import type { PaymentMethod } from '@orfesync/stock';
 import { useData } from '../data';
-import { saveDataUrl } from '../blobs';
+import { DEMO_VERSION } from './mode';
+import { saveDataUrl, savePhoto } from '../blobs';
 import { DEFAULT_WORKSHOP, ensureDeviceSeries, saveWorkshop } from '../domain/workshop';
 import { createMaterial } from '../domain/materials';
 import { savePurchase } from '../domain/purchases';
@@ -30,6 +31,24 @@ import { importStatement } from '../domain/bank';
 export const DEMO_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 
 const DAY = 864e5;
+
+/**
+ * Photos de l'atelier fictif (`public/demo/*.webp`, CC0 : `public/demo/CREDITS.md`), chargées depuis l'app elle-même.
+ * Hors navigateur (tests) ou hors ligne : pas de photo, le reste de la démonstration est identique.
+ */
+async function demoPhotos(store: LocalStore, names: string[]): Promise<string[]> {
+  if (typeof document === 'undefined' || typeof fetch === 'undefined') return [];
+  const ids: string[] = [];
+  for (const n of names) {
+    try {
+      const r = await fetch(`/demo/${n}.webp`);
+      if (r.ok) ids.push(await savePhoto(store, await r.blob(), `${n}.webp`));
+    } catch {
+      /* photo absente : on continue sans */
+    }
+  }
+  return ids;
+}
 
 /* ------------------------------------------------------------------ horloge virtuelle */
 
@@ -116,11 +135,11 @@ async function fill(store: LocalStore, { go, day }: { go: (daysAgo: number, h?: 
   go(120, 9);
   const agWire = await createMaterial({ kind: 'metal', name: 'Argent 925 ‰ — fil 1 mm', metal: 'ag', fineness: 925, form: 'wire', unit: 'mg', defaultUnitCostCents: 150, alertThreshold: 30_000 }, { qty: 150_000 });
   const agSheet = await createMaterial({ kind: 'metal', name: 'Argent 925 ‰ — plaque 0,8 mm', metal: 'ag', fineness: 925, form: 'sheet', unit: 'mg', defaultUnitCostCents: 160, alertThreshold: 20_000 }, { qty: 80_000 });
-  await createMaterial({ kind: 'metal', name: 'Or 750 ‰ jaune — fil 1 mm', metal: 'au', fineness: 750, form: 'wire', unit: 'mg', defaultUnitCostCents: 8_600 }, { qty: 12_000 });
+  const auWire = await createMaterial({ kind: 'metal', name: 'Or 750 ‰ jaune — fil 1 mm', metal: 'au', fineness: 750, form: 'wire', unit: 'mg', defaultUnitCostCents: 8_600 }, { qty: 12_000 });
   const brass = await createMaterial({ kind: 'metal', name: 'Laiton — fil 1,2 mm', metal: 'brass', form: 'wire', unit: 'mg', defaultUnitCostCents: 2 }, { qty: 200_000 });
   const clasp = await createMaterial({ kind: 'supply', name: 'Fermoirs mousqueton', unit: 'piece', defaultUnitCostCents: 120, alertThreshold: 10 }, { qty: 40 });
   const rings = await createMaterial({ kind: 'supply', name: 'Anneaux de jonction 4 mm', unit: 'piece', defaultUnitCostCents: 15, alertThreshold: 50 }, { qty: 200 });
-  const chain = await createMaterial({ kind: 'supply', name: 'Chaîne forçat fine — au mètre', unit: 'cm', defaultUnitCostCents: 30, alertThreshold: 100 }, { qty: 1_000 });
+  const chain = await createMaterial({ kind: 'supply', name: 'Chaîne forçat fine — au mètre', unit: 'cm', defaultUnitCostCents: 30, alertThreshold: 100 }, { qty: 2_000 });
   await createMaterial({ kind: 'packaging', name: 'Pochettes coton écru', unit: 'piece', defaultUnitCostCents: 60, alertThreshold: 20 }, { qty: 100 });
   await createMaterial({ kind: 'packaging', name: 'Écrins carton kraft', unit: 'piece', defaultUnitCostCents: 150, alertThreshold: 10 }, { qty: 50 });
 
@@ -150,8 +169,10 @@ async function fill(store: LocalStore, { go, day }: { go: (daysAgo: number, h?: 
 
   // ---------------------------------------------------------------- modèles
   go(105, 15);
-  const model = async (input: ModelInput, variants: (Partial<Variant> & { label: string })[]) => {
-    const id = await createModel(store, { published: true, ...input });
+  const model = async (input: ModelInput & { photos?: string[] }, variants: (Partial<Variant> & { label: string })[]) => {
+    const { photos, ...rest } = input;
+    const photoBlobIds = photos ? await demoPhotos(store, photos) : [];
+    const id = await createModel(store, { published: true, ...rest, photoBlobIds });
     const unique = store.all('variants').find((v) => v.modelId === id)!;
     const ids: string[] = [];
     for (const [i, v] of variants.entries()) {
@@ -165,35 +186,72 @@ async function fill(store: LocalStore, { go, day }: { go: (daysAgo: number, h?: 
   };
   const silver = { metal: 'ag' as const, fineness: 925 };
   const gold = { metal: 'au' as const, fineness: 750 };
+  const vermeil = { ...silver, finish: 'vermeil' };
   const tl = await model(
-    { name: 'Triple lien', collection: 'Liens', category: 'bracelet', refPrefix: 'TL', description: 'Trois anneaux de fil martelé, entrelacés à la main.', bom: [{ materialId: agWire, qty: 6_000 }, { materialId: clasp, qty: 1 }, { materialId: rings, qty: 3 }], laborMinutes: 45 },
+    { name: 'Triple lien', collection: 'Liens', category: 'bracelet', refPrefix: 'TL', photos: ['triple-lien-1'], description: 'Trois joncs fins en argent vermeil, à porter ensemble ou seuls. Fil martelé et poli à la main.', bom: [{ materialId: agWire, qty: 6_000 }, { materialId: clasp, qty: 1 }, { materialId: rings, qty: 3 }], laborMinutes: 45 },
     [
-      { label: 'Argent — 16 cm', size: '16 cm', ...silver, refWeightMg: 5_800, pricePublicCents: 8_900, priceProCents: 7_100 },
-      { label: 'Argent — 18 cm', size: '18 cm', ...silver, refWeightMg: 6_400, pricePublicCents: 9_500, priceProCents: 7_600 },
+      { label: 'Vermeil — 16 cm', size: '16 cm', ...vermeil, refWeightMg: 5_800, pricePublicCents: 8_900, priceProCents: 7_100 },
+      { label: 'Vermeil — 18 cm', size: '18 cm', ...vermeil, refWeightMg: 6_400, pricePublicCents: 9_500, priceProCents: 7_600 },
     ],
   );
   const mai = await model(
-    { name: 'Maillon', collection: 'Liens', category: 'collier', refPrefix: 'MAI', description: 'Un maillon ovale forgé sur chaîne fine.', bom: [{ materialId: agWire, qty: 9_000 }, { materialId: chain, qty: 45 }, { materialId: clasp, qty: 1 }, { materialId: rings, qty: 2 }], laborMinutes: 60 },
+    { name: 'Maillon', collection: 'Liens', category: 'collier', refPrefix: 'MAI', photos: ['maillon-1', 'maillon-2'], description: 'Un anneau forgé, soudé et poli, glissé sur une chaîne forçat fine en argent vermeil.', bom: [{ materialId: agWire, qty: 9_000 }, { materialId: chain, qty: 45 }, { materialId: clasp, qty: 1 }, { materialId: rings, qty: 2 }], laborMinutes: 60 },
     [
-      { label: 'Argent — 42 cm', size: '42 cm', ...silver, refWeightMg: 9_200, pricePublicCents: 11_900, priceProCents: 9_500 },
-      { label: 'Argent — 45 cm', size: '45 cm', ...silver, refWeightMg: 9_600, pricePublicCents: 12_500, priceProCents: 10_000 },
+      { label: 'Vermeil — 42 cm', size: '42 cm', ...vermeil, refWeightMg: 9_200, pricePublicCents: 11_900, priceProCents: 9_500 },
+      { label: 'Vermeil — 45 cm', size: '45 cm', ...vermeil, refWeightMg: 9_600, pricePublicCents: 12_500, priceProCents: 10_000 },
     ],
   );
   const lor = await model(
-    { name: 'Lien d’or', collection: 'Liens', category: 'bague', refPrefix: 'LOR', description: 'Jonc fin en or jaune 750 recyclé.', bom: [], laborMinutes: 90 },
+    { name: 'Lien d’or', collection: 'Liens', category: 'bague', refPrefix: 'LOR', photos: ['lien-d-or-1', 'lien-d-or-2'], description: 'Jonc à trois sillons en or jaune 750 recyclé, issu de la fonte de vieux bijoux.', bom: [], laborMinutes: 90 },
     ['52', '54', '56'].map((t) => ({ label: `Or jaune — T${t}`, size: t, ...gold, refWeightMg: 2_900, pricePublicCents: 39_000, priceProCents: 31_200 })),
   );
   const ecu = await model(
-    { name: 'Écume', collection: 'Marées', category: 'boucles', refPrefix: 'ECU', description: 'Gouttes découpées dans la plaque, texture vague.', bom: [{ materialId: agSheet, qty: 3_200 }, { materialId: rings, qty: 2 }], laborMinutes: 40 },
+    { name: 'Écume', collection: 'Marées', category: 'boucles', refPrefix: 'ECU', photos: ['ecume-1'], description: 'Petites créoles ouvertes, forgées dans la plaque puis dorées. Légères, à porter tous les jours.', bom: [{ materialId: agSheet, qty: 3_200 }, { materialId: rings, qty: 2 }], laborMinutes: 40 },
     [
-      { label: 'Argent poli', finish: 'poli', ...silver, refWeightMg: 3_100, pricePublicCents: 6_500, priceProCents: 5_200 },
-      { label: 'Argent brossé', finish: 'brossé', ...silver, refWeightMg: 3_100, pricePublicCents: 6_500, priceProCents: 5_200 },
+      { label: 'Vermeil poli', ...silver, finish: 'vermeil poli', refWeightMg: 3_100, pricePublicCents: 6_500, priceProCents: 5_200 },
+      { label: 'Vermeil brossé', ...silver, finish: 'vermeil brossé', refWeightMg: 3_100, pricePublicCents: 6_500, priceProCents: 5_200 },
     ],
   );
   const ldm = await model(
-    { name: 'Laisse de mer', collection: 'Marées', category: 'pendentif', refPrefix: 'LDM', description: 'Pendentif en laiton martelé sur chaîne fine.', bom: [{ materialId: brass, qty: 4_000 }, { materialId: chain, qty: 42 }, { materialId: clasp, qty: 1 }], laborMinutes: 35 },
-    [{ label: 'Laiton', metal: 'brass', finish: 'martelé', refWeightMg: 4_100, pricePublicCents: 4_900, priceProCents: 3_900 }],
+    { name: 'Envol', collection: 'Ciel', category: 'pendentif', refPrefix: 'ENV', photos: ['envol-1', 'envol-2'], description: 'Une hirondelle découpée à la scie dans le laiton, sur chaîne fine dorée.', bom: [{ materialId: brass, qty: 4_000 }, { materialId: chain, qty: 42 }, { materialId: clasp, qty: 1 }], laborMinutes: 35 },
+    [{ label: 'Laiton doré', metal: 'brass', finish: 'doré', refWeightMg: 4_100, pricePublicCents: 4_900, priceProCents: 3_900 }],
   );
+  // Modèles fantaisie et argent ajoutés pour un catalogue de dépôt bien garni (docs/15_CATALOGUE_DEPOT.md §10).
+  const brassChain = (cm: number) => [{ materialId: brass, qty: 1_500 }, { materialId: chain, qty: cm }, { materialId: clasp, qty: 1 }];
+  const lune = await model(
+    { name: 'Lune', collection: 'Ciel', category: 'bracelet', refPrefix: 'LUN', photos: ['lune-1', 'lune-2'], description: 'Un croissant de lune sur chaîne gourmette fine, fermoir mousqueton et chaînette d’ajustement.', bom: brassChain(20), laborMinutes: 25 },
+    [
+      { label: 'Laiton doré — 16 cm', size: '16 cm', metal: 'brass', finish: 'doré', refWeightMg: 2_400, pricePublicCents: 3_900, priceProCents: 3_100 },
+      { label: 'Laiton doré — 18 cm', size: '18 cm', metal: 'brass', finish: 'doré', refWeightMg: 2_600, pricePublicCents: 3_900, priceProCents: 3_100 },
+    ],
+  );
+  const etoile = await model(
+    { name: 'Étoile', collection: 'Ciel', category: 'bracelet', refPrefix: 'ETO', photos: ['etoile-1', 'etoile-2'], description: 'Une étoile à cinq branches, découpée et polie, sur chaîne fine. Se porte seule ou avec Lune.', bom: brassChain(20), laborMinutes: 25 },
+    [{ label: 'Laiton doré — ajustable', size: '15-19 cm', metal: 'brass', finish: 'doré', refWeightMg: 2_300, pricePublicCents: 3_900, priceProCents: 3_100 }],
+  );
+  const lagon = await model(
+    { name: 'Lagon', collection: 'Marées', category: 'collier', refPrefix: 'LAG', photos: ['lagon-1', 'lagon-2'], description: 'Double rang : perles de turquoise sur chaîne fine, et petites médailles martelées. Les deux rangs se portent ensemble.', bom: brassChain(90), laborMinutes: 70 },
+    [
+      { label: 'Laiton doré — 40/45 cm', size: '40/45 cm', metal: 'brass', finish: 'doré, turquoise', refWeightMg: 6_800, pricePublicCents: 7_900, priceProCents: 6_300 },
+      { label: 'Laiton doré — 45/50 cm', size: '45/50 cm', metal: 'brass', finish: 'doré, turquoise', refWeightMg: 7_200, pricePublicCents: 8_400, priceProCents: 6_700 },
+    ],
+  );
+  const coeur = await model(
+    { name: 'Cœur ouvert', collection: 'Liens', category: 'collier', refPrefix: 'COE', photos: ['coeur-1'], description: 'Un cœur ajouré découpé dans la plaque d’argent 925, poli miroir, sur chaîne forçat.', bom: [{ materialId: agSheet, qty: 2_400 }, { materialId: chain, qty: 45 }, { materialId: clasp, qty: 1 }], laborMinutes: 50 },
+    [{ label: 'Argent poli — 45 cm', size: '45 cm', ...silver, finish: 'poli miroir', refWeightMg: 4_900, pricePublicCents: 8_900, priceProCents: 7_100 }],
+  );
+  const dentelle = await model(
+    { name: 'Dentelle', collection: 'Petits riens', category: 'collier', refPrefix: 'DEN', photos: ['dentelle-blanc', 'dentelle-noir'], description: 'Ras-de-cou en dentelle de Calais, fermoir et chaînette d’ajustement en laiton doré.', bom: [{ materialId: chain, qty: 5 }, { materialId: clasp, qty: 1 }], laborMinutes: 20 },
+    [
+      { label: 'Dentelle blanche', finish: 'blanc', metal: 'brass', size: '30-35 cm', refWeightMg: 3_000, pricePublicCents: 3_200, priceProCents: 2_500 },
+      { label: 'Dentelle noire', finish: 'noir', metal: 'brass', size: '30-35 cm', refWeightMg: 3_000, pricePublicCents: 3_200, priceProCents: 2_500 },
+    ],
+  );
+  const eclat = await model(
+    { name: 'Éclat', collection: 'Liens', category: 'bague', refPrefix: 'ECL', photos: ['eclat-1'], description: 'Demi-alliance en or jaune 750, sertie de petits oxydes blancs. Pièce faite à la commande dans d’autres tailles.', bom: [], laborMinutes: 180 },
+    ['52', '54'].map((t) => ({ label: `Or jaune — T${t}`, size: t, ...gold, finish: 'serti', refWeightMg: 2_600, pricePublicCents: 54_000, priceProCents: 43_200 })),
+  );
+
   // La nomenclature de « Lien d'or » vise l'or : corrigée après la fonte (matière « lingot »).
 
   // ---------------------------------------------------------------- achat à un particulier
@@ -318,6 +376,47 @@ async function fill(store: LocalStore, { go, day }: { go: (daysAgo: number, h?: 
   const shopSig = await saveDataUrl(store, DEMO_PNG, 'signature-depot.png');
   await signConsignment(store, depId, { blobId: shopSig, by: 'Claire Exemple' });
 
+  // ---------------------------------------------------------------- lots des modèles du catalogue
+  go(48, 17);
+  const brassLot = (n: number, cm: number) => [
+    { materialId: brass, qty: 1_500 * n, costPerUnitCents: 2 },
+    { materialId: chain, qty: cm * n, costPerUnitCents: 30 },
+    { materialId: clasp, qty: n, costPerUnitCents: 120 },
+  ];
+  const LUN = await lot(lune.id, [{ variantId: lune.v[0]!, qty: 3 }, { variantId: lune.v[1]!, qty: 2 }], brassLot(5, 20), 125);
+  const ETO = await lot(etoile.id, [{ variantId: etoile.v[0]!, qty: 4 }], brassLot(4, 20), 100);
+  go(47, 17);
+  const LAG = await lot(lagon.id, [{ variantId: lagon.v[0]!, qty: 2 }, { variantId: lagon.v[1]!, qty: 1 }], brassLot(3, 90), 210);
+  const COE = await lot(coeur.id, [{ variantId: coeur.v[0]!, qty: 3 }], [
+    { materialId: agSheet, qty: 7_200, costPerUnitCents: 160 },
+    { materialId: chain, qty: 135, costPerUnitCents: 30 },
+    { materialId: clasp, qty: 3, costPerUnitCents: 120 },
+  ], 150);
+  go(46, 17);
+  const DEN = await lot(dentelle.id, [{ variantId: dentelle.v[0]!, qty: 3 }, { variantId: dentelle.v[1]!, qty: 3 }], [
+    { materialId: chain, qty: 30, costPerUnitCents: 30 },
+    { materialId: clasp, qty: 6, costPerUnitCents: 120 },
+  ], 120);
+  // Pièce par pièce : la dentelle noire a sa propre photo.
+  const blackLace = store.get('models', dentelle.id)!.photoBlobIds[1];
+  if (blackLace) for (const id of DEN.slice(3)) await updatePiece(store, id, { photoBlobIds: [blackLace] });
+  const ECL = await lot(eclat.id, eclat.v.map((variantId) => ({ variantId, qty: 1 })), [{ materialId: auWire, qty: 5_200, costPerUnitCents: Math.round((prices.au * 750) / 1000) }], 360);
+
+  // Deuxième boutique : dépôt récent et bien garni (catalogue de démonstration).
+  go(21, 10);
+  const shop2Rec = await createShop(store, { name: 'Maison Garance', email: 'bonjour@maison-garance.exemple.fr', terms: { mode: 'commission', ratePct: 30 }, defaultDays: 120 });
+  await saveClient(store, shop2Rec.id, { name: 'Maison Garance', phone: '06 39 98 00 41', address: { line1: '12 rue Levavasseur', postalCode: '35800', city: 'Dinard' } });
+  const dep2Id = await createDraft(store, {
+    shopId: shop2Rec.id,
+    startDate: day(21),
+    dueDate: addDays(day(21), 120),
+    terms: { mode: 'commission', ratePct: 30 },
+    pieceIds: [TL[3]!, TL[6]!, MAI[2]!, ECU[3]!, LDM[4]!, LOR[2]!, LUN[0]!, LUN[1]!, LUN[3]!, ETO[0]!, ETO[1]!, LAG[0]!, LAG[2]!, COE[0]!, COE[1]!, DEN[0]!, DEN[1]!, DEN[3]!, DEN[4]!, ECL[0]!],
+  });
+  go(21, 11);
+  const shop2Sig = await saveDataUrl(store, DEMO_PNG, 'signature-depot-garance.png');
+  await signConsignment(store, dep2Id, { blobId: shop2Sig, by: 'Garance Exemple' });
+
   // ---------------------------------------------------------------- salon passé
   go(41, 18);
   const packedPast = [TL[1]!, TL[5]!, ECU[1]!, ECU[5]!, MAI[1]!, LDM[1]!, LDM[2]!];
@@ -400,10 +499,12 @@ async function fill(store: LocalStore, { go, day }: { go: (daysAgo: number, h?: 
   const neighbour = await savePartner(store, nextFair, { name: 'Atelier Corail', email: 'corail@exemple.fr', cardFeeBp: 175 });
   await addPartnerItems(store, nextFair, neighbour, [{ label: 'Boucles émaillées', priceCents: 4_500, qty: 3 }, { label: 'Pendentif grès', priceCents: 3_800, qty: 2 }]);
   go(2, 18);
-  await packPieces(store, nextFair, [TL[2]!, TL[5]!, ECU[3]!, ECU[6]!, MAI[2]!, LDM[3]!, LOR[1]!]);
+  await packPieces(store, nextFair, [TL[2]!, TL[5]!, ECU[6]!, LDM[3]!, LOR[1]!, LUN[2]!, ETO[2]!, COE[2]!]);
   await reservePiece(store, MAI[3]!, { clientId: lucie, note: 'Cadeau d’anniversaire, à retirer à l’atelier.' });
 
   // Ventes déclarées récemment par la boutique (affichées dans Ma journée).
+  go(6, 15);
+  await declareSale(store, dep2Id, LUN[1]!, day(6), 'portal');
   go(4, 17);
   await declareSale(store, depId, MAI[0]!, day(4), 'portal');
   go(1, 12);
@@ -425,5 +526,5 @@ async function fill(store: LocalStore, { go, day }: { go: (daysAgo: number, h?: 
 
   // ---------------------------------------------------------------- fin
   go(1, 18);
-  await saveWorkshop(store, { onboardedAt: store.get('workshop', WORKSHOP_ID)!.createdAt });
+  await saveWorkshop(store, { onboardedAt: store.get('workshop', WORKSHOP_ID)!.createdAt, demoVersion: DEMO_VERSION });
 }

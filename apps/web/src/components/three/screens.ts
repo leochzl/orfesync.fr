@@ -604,6 +604,129 @@ export function drawInventoryScreen(g: G, F: Fonts) {
   text(g, '3 non scannées : 2 vendues, 1 à chercher', 40, 810, S(500, 13), '#6b4a10');
 }
 
+/**
+ * Une photo de la bague « Lices » (argent, grenat) prise au téléphone : 4 angles.
+ * Fond crème en dégradé (fond photo courbé), ombre douce, reflet sur l'anneau.
+ */
+export function drawJewelPhoto(g: G, x: number, y: number, w: number, h: number, angle: number) {
+  g.save();
+  g.beginPath(); g.rect(x, y, w, h); g.clip();
+  const bg = g.createLinearGradient(x, y, x, y + h);
+  bg.addColorStop(0, '#f7f1ea'); bg.addColorStop(0.62, '#efe5d8'); bg.addColorStop(1, '#e6d8c6');
+  g.fillStyle = bg; g.fillRect(x, y, w, h);
+  const s = Math.min(w, h);
+  // 0 face · 1 trois-quarts · 2 dessus · 3 gros plan sur la pierre
+  const k = angle % 4;
+  const cx = x + w / 2, cy = y + h * (k === 2 ? 0.5 : 0.56);
+  const R = s * (k === 3 ? 0.62 : 0.3), squash = [1, 0.55, 0.92, 0.5][k]!, tilt = [0, -0.35, 0, 0.18][k]!;
+  // ombre portée
+  if (k !== 2) {
+    const sh = g.createRadialGradient(cx, cy + R * 1.02, 0, cx, cy + R * 1.02, R * 1.1);
+    sh.addColorStop(0, 'rgba(90,24,32,.22)'); sh.addColorStop(1, 'rgba(90,24,32,0)');
+    g.fillStyle = sh; g.beginPath(); g.ellipse(cx, cy + R * 1.02, R * 1.1, R * 0.22, 0, 0, 7); g.fill();
+  }
+  g.translate(cx, cy); g.rotate(tilt);
+  // anneau : trait épais argent + reflet
+  const t = R * 0.2;
+  const ring = g.createLinearGradient(-R, -R, R, R);
+  ring.addColorStop(0, '#f4f5f7'); ring.addColorStop(0.45, '#b9bec6'); ring.addColorStop(0.7, '#e9ebee'); ring.addColorStop(1, '#9aa0a8');
+  g.strokeStyle = ring; g.lineWidth = t;
+  g.beginPath(); g.ellipse(0, 0, R, R * squash, 0, 0, 7); g.stroke();
+  g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = t * 0.22;
+  g.beginPath(); g.ellipse(0, 0, R + t * 0.18, R * squash + t * 0.18, 0, Math.PI * 1.05, Math.PI * 1.45); g.stroke();
+  // chaton + grenat (sur le dessus de l'anneau ; au centre vu de dessus)
+  const sy = k === 2 ? 0 : -R * squash - t * 0.2, sr = R * (k === 3 ? 0.3 : 0.26);
+  g.fillStyle = '#c9ced6'; g.beginPath(); g.arc(0, sy, sr * 1.18, 0, 7); g.fill();
+  const st = g.createRadialGradient(-sr * 0.35, sy - sr * 0.35, sr * 0.1, 0, sy, sr);
+  st.addColorStop(0, '#d0606c'); st.addColorStop(0.5, GARNET); st.addColorStop(1, DEEP);
+  g.fillStyle = st; g.beginPath(); g.arc(0, sy, sr, 0, 7); g.fill();
+  g.fillStyle = 'rgba(255,255,255,.8)'; g.beginPath(); g.arc(-sr * 0.35, sy - sr * 0.38, sr * 0.2, 0, 7); g.fill();
+  g.restore();
+}
+
+/** Petit appareil photo au trait (boutons de l'écran Photos). */
+function camera(g: G, x: number, y: number, s: number, color: string) {
+  g.save(); g.translate(x, y); g.scale(s / 24, s / 24);
+  g.strokeStyle = color; g.lineWidth = 2; g.lineJoin = 'round';
+  rr(g, 2, 7, 20, 14, 3); g.stroke();
+  g.beginPath(); g.moveTo(8, 7); g.lineTo(9.5, 4); g.lineTo(14.5, 4); g.lineTo(16, 7); g.stroke();
+  g.beginPath(); g.arc(12, 14, 4, 0, 7); g.stroke();
+  g.restore();
+}
+
+/**
+ * Station 11 : fiche d'un modèle, ses photos prises au téléphone (la grille de l'app : la première est la principale).
+ * `n` = photos déjà prises (la scène 3D redessine l'écran à chaque déclenchement).
+ */
+export function drawPhotosScreen(g: G, F: Fonts, n = 4) {
+  const S = (w: number, px: number) => `${w} ${px}px ${F.sans}`;
+  const M = (px: number, w = 500) => `${w} ${px}px ${F.mono}`;
+  const P = DEMO.photos;
+  phoneHeader(g, F, 'Modèles', P.collection);
+  text(g, P.model, 24, 146, S(600, 22));
+  const mw = metal(g, 24, 176, P.metal, 12, F);
+  text(g, `${P.price} · ${P.left} pièce disponible`, 24 + mw + 10, 176, S(400, 13), SUB);
+  text(g, 'PHOTOS', 24, 222, M(10.5), MUTED);
+  text(g, `${n} / ${P.max}`, 416, 222, M(11.5), n ? DEEP : MUTED, 'right');
+  // grille : 3 colonnes, la principale occupe 2 × 2
+  const X = 24, Y = 236, GAP = 8, C3 = (392 - 2 * GAP) / 3;
+  const cell = (i: number): [number, number, number, number] => {
+    if (i === 0) return [X, Y, 2 * C3 + GAP, 2 * C3 + GAP];
+    if (i === 1) return [X + 2 * (C3 + GAP), Y, C3, C3];
+    if (i === 2) return [X + 2 * (C3 + GAP), Y + C3 + GAP, C3, C3];
+    const j = i - 3;
+    return [X + (j % 3) * (C3 + GAP), Y + 2 * (C3 + GAP) + Math.floor(j / 3) * (C3 + GAP), C3, C3];
+  };
+  if (n === 0) {
+    const [x, y, w] = cell(0);
+    const H = w;
+    rr(g, x, y, 392, H, 14); g.fillStyle = SOFT; g.fill();
+    g.setLineDash([7, 6]); g.strokeStyle = '#d9b9b5'; g.lineWidth = 1.5; rr(g, x + 0.75, y + 0.75, 390.5, H - 1.5, 14); g.stroke(); g.setLineDash([]);
+    g.fillStyle = GARNET; g.beginPath(); g.arc(220, y + H / 2 - 26, 32, 0, 7); g.fill();
+    camera(g, 220 - 16, y + H / 2 - 42, 32, '#fff');
+    text(g, 'Photographier le bijou', 220, y + H / 2 + 34, S(600, 17), INK, 'center');
+    text(g, `jusqu’à ${P.max} photos, sous tous les angles`, 220, y + H / 2 + 58, S(400, 12.5), MUTED, 'center');
+  } else {
+    for (let i = 0; i < 6; i++) {
+      const [x, y, w, h] = cell(i);
+      if (i < n) {
+        g.save(); rr(g, x, y, w, h, i ? 10 : 14); g.clip();
+        drawJewelPhoto(g, x, y, w, h, i);
+        g.restore();
+        if (i === 0) {
+          const bw = width(g, 'Principale', S(600, 11.5)) + 34;
+          rr(g, x + 10, y + h - 34, bw, 24, 12); g.fillStyle = 'rgba(42,20,24,.72)'; g.fill();
+          g.fillStyle = GOLD; g.beginPath();
+          for (let a = 0; a < 10; a++) { const r = a % 2 ? 3 : 7, an = -Math.PI / 2 + (a * Math.PI) / 5; g.lineTo(x + 24 + r * Math.cos(an), y + h - 22 + r * Math.sin(an)); }
+          g.closePath(); g.fill();
+          text(g, 'Principale', x + 36, y + h - 17.5, S(600, 11.5), '#fff');
+        } else {
+          g.fillStyle = 'rgba(42,20,24,.62)'; g.beginPath(); g.arc(x + 17, y + 17, 11, 0, 7); g.fill();
+          text(g, String(i + 1), x + 17, y + 21.5, S(600, 12), '#fff', 'center');
+        }
+      } else {
+        rr(g, x, y, w, h, 10); g.fillStyle = SOFT; g.fill();
+        g.setLineDash([5, 5]); g.strokeStyle = '#e3cdca'; g.lineWidth = 1.2; rr(g, x + 0.6, y + 0.6, w - 1.2, h - 1.2, 10); g.stroke(); g.setLineDash([]);
+        if (i === n) { g.strokeStyle = GARNET; g.lineWidth = 2; g.beginPath(); g.moveTo(x + w / 2 - 9, y + h / 2); g.lineTo(x + w / 2 + 9, y + h / 2); g.moveTo(x + w / 2, y + h / 2 - 9); g.lineTo(x + w / 2, y + h / 2 + 9); g.stroke(); }
+      }
+    }
+  }
+  // boutons : appareil (plein) + photothèque
+  const by = 236 + 3 * (C3 + GAP) + 6;
+  rr(g, 24, by, 236, 52, 12); g.fillStyle = GARNET; g.fill();
+  camera(g, 52, by + 14, 24, '#fff');
+  text(g, n ? 'Encore une' : 'Appareil photo', 88, by + 32, S(600, 15), '#fff');
+  rr(g, 270, by, 146, 52, 12); g.fillStyle = '#fff'; g.fill(); g.strokeStyle = BORDER; g.lineWidth = 1; g.stroke();
+  text(g, 'Photothèque', 343, by + 32, S(500, 14), INK, 'center');
+  text(g, n ? 'Touchez une photo pour la ranger ou la mettre en principale.' : 'Optimisées sur le téléphone, rangées par modèle.', 24, by + 80, S(400, 12), MUTED);
+  // boutique en ligne : les photos partent avec le fichier produits
+  const ey = by + 102;
+  box(g, 24, ey, 392, 70, n ? OK_LINE : BORDER, n ? '#f6fcf8' : '#fff');
+  text(g, `BOUTIQUE EN LIGNE · ${DEMO.eshop.platform.toUpperCase()}`, 42, ey + 26, M(10), n ? OK : MUTED);
+  text(g, n ? `${n} photo${n > 1 ? 's' : ''} prête${n > 1 ? 's' : ''} pour le fichier produits` : 'Aucune photo pour l’instant', 42, ey + 50, S(500, 13.5), INK);
+  if (n) { g.fillStyle = OK; g.beginPath(); g.arc(388, ey + 35, 13, 0, 7); g.fill(); tick(g, 382, ey + 35, '#fff', 2, 0.9); }
+}
+
 /** Petit QR stylisé (déterministe), pour les étiquettes et le viseur. */
 export function drawQr(g: G, x: number, y: number, size: number, seed: number, bg = '#ffffff', fg = INK) {
   const n = 13, s = size / n;
@@ -625,6 +748,6 @@ export function drawQr(g: G, x: number, y: number, size: number, seed: number, b
 }
 
 export const LAPTOP_SCREENS = { journee: drawJourneeScreen, batch: drawBatchScreen, price: drawPriceScreen, deposit: drawDepositScreen, registry: drawRegistryScreen, eshop: drawEshopScreen } as const;
-export const PHONE_SCREENS = { purchase: drawPurchaseScreen, melt: drawMeltScreen, inventory: drawInventoryScreen } as const;
+export const PHONE_SCREENS = { purchase: drawPurchaseScreen, melt: drawMeltScreen, inventory: drawInventoryScreen, photos: drawPhotosScreen } as const;
 export type LaptopScreen = keyof typeof LAPTOP_SCREENS;
 export type PhoneScreen = keyof typeof PHONE_SCREENS;

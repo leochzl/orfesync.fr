@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import type { LocalStore } from '@orfesync/db-local';
 import { useAccount } from '@/lib/account';
 import { lastAccountId, useData, workshopOf } from '@/lib/data';
-import { isDemo, storeKey } from '@/lib/demo/mode';
+import { DEMO_VERSION, isDemo, storeKey } from '@/lib/demo/mode';
 import { ensureDeviceSeries } from '@/lib/domain/workshop';
 import { LogoMark } from './logo';
 
@@ -20,6 +20,14 @@ function accountKey(status: string, id: string | undefined): string | null {
 
 /** Un seul remplissage par base, même si l'effet est lancé deux fois (mode strict de React en dev). */
 const seedRuns = new WeakMap<LocalStore, Promise<void>>();
+
+/** Démonstration à (re)faire : jamais remplie, remplissage interrompu, ou version plus ancienne que l'actuelle. */
+function demoOutdated(s: LocalStore): boolean {
+  const w = workshopOf(s);
+  return !w?.onboardedAt || (w.demoVersion ?? 1) < DEMO_VERSION;
+}
+/** Quelque chose a déjà été écrit dans cette base de démonstration (on repart alors d'une base vide : aucun doublon). */
+const demoDirty = (s: LocalStore) => !!workshopOf(s) || s.all('models').length > 0 || s.all('materials').length > 0;
 function seedOnce(s: LocalStore): Promise<void> {
   let run = seedRuns.get(s);
   if (!run) {
@@ -27,6 +35,24 @@ function seedOnce(s: LocalStore): Promise<void> {
     seedRuns.set(s, run);
   }
   return run;
+}
+
+/** Une seule préparation à la fois (l'effet peut être lancé deux fois en développement). */
+let demoPrep: Promise<LocalStore> | null = null;
+function prepareDemo(first: LocalStore, name: string, open: (id: string) => Promise<LocalStore>): Promise<LocalStore> {
+  demoPrep ??= (async () => {
+    let s = first;
+    if (demoDirty(s)) {
+      if (!name.startsWith('demo_')) throw new Error('base de démonstration attendue');
+      await s.destroy();
+      useData.setState({ status: 'closed', store: null, accountId: null });
+      s = await open(name);
+    }
+    await ensureDeviceSeries(s, useData.getState().deviceId);
+    await seedOnce(s);
+    return s;
+  })().finally(() => (demoPrep = null));
+  return demoPrep;
 }
 
 export function DataGate({ children }: { children: React.ReactNode }) {
@@ -37,18 +63,29 @@ export function DataGate({ children }: { children: React.ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [seeding, setSeeding] = useState(false);
   const [ready, setReady] = useState(false);
+  // Entrée ou sortie de la démonstration dans un autre onglet : on recharge, pour ne jamais garder ouverte une base
+  // qui ne correspond plus au mode affiché (docs/15_CATALOGUE_DEPOT.md §10).
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === 'ofs-demo') window.location.reload();
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
   useEffect(() => {
     const key = accountKey(status, userId);
     if (!key) return setError('Connectez-vous une première fois avec une connexion internet pour ouvrir votre atelier sur cet appareil.');
     void open(storeKey(key))
-      .then(async (s) => {
-        await ensureDeviceSeries(s, useData.getState().deviceId);
-        // Mode démonstration : base séparée, remplie d'un atelier d'exemple à la première ouverture.
-        if (isDemo() && !workshopOf(s)?.onboardedAt) {
+      .then(async (first) => {
+        let s = first;
+        // Mode démonstration : base séparée, remplie d'un atelier d'exemple. Déjà à jour → ouverte telle quelle.
+        // Ancienne version ou remplissage interrompu → la base de DÉMONSTRATION est effacée puis refaite (jamais les vraies données).
+        if (isDemo() && demoOutdated(s)) {
           setSeeding(true);
-          await seedOnce(s);
+          s = await prepareDemo(s, storeKey(key), open);
           setSeeding(false);
         }
+        await ensureDeviceSeries(s, useData.getState().deviceId);
         setReady(true);
       })
       .catch((e: Error) => setError(`Impossible d’ouvrir les données de cet appareil : ${e.message}`));

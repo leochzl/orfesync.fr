@@ -7,6 +7,7 @@ import { SLUG_RE, type ShowcasePayload } from '@orfesync/db-server/showcase';
 import { LogoMark } from '@/components/logo';
 import { ShowcaseRequest } from '@/components/showcase-request';
 import { JsonLd, SITE_URL } from '@/seo';
+import { ScrollLink } from '@/components/scroll-link';
 
 /**
  * Vitrine publique d'un atelier (/a/{slug}) : contenu publié depuis l'app (`publication.kind = 'showcase'`).
@@ -92,7 +93,7 @@ export default async function Showcase({ params }: Params) {
         <nav className="mt-8 flex flex-wrap justify-center gap-3 font-mono text-[13px]">
           {insta && <a href={`https://www.instagram.com/${encodeURIComponent(insta)}/`} target="_blank" rel="noopener" className="border border-ink/15 bg-white px-4 py-2 hover:border-garnet-600 hover:text-garnet-600">Instagram</a>}
           {site && <a href={site} target="_blank" rel="noopener" className="border border-ink/15 bg-white px-4 py-2 hover:border-garnet-600 hover:text-garnet-600">Boutique en ligne</a>}
-          {s.customRequests && <a href="#sur-mesure" className="border border-garnet-800/40 bg-garnet-600 px-4 py-2 text-white hover:bg-garnet-800">Demande de sur-mesure</a>}
+          {s.customRequests && <ScrollLink to="sur-mesure" className="border border-garnet-800/40 bg-garnet-600 px-4 py-2 text-white hover:bg-garnet-800">Demande de sur-mesure</ScrollLink>}
         </nav>
       </header>
 

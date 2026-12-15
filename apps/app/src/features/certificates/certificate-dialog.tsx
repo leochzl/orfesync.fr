@@ -1,4 +1,5 @@
 'use client';
+import { pdfImage } from '@/lib/blobs';
 /**
  * Certificat d'authenticité d'une pièce. Composant à brancher où l'on veut :
  *   <CertificateDialog pieceId={id} />                       → bouton « Certificat » + fenêtre
@@ -22,7 +23,7 @@ import { hallmarksText, issueCertificate, showcaseUrl, tracedRecycled } from './
 import { CertificateMailButton } from './certificate-mail';
 
 export async function downloadCertificate(c: Certificate) {
-  const photo = c.content.photoBlobId ? db().get('blobs', c.content.photoBlobId)?.data : undefined;
+  const photo = await pdfImage(c.content.photoBlobId ? db().get('blobs', c.content.photoBlobId)?.data : undefined);
   const { renderCertificatePdf } = await import('./certificate-pdf');
   downloadBlob(`${c.number}.pdf`, await renderCertificatePdf(c, photo || undefined));
 }

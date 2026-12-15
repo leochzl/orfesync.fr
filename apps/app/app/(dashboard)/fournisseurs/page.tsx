@@ -118,7 +118,7 @@ function SuppliersPage() {
                         <Link href={`/fournisseurs/fiche?id=${c.id}`} className="font-medium hover:underline" onClick={(e) => e.stopPropagation()}>{partyName(c)}</Link>
                         {individual && c.idDocument?.number && <p className="text-[12px] text-muted-foreground">Pièce n° <span className="font-mono">{c.idDocument.number}</span></p>}
                       </td>
-                      <td className="px-3 py-2.5 text-muted-foreground">{[c.email, c.phone].filter(Boolean).join(' · ') || '—'}</td>
+                      <td className="px-3 py-2.5 text-muted-foreground">{c.email || c.phone ? <>{c.email && <span className="block max-w-[15rem] break-all xl:max-w-none">{c.email}</span>}{c.phone && <span className="block whitespace-nowrap">{c.phone}</span>}</> : '—'}</td>
                       <td className="hidden px-3 py-2.5 text-muted-foreground lg:table-cell">{c.address?.city ?? '—'}</td>
                       <td className="px-3 py-2.5 text-right font-mono tabular-nums">{s.purchases || '—'}</td>
                       {!individual && <td className="px-3 py-2.5 text-right font-mono tabular-nums">{s.expenses || '—'}</td>}

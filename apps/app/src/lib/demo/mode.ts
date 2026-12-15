@@ -4,6 +4,12 @@
  */
 const KEY = 'ofs-demo';
 
+/**
+ * Version de l'atelier d'exemple. À augmenter quand le remplissage change (photos, modèles…) : une démonstration
+ * plus ancienne est alors effacée et refaite à l'ouverture (base de démonstration seulement, jamais les vraies données).
+ */
+export const DEMO_VERSION = 2;
+
 export const DEMO_BLOCKED = 'Indisponible en mode démonstration : rien ne quitte cet appareil.';
 
 export function isDemo(): boolean {

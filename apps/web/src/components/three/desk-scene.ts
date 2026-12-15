@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { ParametricGeometry } from 'three/examples/jsm/geometries/ParametricGeometry.js';
 import { DEMO } from '@/demo-atelier';
-import { LAPTOP_SCREENS, PHONE_SCREENS, drawQr, logo, rr, type LaptopScreen, type PhoneScreen } from './screens';
+import { LAPTOP_SCREENS, PHONE_SCREENS, drawPhotosScreen, drawQr, logo, rr, type LaptopScreen, type PhoneScreen } from './screens';
 
 /**
  * Atelier de bijoutier en 3D (docs/8_SITE_SCENE_3D.md), rendu « bicolore » :
@@ -31,6 +31,7 @@ export interface Station { pos: V3; target: V3 }
  * Stations caméra (docs/8 §5) : 0 vue d'ensemble, 1 bocal et balance, 2 creuset et chalumeau, 3 laminoir et fil,
  * 4 cheville, triboulet et scie, 5 plateau et téléphone, 6 boîte de dépôt, 7 livre de police, 8 vue de dessus.
  * 9 = gros plan sur le portable, 10 = idem, écran Boutique en ligne (pages fonctionnalités uniquement).
+ * 11 = coin photo : le téléphone photographie la bague (après la fabrication, sur le parcours de l'accueil).
  */
 export const STATIONS: Station[] = [
   { pos: [12.2, 11.8, 16.6], target: [0.3, 0.2, 0.4] },
@@ -38,22 +39,27 @@ export const STATIONS: Station[] = [
   { pos: [-0.8, 3.95, 4.1], target: [-4.65, 0.35, -0.95] },
   { pos: [10.8, 5.6, 4.4], target: [5.6, 0.6, -0.6] },
   { pos: [2.2, 4.6, 9.8], target: [2.5, 0.2, 4.1] },
-  { pos: [-0.2, 4.9, 7.6], target: [-1.6, 0.5, 2.9] },
+  { pos: [-0.2, 4.9, 8.0], target: [-1.6, 0.5, 3.3] },
   { pos: [8.0, 3.7, 6.9], target: [4.9, 0.45, 2.6] },
   { pos: [3.4, 3.4, 5.4], target: [2.0, 0.5, -0.2] },
   { pos: [0.01, 23, 7.0], target: [0, 0, 0.6] },
   { pos: [0.95, 3.3, 2.6], target: [0.1, 1.2, -3.7] },
   { pos: [1.75, 3.25, 2.45], target: [0.1, 1.2, -3.7] },
+  { pos: [0.45, 3.75, 5.6], target: [-2.35, 0.5, 0.8] },
 ];
 
-/** Moments animés (docs/8 §5) : un par station 0 → 7. */
-export type Moment = 'lamp' | 'weigh' | 'melt' | 'roll' | 'ring' | 'scan' | 'box' | 'registry';
+/** Moments animés (docs/8 §5) : un par station 0 → 7, plus le coin photo (11). */
+export type Moment = 'lamp' | 'weigh' | 'melt' | 'roll' | 'ring' | 'photo' | 'scan' | 'box' | 'registry';
 // station 0 : lampe laissée éteinte (choix de Léo, déc. 2026) ; le moment « lamp » reste disponible mais n'est plus joué.
-export const STATION_MOMENT: (Moment | null)[] = [null, 'weigh', 'melt', 'roll', 'ring', 'scan', 'box', 'registry', null, null, null];
+export const STATION_MOMENT: (Moment | null)[] = [null, 'weigh', 'melt', 'roll', 'ring', 'scan', 'box', 'registry', null, null, null, 'photo'];
+/** Parcours de l'accueil : ordre des stations au scroll (le coin photo vient juste après la fabrication). */
+const PATH = [0, 1, 2, 3, 4, 11, 5, 6, 7, 8];
+/** Rang de chaque station sur le parcours (-1 = hors parcours). */
+const RANK = STATIONS.map((_, i) => PATH.indexOf(i));
 
 /** Écran affiché sur le portable et le téléphone selon la station. */
-const LAPTOP_AT: LaptopScreen[] = ['journee', 'journee', 'journee', 'batch', 'price', 'deposit', 'deposit', 'registry', 'journee', 'journee', 'eshop'];
-const PHONE_AT: PhoneScreen[] = ['purchase', 'purchase', 'melt', 'melt', 'inventory', 'inventory', 'inventory', 'purchase', 'purchase', 'purchase', 'inventory'];
+const LAPTOP_AT: LaptopScreen[] = ['journee', 'journee', 'journee', 'batch', 'price', 'deposit', 'deposit', 'registry', 'journee', 'journee', 'eshop', 'eshop'];
+const PHONE_AT: PhoneScreen[] = ['purchase', 'purchase', 'melt', 'melt', 'inventory', 'inventory', 'inventory', 'purchase', 'purchase', 'purchase', 'inventory', 'photos'];
 
 function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, scale = 1) {
   const c = document.createElement('canvas');
@@ -272,18 +278,35 @@ export function createDeskScene(canvas: HTMLCanvasElement) {
   const PHONE = { w: 0.82, h: 1.64, pad: 0.045, top: 0.082 };
   const phone = { group: null as unknown as THREE.Group, screen: null as THREE.MeshBasicMaterial | null, kind: 'purchase' as PhoneScreen };
   const phoneTex = new Map<PhoneScreen, THREE.CanvasTexture>();
+  /** Écran « photos » : redessiné à chaque déclenchement (nombre de photos déjà prises). */
+  let photoN = 0;
   const getPhoneTex = (k: PhoneScreen) => {
     let t = phoneTex.get(k);
-    if (!t) { t = canvasTex(440, 880, (x) => PHONE_SCREENS[k](x, F), 2); phoneTex.set(k, t); }
+    if (!t) { t = canvasTex(440, 880, (x) => (k === 'photos' ? drawPhotosScreen(x, F, photoN) : PHONE_SCREENS[k](x, F)), 2); phoneTex.set(k, t); }
     return t;
   };
+  function setPhotoCount(n: number) {
+    if (n === photoN) return;
+    photoN = n;
+    const t = phoneTex.get('photos');
+    if (!t) return;
+    const g = (t.image as HTMLCanvasElement).getContext('2d')!;
+    g.setTransform(2, 0, 0, 2, 0, 0);
+    drawPhotosScreen(g, F, n);
+    t.needsUpdate = true;
+  }
   {
     const g = group([PHONE_REST.x, 0, PHONE_REST.z], PHONE_REST.ry);
+    g.rotation.order = 'YXZ'; // cap puis inclinaison (le coin photo le tient debout)
     const body = keep(toon(C.cream)), side = keep(toon('#dccdb9')), bezel = keep(new THREE.MeshBasicMaterial({ color: '#f8f3ec' }));
     const T = 0.08, BW = PHONE.w + 2 * PHONE.pad, BH = PHONE.h + 2 * PHONE.pad;
     mesh(slab(BW + 0.04, BH + 0.04, T, 0.14).rotateX(-Math.PI / 2), body, [0, T / 2, 0], [0, 0, 0], { parent: g });
     mesh(box(0.02, 0.03, 0.22), side, [BW / 2 + 0.025, T / 2, -0.35], [0, 0, 0], { parent: g, outline: false });
     mesh(new THREE.ShapeGeometry(rrShape(BW, BH, 0.12), 6), bezel, [0, T + 0.001, 0], [-Math.PI / 2, 0, 0], { parent: g, outline: false, shadow: false });
+    // objectifs au dos (haut de l'écran = −z)
+    const lens = keep(toon(C.ink));
+    mesh(rbox(0.3, 0.03, 0.3, 0.06), body, [-0.2, -0.012, -0.58], [0, 0, 0], { parent: g, outline: false });
+    ([[-0.26, -0.64], [-0.14, -0.52]] as const).forEach(([x, z]) => mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.02, 16), lens, [x, -0.03, z], [0, 0, 0], { parent: g, outline: false, shadow: false }));
     phone.screen = keep(new THREE.MeshBasicMaterial({ map: getPhoneTex('purchase') }));
     mesh(roundPlane(PHONE.w, PHONE.h, 0.08), phone.screen, [0, T + 0.002, 0], [-Math.PI / 2, 0, 0], { parent: g, outline: false, shadow: false });
     phone.group = g;
@@ -544,8 +567,10 @@ export function createDeskScene(canvas: HTMLCanvasElement) {
     scene.add(melt.tag);
   }
 
-  // —— Laminoir à manivelle + bobine de fil d'argent (station 3)
-  const roll = { crank: null as unknown as THREE.Group, ingot: null as unknown as THREE.Mesh, wire: null as unknown as THREE.BufferGeometry, wireCount: 0 };
+  // —— Laminoir à manivelle (station 3)
+  const roll = { crank: null as unknown as THREE.Group, ingot: null as unknown as THREE.Mesh };
+  /** Lingot posé sur l'établi derrière le laminoir, puis la plaque posée devant (repère du laminoir). */
+  const ROLL_IN = { z: -1.3, y: 0.06 }, ROLL_OUT = { z: 1.4, y: 0.024 }, ROLL_GAP = { y: 0.85, z: 0.95 };
   {
     const g = group([4.9, 0, -1.6], -0.45);
     mesh(rbox(1.8, 0.14, 1.3, 0.03), M.ink, [0, 0.07, 0], [0, 0, 0], { parent: g });
@@ -560,24 +585,8 @@ export function createDeskScene(canvas: HTMLCanvasElement) {
     mesh(box(0.08, 0.7, 0.08), M.ink, [0.1, 0.33, 0], [0, 0, 0], { parent: crank });
     mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.34, 12), M.cream, [0.26, 0.66, 0], [0, 0, Math.PI / 2], { parent: crank });
     roll.crank = crank;
-    // lingot (issu de la fonte) : passe entre les rouleaux, sort en plaque
-    roll.ingot = mesh(box(0.22, 0.12, 0.5), M.silver, [0, 0.85, -0.95], [0, 0, 0], { parent: g });
-    // bobine + fil qui se déroule en spirale (révélé par drawRange)
-    const sp = group([6.5, 0, -0.55], 0);
-    mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.05, 32), M.cream, [0, 0.025, 0], [0, 0, 0], { parent: sp });
-    mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.38, 32), M.steel, [0, 0.24, 0], [0, 0, 0], { parent: sp });
-    mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.05, 32), M.cream, [0, 0.455, 0], [0, 0, 0], { parent: sp });
-    const pts: THREE.Vector3[] = [new THREE.Vector3(6.5 + 0.36, 0.3, -0.55)];
-    for (let i = 0; i <= 140; i++) {
-      const th = i * 0.32;
-      pts.push(new THREE.Vector3(6.55 + 0.17 * Math.cos(th), 0.21 + 0.17 * Math.sin(th), -0.1 + i * 0.016));
-    }
-    const curve = new THREE.CatmullRomCurve3(pts);
-    const tube = new THREE.TubeGeometry(curve, 420, 0.022, 6);
-    roll.wire = tube;
-    roll.wireCount = tube.index!.count;
-    tube.setDrawRange(0, 0);
-    mesh(tube, M.steel, [0, 0, 0], [0, 0, 0], { outline: false });
+    // lingot (issu de la fonte) : posé sur l'établi, passe entre les rouleaux, ressort en plaque posée devant
+    roll.ingot = mesh(box(0.22, 0.12, 0.5), M.silver, [0, ROLL_IN.y, ROLL_IN.z], [0, 0, 0], { parent: g });
   }
 
   // —— Triboulet + bague + maillet, scie à la cheville (station 4)
@@ -622,7 +631,8 @@ export function createDeskScene(canvas: HTMLCanvasElement) {
   ring.mallet.position.copy(MALLET_REST.pos); ring.mallet.rotation.set(0, MALLET_REST.ry, 0);
 
   // —— Plateau de bijoux finis + étiquettes QR (station 5)
-  const TRAY: V3 = [-1.6, 0, 3.0];
+  // avancé vers le bord de l'établi : un vrai écart avec le téléphone posé derrière
+  const TRAY: V3 = [-1.6, 0, 3.4];
   const scan = { tray: null as unknown as THREE.Group, beam: null as unknown as THREE.Mesh, beamMat: null as unknown as THREE.MeshBasicMaterial, fan: null as unknown as THREE.Mesh, fanMat: null as unknown as THREE.MeshBasicMaterial, checks: [] as { m: THREE.Mesh; x: number }[] };
   const ITEMS = [[-0.85, -0.42], [0, -0.42], [0.85, -0.42], [-0.85, 0.42], [0, 0.42], [0.85, 0.42]] as const;
   {
@@ -676,9 +686,45 @@ export function createDeskScene(canvas: HTMLCanvasElement) {
     g.add(scan.fan);
   }
 
+  // —— Coin photo (station 11) : fond papier courbé, bague « Lices » (argent, grenat) sur son présentoir.
+  // Le téléphone vient la photographier sous quatre angles, l'écran de la fiche se remplit.
+  const PHOTO: V3 = [-1.9, 0, -0.1];
+  const PHOTO_RY = 0.32;
+  const shoot = { paper: null as unknown as THREE.MeshToonMaterial, ring: null as unknown as THREE.MeshToonMaterial, flash: null as unknown as THREE.SpriteMaterial, flashS: null as unknown as THREE.Sprite, ringAt: new THREE.Vector3() };
+  {
+    const g = group(PHOTO, PHOTO_RY);
+    shoot.paper = keep(toon(C.paper, { side: THREE.DoubleSide }));
+    const L1 = 0.62, R = 0.42, L2 = (Math.PI / 2) * R, L3 = 0.78, LT = L1 + L2 + L3;
+    const sweep = new ParametricGeometry((u: number, v: number, t: THREE.Vector3) => {
+      const d = v * LT, x = mix(-0.78, 0.78, u);
+      if (d < L1) return t.set(x, 0.012, 0.5 - d);
+      if (d < L1 + L2) { const a = (d - L1) / R; return t.set(x, 0.012 + R - R * Math.cos(a), -0.12 - R * Math.sin(a)); }
+      return t.set(x, 0.012 + R + (d - L1 - L2), -0.54);
+    }, 10, 24);
+    mesh(sweep, shoot.paper, [0, 0, 0], [0, 0, 0], { parent: g, outline: false });
+    // support du fond (planchette crème) et deux pinces
+    mesh(box(1.62, 1.26, 0.05), M.cream, [0, 0.63, -0.6], [0, 0, 0], { parent: g });
+    ([-0.62, 0.62] as const).forEach((x) => mesh(box(0.1, 0.12, 0.12), M.ink, [x, 1.2, -0.56], [0, 0, 0], { parent: g, outline: false }));
+    // présentoir + bague debout, face à l'objectif
+    mesh(rbox(0.36, 0.1, 0.24, 0.03), M.cream, [0, 0.062, 0.08], [0, 0, 0], { parent: g });
+    shoot.ring = keep(toon('#eef0f3'));
+    mesh(new THREE.TorusGeometry(0.2, 0.036, 12, 40), shoot.ring, [0, 0.35, 0.08], [0, 0, 0], { parent: g });
+    mesh(new THREE.CylinderGeometry(0.075, 0.05, 0.07, 14), shoot.ring, [0, 0.605, 0.08], [0, 0, 0], { parent: g, outline: false });
+    mesh(new THREE.OctahedronGeometry(0.075, 1), M.grenat, [0, 0.665, 0.08], [0, 0.4, 0], { parent: g });
+    g.updateMatrixWorld(true);
+    g.localToWorld(shoot.ringAt.set(0, 0.38, 0.08));
+    // éclair du flash : lueur additive à l'objectif, le fond et la bague s'éclairent
+    shoot.flash = keep(new THREE.SpriteMaterial({ map: glow, color: '#ffffff', blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0 }));
+    shoot.flashS = new THREE.Sprite(shoot.flash);
+    shoot.flashS.scale.setScalar(0.75);
+    shoot.flashS.renderOrder = 6;
+    shoot.flashS.visible = false;
+    scene.add(shoot.flashS);
+  }
+
   // —— Boîte de dépôt kraft + bon (station 6)
   const BOX: V3 = [5.0, 0, 2.7];
-  const depot = { lid: null as unknown as THREE.Group, items: [] as { m: THREE.Mesh; from: THREE.Vector3; to: THREE.Vector3 }[], slip: null as unknown as THREE.Mesh };
+  const depot = { lid: null as unknown as THREE.Group, items: [] as { m: THREE.Mesh; from: THREE.Vector3; to: THREE.Vector3 }[], slip: null as unknown as THREE.Mesh, slipFrom: new THREE.Vector3() };
   const LID_OPEN = -1.95;
   {
     const g = group(BOX, -0.3);
@@ -713,6 +759,12 @@ export function createDeskScene(canvas: HTMLCanvasElement) {
     }));
     depot.slip = mesh(new THREE.PlaneGeometry(0.9, 0.6), keep(new THREE.MeshToonMaterial({ map: slipTex, gradientMap: grad, side: THREE.DoubleSide })), [0.2, 1.6, 0.6], [-Math.PI / 2, 0, 0.3], { parent: g, outline: false });
     depot.slip.visible = false;
+    // départ du bon : loin à gauche de la vue de la station 6, hors champ (repère de la boîte)
+    const cam = STATIONS[6]!;
+    const fwd = new THREE.Vector3(...cam.target).sub(new THREE.Vector3(...cam.pos)).setY(0).normalize();
+    const left = new THREE.Vector3(fwd.z, 0, -fwd.x); // gauche de l'écran
+    g.updateMatrixWorld(true);
+    g.worldToLocal(depot.slipFrom.set(...cam.target).addScaledVector(left, 7).setY(1.9));
   }
 
   // —— Registre « Livre de police » + poinçon de maître (station 7)
@@ -868,22 +920,42 @@ export function createDeskScene(canvas: HTMLCanvasElement) {
     contact(RECT, -5.4, -1.6, 1.8, 1.4, 0.15); // bloc
     contact(RECT, MOLD[0], MOLD[2], 1.5, 0.9, 0.15); // lingotière
     contact(RECT, 4.9, -1.6, 2.2, 1.7, -0.45); // laminoir
-    contact(ROUND, 6.5, -0.55, 1.3, 1.3); // bobine
     contact(RECT, TRAY[0], TRAY[2], 3.2, 2.2, 0.06); // plateau
     contact(RECT, BOX[0], BOX[2], 1.8, 1.4, -0.3); // boîte de dépôt
     contact(RECT, BOOK[0], BOOK[2], 2.1, 2.6, -0.12); // registre
+    contact(RECT, PHOTO[0], PHOTO[2], 1.9, 1.5, PHOTO_RY); // coin photo
     contact(RECT, TRIB[0], TRIB[2], 0.95, 0.95); // triboulet
     ([[-2.7, -3.9, 1.7], [8.2, -3.7, 1.4]] as const).forEach(([x, z, d]) => contact(ROUND, x, z, d, d)); // lampe, plante
   }
 
-  // —— Moments : chaque station a son animation (docs/8 §5), rejouée à l'envers en remontant (« reverse »)
-  // ou jouée jusqu'au bout puis remise à zéro hors champ (« oneshot »).
+  // —— Moments : chaque station a son animation (docs/8 §5), rejouée à l'envers en remontant (« reverse »),
+  // jouée jusqu'au bout puis remise à zéro hors champ (« oneshot »), ou jouée une seule fois, jamais rembobinée (« keep »).
   let shadowDirty = true;
   const v3 = new THREE.Vector3();
+  /** Coin photo : repos → 2 prises (trois-quarts, gros plan) → repos. Temps en secondes. */
+  const PHOTO_DUR = 4.1;
+  const PHOTO_MOVES: [number, number][] = [[0, 1.05], [1.55, 2.15], [2.75, 4.0]];
+  const PHOTO_SHOTS = [1.28, 2.35];
+  const shotPose = (aRel: number, d: number, h: number) => {
+    const a = PHOTO_RY + aRel;
+    return { p: new THREE.Vector3(shoot.ringAt.x + Math.sin(a) * d, shoot.ringAt.y + h, shoot.ringAt.z + Math.cos(a) * d), ry: a, rx: Math.PI / 2 - Math.atan2(h, d) };
+  };
+  const restPose = { p: new THREE.Vector3(PHONE_REST.x, 0, PHONE_REST.z), ry: PHONE_REST.ry, rx: 0 };
+  // prises à gauche de la bague (vue de la caméra) : on voit l'écran se remplir ET la bague
+  const photoPoses = [restPose, shotPose(-0.6, 1.05, 0.55), shotPose(-0.8, 0.72, 0.32), restPose];
   const col = new THREE.Color();
+  /** Moment qui tient le téléphone : son écran suit ce moment, pas la station la plus proche (sinon photo et scan s'échangent). */
+  let phoneOwner: PhoneScreen | null = null;
+  const holdPhone = (k: PhoneScreen, p: number) => { if (p > 0) phoneOwner = k; else if (phoneOwner === k) phoneOwner = null; };
+  const photoFocus = new THREE.Sphere(shoot.ringAt.clone(), 1.3);
+  const scanFocus = new THREE.Sphere(new THREE.Vector3(TRAY[0], 0.4, TRAY[2]), 1.9);
 
-  /** `ambient` : ambiance d'une station (la lampe), jamais conservée ailleurs : son faisceau voilerait les autres vues. */
-  const MOMENTS: Record<Moment, { dur: number; leave: 'reverse' | 'oneshot'; back?: number; ambient?: boolean; apply: (p: number) => void }> = {
+  /**
+   * `ambient` : ambiance d'une station (la lampe), jamais conservée ailleurs : son faisceau voilerait les autres vues.
+   * `hold` : jamais rejoué à l'envers ; en remontant, rien ne bouge, et le moment n'est remis à zéro qu'une fois
+   * son objet (`focus`) sorti du champ, prêt à être rejoué à la descente.
+   */
+  const MOMENTS: Record<Moment, { dur: number; leave: 'reverse' | 'oneshot' | 'hold'; back?: number; ambient?: boolean; focus?: () => THREE.Sphere; apply: (p: number) => void }> = {
     lamp: {
       dur: 1.6, leave: 'reverse', back: 0.6, ambient: true,
       apply(p) {
@@ -1028,19 +1100,19 @@ export function createDeskScene(canvas: HTMLCanvasElement) {
       },
     },
     roll: {
-      dur: 3.2, leave: 'reverse', back: 1.0,
+      dur: 3.3, leave: 'reverse', back: 1.0,
       apply(p) {
-        const t = p * 3.2;
-        const turn = seg(t, 0, 1.9);
+        const t = p * 3.3;
+        // le lingot quitte l'établi, se présente entre les rouleaux, les traverse, puis la plaque se pose devant
+        const lift = seg(t, 0, 0.6), turn = seg(t, 0.55, 2.4), drop = seg(t, 2.45, 3.15);
         roll.crank.rotation.x = -turn * Math.PI * 4;
-        // le lingot traverse les rouleaux et ressort aplati, allongé
-        const z = mix(-0.95, 0.95, turn);
-        const flat = seg(z, -0.1, 0.25);
-        roll.ingot.position.z = z;
+        let y: number, z: number;
+        if (turn <= 0) { z = mix(ROLL_IN.z, -ROLL_GAP.z, lift); y = mix(ROLL_IN.y, ROLL_GAP.y, lift) + Math.sin(lift * Math.PI) * 0.15; }
+        else if (drop <= 0) { z = mix(-ROLL_GAP.z, ROLL_GAP.z, turn); y = ROLL_GAP.y; }
+        else { z = mix(ROLL_GAP.z, ROLL_OUT.z, drop); y = mix(ROLL_GAP.y, ROLL_OUT.y, drop) + Math.sin(drop * Math.PI) * 0.12; }
+        const flat = seg(z, -0.1, 0.25) * (turn > 0 ? 1 : 0);
+        roll.ingot.position.set(0, y, z);
         roll.ingot.scale.set(1 + 0.25 * flat, 1 - 0.62 * flat, 1 + 1.1 * flat);
-        // le fil se déroule en spirale
-        const wire = seg(t, 1.2, 3.2);
-        roll.wire.setDrawRange(0, Math.floor((roll.wireCount / 3) * wire) * 3);
       },
     },
     ring: {
@@ -1071,10 +1143,47 @@ export function createDeskScene(canvas: HTMLCanvasElement) {
         }
       },
     },
+    photo: {
+      // un aller, jamais de retour : une fois prises, les photos restent sur la fiche (remises à zéro hors champ)
+      dur: PHOTO_DUR, leave: 'hold', focus: () => photoFocus,
+      apply(p) {
+        const t = p * PHOTO_DUR;
+        let i = 0;
+        while (i < PHOTO_MOVES.length - 1 && t >= PHOTO_MOVES[i + 1]![0]) i++;
+        const [a, b] = PHOTO_MOVES[i]!, u = seg(t, a, b);
+        const A = photoPoses[i]!, B = photoPoses[i + 1]!;
+        // déclencheur : petit recul du téléphone, éclair, la photo arrive sur l'écran
+        let f = 0;
+        for (const s of PHOTO_SHOTS) f = Math.max(f, seg(t, s, s + 0.05) * (1 - seg(t, s + 0.07, s + 0.4)));
+        setPhotoCount(PHOTO_SHOTS.filter((s) => t >= s + 0.05).length);
+        shoot.paper.emissive.setScalar(0.32 * f);
+        shoot.ring.emissive.setScalar(0.55 * f);
+        if (prog.scan > 0) return; // le scan tient le téléphone
+        holdPhone('photos', p);
+        const g = phone.group;
+        g.position.lerpVectors(A.p, B.p, u);
+        g.position.y += Math.sin(u * Math.PI) * (i === 0 || i === PHOTO_MOVES.length - 1 ? 0.5 : 0.12);
+        g.rotation.y = mix(A.ry, B.ry, u);
+        g.rotation.x = mix(A.rx, B.rx, u) + 0.05 * f;
+        // ombre : s'efface quand le téléphone est levé
+        const up = clamp01(g.position.y / 0.6);
+        phoneShadow.position.set(g.position.x, 0.002, g.position.z);
+        phoneShadow.rotation.y = g.rotation.y;
+        (phoneShadow.material as THREE.MeshBasicMaterial).opacity = 0.5 * (1 - 0.75 * up);
+        shoot.flashS.visible = f > 0.001;
+        if (f > 0.001) {
+          g.updateMatrixWorld(true);
+          g.localToWorld(shoot.flashS.position.set(-0.2, -0.1, -0.58));
+          shoot.flash.opacity = f;
+          shoot.flashS.scale.setScalar(0.5 + 0.6 * f);
+        }
+      },
+    },
     scan: {
-      dur: 3.9, leave: 'reverse', back: 1.2,
+      dur: 3.9, leave: 'hold', focus: () => scanFocus,
       apply(p) {
         const t = p * 3.9;
+        holdPhone('inventory', p);
         const lift = seg(t, 0, 0.7);
         const sweep = seg(t, 0.75, 2.4);
         // une fois le plateau scanné, le téléphone revient se poser : l'état final reste lisible (coches)
@@ -1104,19 +1213,21 @@ export function createDeskScene(canvas: HTMLCanvasElement) {
       },
     },
     box: {
-      dur: 2.8, leave: 'reverse', back: 0.9,
+      dur: 3.4, leave: 'reverse', back: 0.9,
       apply(p) {
-        const t = p * 2.8;
+        const t = p * 3.4;
         depot.items.forEach((it, i) => {
           const u = seg(t, i * 0.22, 0.7 + i * 0.22);
           it.m.position.lerpVectors(it.from, it.to, u);
           it.m.position.y += Math.sin(u * Math.PI) * 0.55;
         });
         depot.lid.rotation.x = LID_OPEN * (1 - seg(t, 1.15, 1.85));
-        const s = seg(t, 1.9, 2.6);
+        // le bon arrive de la gauche, hors champ, plane au-dessus de l'établi et se pose sur le couvercle
+        const s = seg(t, 1.75, 3.3);
+        const f = depot.slipFrom;
         depot.slip.visible = s > 0;
-        depot.slip.position.set(mix(0.2, 0.02, s), mix(1.6, 0.575, s), mix(0.6, 0.1, s));
-        depot.slip.rotation.set(-Math.PI / 2 + (1 - s) * 0.5, 0, mix(0.6, 0.12, s));
+        depot.slip.position.set(mix(f.x, 0.02, s), mix(f.y, 0.575, s) + Math.sin(s * Math.PI) * 0.35, mix(f.z, 0.1, s));
+        depot.slip.rotation.set(-Math.PI / 2 + (1 - s) * 0.45 + Math.sin(s * Math.PI * 2) * 0.08 * (1 - s), 0, mix(0.9, 0.12, s));
       },
     },
     registry: {
@@ -1158,7 +1269,7 @@ export function createDeskScene(canvas: HTMLCanvasElement) {
   /** Station regardée : posée (mode station) ou la plus proche sur le parcours (scroll). */
   let active = 0;
   function setScreens(s: number) {
-    const lk = LAPTOP_AT[s] ?? 'journee', pk = PHONE_AT[s] ?? 'purchase';
+    const lk = LAPTOP_AT[s] ?? 'journee', pk = phoneOwner ?? PHONE_AT[s] ?? 'purchase';
     if (lk !== laptop.kind && laptop.screen) { laptop.kind = lk; laptop.screen.map = getLaptopTex(lk); dirty = true; }
     if (pk !== phone.kind && phone.screen) { phone.kind = pk; phone.screen.map = getPhoneTex(pk); dirty = true; }
   }
@@ -1174,29 +1285,43 @@ export function createDeskScene(canvas: HTMLCanvasElement) {
    * - station regardée : elle se joue (après l'arrivée de la caméra) et reste dans son état final ;
    * - commencée : elle va toujours au bout ;
    * - parcours (scroll) : une station dépassée reste jouée (jouée vite si on l'a survolée), et seul un retour
-   *   AVANT sa station la rembobine (à l'envers si elle s'y prête, sinon remise à zéro une fois hors champ).
+   *   AVANT sa station la rembobine (à l'envers si elle s'y prête, sinon remise à zéro une fois hors champ) ;
+   * - « hold » (coin photo, scan : le téléphone) : en remontant, rien ne bouge ; remise à zéro d'un coup une fois
+   *   son objet hors champ (ou la station loin derrière), pour être rejouée à la descente.
    */
+  const frustum = new THREE.Frustum(), projM = new THREE.Matrix4();
   function stepMoments(dt: number) {
     let moving = false;
     const here = arrived();
+    camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(projM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (const k of KEYS) {
       const def = MOMENTS[k], p = prog[k];
       let to = p > 0 ? 1 : 0, rate = 1;
       if (moment === k) {
         to = 1;
         if (p === 0 && !here && !reduced) continue; // attend que la caméra soit posée
+        if (p === 0 && k === 'photo' && prog.scan > 0) continue; // le scan garde le téléphone : pas de photos à vide
       } else if (def.ambient) {
         to = 0;
+      } else if (def.leave === 'hold') {
+        to = p > 0 ? 1 : 0;
+        if (station < 0) {
+          const idx = RANK[MOMENT_STATION[k]]!, at = RANK[active]!;
+          if (at < idx && p > 0) { if (idx - at >= 3 || !frustum.intersectsSphere(def.focus!())) to = 0; }
+          // le scan survolé se joue vite ; les photos attendent qu'on les regarde
+          else if (at > idx && k === 'scan' && p === 0) { to = 1; rate = 3; }
+        }
       } else if (station < 0) {
-        const idx = MOMENT_STATION[k];
-        if (active > idx) { to = 1; if (p === 0) rate = 3; }
-        else if (active < idx && (def.leave === 'reverse' || idx - active >= 2)) to = 0;
+        const idx = RANK[MOMENT_STATION[k]]!, here = RANK[active]!;
+        if (here > idx) { to = 1; if (p === 0) rate = 3; }
+        else if (here < idx && (def.leave === 'reverse' || idx - here >= 2)) to = 0;
       }
       if (p === to) continue;
       let next: number;
       if (reduced) next = to;
       else if (to > p) next = Math.min(1, p + (dt * rate) / def.dur);
-      else next = def.leave === 'reverse' ? Math.max(0, p - dt / (def.back ?? def.dur / 1.3)) : 0;
+      else next = def.leave === 'reverse' ? Math.max(0, p - dt / (def.back ?? def.dur / 1.3)) : 0; // hold, oneshot : d'un coup
       prog[k] = next;
       def.apply(next);
       moving = true;
@@ -1253,8 +1378,8 @@ export function createDeskScene(canvas: HTMLCanvasElement) {
    * progression 0..1 → pose caméra. Une station par « knot » (calés sur les textes de journey.tsx).
    * Entre deux knots, la caméra accélère et décélère en sinus : vitesse nulle sur chaque station.
    */
-  const knots = [0, 0.16, 0.26, 0.36, 0.46, 0.56, 0.66, 0.76, 0.92];
-  const order = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+  const knots = [0, 0.16, 0.25, 0.34, 0.43, 0.53, 0.63, 0.72, 0.81, 0.95];
+  const order = PATH;
   const HOLD = 0.008;
   const sine = (t: number) => 0.5 - 0.5 * Math.cos(Math.PI * t);
   function pose(p: number) {
@@ -1332,6 +1457,9 @@ export function createDeskScene(canvas: HTMLCanvasElement) {
     setScreens(active);
     // ombres : la carte n'est recalculée que si un objet bouge
     if (stepMoments(dt) || shadowDirty) { renderer.shadowMap.needsUpdate = true; shadowDirty = false; dirty = true; }
+    // coin photo : l'étiquette du lingot (fonte) flotterait devant le fond photo
+    const tagOn = melt.tagMat.opacity > 0 && active !== 11;
+    if (melt.tag.visible !== tagOn) { melt.tag.visible = tagOn; dirty = true; }
     if (melt.flame.visible && active === 2 && !reduced && !soft) { flicker(elapsed); dirty = true; }
     camera.position.copy(vPos);
     camera.position.x += cpx * 0.35;

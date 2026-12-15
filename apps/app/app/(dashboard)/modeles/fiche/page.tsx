@@ -152,18 +152,24 @@ function ModelDetail({ model }: { model: Model }) {
         description={[MODEL_CATEGORIES.find(([v]) => v === model.category)?.[1], model.collection, model.archived ? 'archivé' : null].filter(Boolean).join(' · ')}
         actions={
           <>
-            <Button asChild variant="outline"><Link href={`/pieces?modele=${model.id}`}><Package /> {totalStock} en stock</Link></Button>
-            <Button variant="outline" onClick={toggleArchive}>{model.archived ? <><ArchiveRestore /> Désarchiver</> : <><Archive /> Archiver</>}</Button>
+            <Button asChild variant="outline" className="max-sm:hidden"><Link href={`/pieces?modele=${model.id}`}><Package /> {totalStock} en stock</Link></Button>
+            <Button variant="outline" className="max-sm:hidden" onClick={toggleArchive}>{model.archived ? <><ArchiveRestore /> Désarchiver</> : <><Archive /> Archiver</>}</Button>
             <Button asChild><Link href={`/fabrication/lot?modele=${model.id}`}><Hammer /> Nouveau lot</Link></Button>
             <Menu>
               <MenuTrigger asChild><Button variant="ghost" size="icon" aria-label="Plus d’actions"><MoreHorizontal /></Button></MenuTrigger>
               <MenuContent>
+                <MenuItem className="sm:hidden" onSelect={() => void toggleArchive()}>{model.archived ? <><ArchiveRestore />Désarchiver</> : <><Archive />Archiver</>}</MenuItem>
                 <MenuItem className="text-danger" onSelect={() => void removeModel()}><Trash2 />Supprimer le modèle</MenuItem>
               </MenuContent>
             </Menu>
           </>
         }
       />
+
+      {/* Téléphone : les photos d'abord, à portée de pouce (sur iPad et ordinateur, elles restent dans « Le modèle »). */}
+      <Card className="md:hidden">
+        <CardBody className="p-3"><PhotoPicker ids={model.photoBlobIds} onChange={(ids) => updateModel(db(), model.id, { photoBlobIds: ids })} max={10} ordered shareName={model.name} /></CardBody>
+      </Card>
 
       <div className="grid grid-cols-2 gap-px border bg-border sm:grid-cols-4">
         {[
@@ -209,11 +215,12 @@ function ModelDetail({ model }: { model: Model }) {
       <div className="grid gap-5 lg:grid-cols-[1fr_1fr]">
         <Card>
           <CardHeader title="Le modèle" />
-          <CardBody>
+          {/* Champs sur deux colonnes dès que la carte a la place (iPad portrait, grand écran), une seule à côté de la nomenclature sur iPad paysage. */}
+          <CardBody className="@container">
             <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void save(); }}>
-              <Field label="Photo" hint="Une seule, pour reconnaître le modèle (caisse, salons, dépôts)."><PhotoPicker ids={model.photoBlobIds} onChange={(ids) => updateModel(db(), model.id, { photoBlobIds: ids })} max={1} /></Field>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Nom" className="sm:col-span-2"><Input value={form.name} onChange={(e) => set({ name: e.target.value })} /></Field>
+              <Field label="Photos" className="max-md:hidden"><PhotoPicker ids={model.photoBlobIds} onChange={(ids) => updateModel(db(), model.id, { photoBlobIds: ids })} max={10} ordered shareName={model.name} /></Field>
+              <div className="grid gap-4 @[22rem]:grid-cols-2">
+                <Field label="Nom" className="@[22rem]:col-span-2"><Input value={form.name} onChange={(e) => set({ name: e.target.value })} /></Field>
                 <Field label="Catégorie">
                   <NativeSelect value={form.category} onChange={(e) => set({ category: e.target.value as Model['category'] })}>
                     {MODEL_CATEGORIES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
@@ -261,15 +268,16 @@ function ModelDetail({ model }: { model: Model }) {
         />
         <CardBody className="p-0">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[780px] text-[13.5px]">
+            {/* iPad portrait : métal et poids sous le nom, revient sous le prix calculé, actions secondaires dans « … » ; tout s'étale dès xl. */}
+            <table className="w-full min-w-[560px] text-[13.5px]">
               <thead className="border-y bg-muted/50 text-left text-[12px] text-muted-foreground">
                 <tr>
                   <th className="px-4 py-2 font-medium">Déclinaison</th>
-                  <th className="px-3 py-2 font-medium">Métal</th>
-                  <th className="px-3 py-2 text-right font-medium">Poids réf.</th>
-                  <th className="px-3 py-2 text-right font-medium">Revient</th>
-                  <th className="px-3 py-2 text-right font-medium">Calculé (pro / public)</th>
-                  <th className="px-3 py-2 text-right font-medium">Actuel (pro / public)</th>
+                  <th className="hidden px-3 py-2 font-medium xl:table-cell">Métal</th>
+                  <th className="hidden px-3 py-2 text-right font-medium xl:table-cell">Poids réf.</th>
+                  <th className="hidden px-3 py-2 text-right font-medium lg:table-cell">Revient</th>
+                  <th className="px-3 py-2 text-right font-medium">Calculé <span className="whitespace-nowrap">(pro / public)</span></th>
+                  <th className="px-3 py-2 text-right font-medium">Actuel <span className="whitespace-nowrap">(pro / public)</span></th>
                   <th className="px-3 py-2 text-right font-medium">Stock</th>
                   <th className="px-3 py-2" />
                 </tr>
@@ -284,16 +292,20 @@ function ModelDetail({ model }: { model: Model }) {
                         <p className="text-[12px] text-muted-foreground">
                           {[v.finish, v.sku, `${effectiveLabor(model, v)} min`, v.bom?.length ? 'nomenclature propre' : null, v.priceMode === 'manual' ? 'prix fixé' : 'prix calculé', v.archived ? 'archivée' : null].filter(Boolean).join(' · ')}
                         </p>
+                        <div className="mt-1 flex flex-wrap items-center gap-2 text-[12px] xl:hidden"><MetalBadge metal={v.metal} fineness={v.fineness} />{v.refWeightMg ? <span className="text-muted-foreground"><Grams mg={v.refWeightMg} /></span> : null}</div>
                       </td>
-                      <td className="px-3 py-2.5"><MetalBadge metal={v.metal} fineness={v.fineness} /></td>
-                      <td className="px-3 py-2.5 text-right"><Grams mg={v.refWeightMg} /></td>
-                      <td className="px-3 py-2.5 text-right font-mono tabular-nums" title={`Matière et fournitures ${money(p.materialCents)} · temps ${money(p.laborCents)}`}>
+                      <td className="hidden px-3 py-2.5 xl:table-cell"><MetalBadge metal={v.metal} fineness={v.fineness} /></td>
+                      <td className="hidden px-3 py-2.5 text-right xl:table-cell"><Grams mg={v.refWeightMg} /></td>
+                      <td className="hidden px-3 py-2.5 text-right font-mono tabular-nums lg:table-cell" title={`Matière et fournitures ${money(p.materialCents)} · temps ${money(p.laborCents)}`}>
                         {money(p.costCents)}
                         {p.missingCosts && <p className="font-sans text-[11px] text-warning">coût matière inconnu</p>}
                       </td>
-                      <td className="px-3 py-2.5 text-right font-mono tabular-nums">{money(p.proCents)} / {money(p.publicCents)}</td>
                       <td className="px-3 py-2.5 text-right font-mono tabular-nums">
-                        {v.pricePublicCents > 0 ? `${money(v.priceProCents)} / ${money(v.pricePublicCents)}` : <span className="font-sans text-muted-foreground">non fixé</span>}
+                        <span className="whitespace-nowrap">{money(p.proCents)} /</span> <span className="whitespace-nowrap">{money(p.publicCents)}</span>
+                        <p className="font-sans text-[11.5px] text-muted-foreground lg:hidden">revient {money(p.costCents)}{p.missingCosts && <span className="text-warning"> · coût matière inconnu</span>}</p>
+                      </td>
+                      <td className="px-3 py-2.5 text-right font-mono tabular-nums">
+                        {v.pricePublicCents > 0 ? <><span className="whitespace-nowrap">{money(v.priceProCents)} /</span> <span className="whitespace-nowrap">{money(v.pricePublicCents)}</span></> : <span className="font-sans text-muted-foreground">non fixé</span>}
                         {p.alert && (
                           <p className="font-sans text-[11.5px] text-danger" title="Le prix public actuel est sous le prix calculé">
                             <AlertTriangle className="mr-0.5 inline size-3" />−{money(p.alert.gapCents)} ({String(p.alert.gapPct).replace('.', ',')} %)
@@ -307,9 +319,17 @@ function ModelDetail({ model }: { model: Model }) {
                             <Button size="icon-sm" variant="ghost" title="Appliquer le prix calculé" aria-label="Appliquer le prix calculé" onClick={() => applyPrice(v, p)}><Wand2 /></Button>
                           )}
                           <Button size="icon-sm" variant="ghost" title="Modifier" aria-label="Modifier" onClick={() => setEditing(v)}><Pencil /></Button>
-                          <Button size="icon-sm" variant="ghost" title="Dupliquer" aria-label="Dupliquer" onClick={() => duplicateVariant(db(), v.id)}><Copy /></Button>
-                          <Button size="icon-sm" variant="ghost" title={v.archived ? 'Réactiver' : 'Archiver'} aria-label={v.archived ? 'Réactiver' : 'Archiver'} onClick={() => updateVariant(db(), v.id, { archived: !v.archived })}>{v.archived ? <ArchiveRestore /> : <Archive />}</Button>
-                          <Button size="icon-sm" variant="ghost" className="text-danger" title="Supprimer" aria-label={`Supprimer ${v.label}`} onClick={() => void deleteCatalog({ variantIds: [v.id] }, `${model.name} · ${v.label}`)}><Trash2 /></Button>
+                          <Button size="icon-sm" variant="ghost" className="hidden xl:inline-flex" title="Dupliquer" aria-label="Dupliquer" onClick={() => duplicateVariant(db(), v.id)}><Copy /></Button>
+                          <Button size="icon-sm" variant="ghost" className="hidden xl:inline-flex" title={v.archived ? 'Réactiver' : 'Archiver'} aria-label={v.archived ? 'Réactiver' : 'Archiver'} onClick={() => updateVariant(db(), v.id, { archived: !v.archived })}>{v.archived ? <ArchiveRestore /> : <Archive />}</Button>
+                          <Button size="icon-sm" variant="ghost" className="hidden text-danger xl:inline-flex" title="Supprimer" aria-label={`Supprimer ${v.label}`} onClick={() => void deleteCatalog({ variantIds: [v.id] }, `${model.name} · ${v.label}`)}><Trash2 /></Button>
+                          <Menu>
+                            <MenuTrigger asChild><Button size="icon-sm" variant="ghost" className="xl:hidden" aria-label={`Plus d’actions pour ${v.label}`}><MoreHorizontal /></Button></MenuTrigger>
+                            <MenuContent>
+                              <MenuItem onSelect={() => void duplicateVariant(db(), v.id)}><Copy />Dupliquer</MenuItem>
+                              <MenuItem onSelect={() => void updateVariant(db(), v.id, { archived: !v.archived })}>{v.archived ? <><ArchiveRestore />Réactiver</> : <><Archive />Archiver</>}</MenuItem>
+                              <MenuItem className="text-danger" onSelect={() => void deleteCatalog({ variantIds: [v.id] }, `${model.name} · ${v.label}`)}><Trash2 />Supprimer</MenuItem>
+                            </MenuContent>
+                          </Menu>
                         </div>
                       </td>
                     </tr>

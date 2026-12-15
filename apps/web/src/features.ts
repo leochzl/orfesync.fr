@@ -40,7 +40,9 @@ export interface FeaturePage {
   /** Avant (carnet, tableur, mémoire) → avec OrfèSync. */
   before: [string, string][];
   goodToKnow?: string;
-  /** Guides /aide et articles /blog liés. */
+  /** Page du site qui approfondit un point de la fonctionnalité (maillage interne). */
+  seeAlso?: { href: string; label: string; text: string };
+  /** Guides /aide et articles /ressources liés. */
   guides: string[];
   articles: string[];
   faq: [string, string][];
@@ -86,9 +88,9 @@ export const FEATURE_PAGES: FeaturePage[] = [
     ],
     goodToKnow: 'L’achat de métaux précieux à des particuliers obéit à des règles (identité, moyens de paiement, tenue du registre) qui évoluent. OrfèSync vous aide à noter ce qu’il faut, mais ne remplace pas l’avis du bureau de garantie ou de votre conseil : vérifiez les obligations qui s’appliquent à votre activité.',
     guides: ['acheter-vieux-bijoux', 'livre-de-police'],
-    articles: ['tenir-son-livre-de-police'],
+    articles: ['achat-or-particulier-bijoutier', 'livre-de-police-bijoutier'],
     faq: [
-      ['Où est gardée la photo de la pièce d’identité ?', 'Avec vos données d’atelier, à l’endroit que vous avez choisi (Cloud OrfèSync, votre Drive ou votre appareil). Elle n’est jamais publiée.'],
+      ['Où est gardée la photo de la pièce d’identité ?', 'Avec vos données d’atelier, à l’endroit que vous avez choisi (votre Drive, le Cloud OrfèSync ou votre appareil). Elle n’est jamais publiée.'],
       ['Et si je me trompe de poids ?', 'Vous corrigez par une contre-écriture : l’achat d’origine reste visible, la correction aussi. Le stock et le livre de police restent justes.'],
       ['Puis-je acheter un lot sans peser objet par objet ?', 'Oui : une ligne par métal et par titre suffit. Le détail objet par objet reste possible si vous le souhaitez.'],
     ],
@@ -131,7 +133,7 @@ export const FEATURE_PAGES: FeaturePage[] = [
       ['Ne plus savoir de quel achat vient un lingot.', 'Chaque lingot relié à ses entrées.'],
     ],
     guides: ['faire-une-fonte', 'acheter-vieux-bijoux'],
-    articles: [],
+    articles: ['fonte-chutes-recuperation-metal', 'gestion-stock-matiere-bijoux'],
     faq: [
       ['Puis-je mélanger or et argent dans une fonte ?', 'OrfèSync vous le déconseille et l’affiche : une fonte a un métal. Pour corriger un titre, ajoutez du grain du même métal.'],
       ['Et si je ne pèse pas tout de suite ?', 'La fonte reste « en cours » : les entrées sont réservées, la sortie se saisit plus tard.'],
@@ -176,7 +178,7 @@ export const FEATURE_PAGES: FeaturePage[] = [
       ['Refaire un modèle en devinant la matière nécessaire.', 'Le lot précédent sous les yeux, pesée comprise.'],
     ],
     guides: ['lancer-un-lot', 'configurer-son-atelier'],
-    articles: [],
+    articles: ['calcul-prix-de-vente-bijou', 'cours-or-argent-prix-bijoux', 'gestion-stock-matiere-bijoux'],
     faq: [
       ['D’où vient le cours des métaux ?', 'D’un fournisseur de cours mis à jour chaque jour. C’est un repère pour vos calculs, pas un prix d’achat garanti.'],
       ['Puis-je utiliser mon prix d’achat au lieu du cours ?', 'Oui, au choix, réglage par réglage : cours du jour, ou prix réellement payé pour la matière.'],
@@ -221,7 +223,7 @@ export const FEATURE_PAGES: FeaturePage[] = [
       ['Un inventaire de fin d’année qui prend un week-end.', 'Un stock déjà à jour, pièce par pièce.'],
     ],
     guides: ['etiquettes-et-scan', 'deposer-en-boutique'],
-    articles: ['depot-vente-bijouterie-s-organiser'],
+    articles: ['gestion-stock-matiere-bijoux', 'assurance-stock-bijoux'],
     faq: [
       ['Faut-il une imprimante spéciale ?', 'Non : une imprimante de bureau et des planches d’étiquettes suffisent. Une imprimante d’étiquettes est plus confortable si vous en avez beaucoup.'],
       ['Le scan marche-t-il hors ligne ?', 'Oui. Le scan et l’inventaire fonctionnent sans réseau ; la synchronisation se fait au retour du réseau.'],
@@ -240,6 +242,7 @@ export const FEATURE_PAGES: FeaturePage[] = [
     aside: 'sans compte côté boutique',
     station: 6,
     moment: 'box',
+    seeAlso: { href: '/catalogue-de-depot', label: 'Le catalogue de dépôt', text: 'Envoyez à chaque boutique un catalogue à vos couleurs, photos et prix publics compris, et une page privée où elle indique ses ventes d’un geste.' },
     seo: { title: 'Dépôt-vente en boutique et portail dépositaire', description: 'Suivez vos bijoux en dépôt-vente : bon de dépôt, commission, échéance, portail où la boutique déclare ses ventes, relevé et facture préparés.' },
     summary: 'Chaque boutique dépositaire a ses conditions (commission, durée) et ses dépôts. Le bon de dépôt se génère, le portail boutique remonte les ventes, et le relevé prépare la facture de fin de période.',
     points: ['Bon de dépôt signé par les deux parties', 'Portail boutique : ventes déclarées en un clic', 'Relevé, commission et facture préparés'],
@@ -267,7 +270,7 @@ export const FEATURE_PAGES: FeaturePage[] = [
     ],
     goodToKnow: 'Les conditions d’un dépôt-vente (durée, commission, assurance, responsabilité en cas de vol) se fixent entre vous et la boutique. OrfèSync met vos conditions par écrit dans le bon de dépôt ; il ne remplace pas un contrat relu par un professionnel si vous en avez besoin.',
     guides: ['deposer-en-boutique', 'etiquettes-et-scan'],
-    articles: ['depot-vente-bijouterie-s-organiser'],
+    articles: ['depot-vente-bijoux-boutique', 'facture-bijoux-mentions-obligatoires'],
     faq: [
       ['La boutique doit-elle créer un compte ?', 'Non. Elle reçoit un lien privé, valable le temps du dépôt. Vous pouvez le retirer à tout moment.'],
       ['Que voit la boutique sur le portail ?', 'Uniquement les pièces de son dépôt : référence, photo, désignation, prix public et statut. Rien d’autre de votre atelier.'],
@@ -313,7 +316,7 @@ export const FEATURE_PAGES: FeaturePage[] = [
     ],
     goodToKnow: 'La caisse de salon émet des tickets ; ce n’est pas un logiciel de caisse certifié. Selon votre situation, des obligations peuvent s’appliquer à l’enregistrement des ventes : vérifiez-les avec votre experte-comptable.',
     guides: ['caisse-de-salon', 'etiquettes-et-scan'],
-    articles: [],
+    articles: ['preparer-salon-marche-createurs-bijoux', 'assurance-stock-bijoux'],
     faq: [
       ['Et si mon téléphone n’a plus de batterie ?', 'Les ventes déjà saisies sont enregistrées sur le téléphone. Prévoyez une batterie d’appoint ; une tablette peut aussi servir de caisse.'],
       ['Puis-je vendre une pièce sans étiquette ?', 'Oui, par recherche, ou en saisissant une vente libre que vous rattacherez plus tard.'],
@@ -333,19 +336,24 @@ export const FEATURE_PAGES: FeaturePage[] = [
     station: 10,
     seo: { title: 'Boutique en ligne WooCommerce, Shopify, Squarespace, Etsy : stock et ventes pour créateurs de bijoux', description: 'Importez les commandes de votre boutique en ligne (WooCommerce, Shopify, Squarespace, Etsy) : pièces sorties du stock, recettes, livre de police. Renvoyez un fichier produits à jour. Échanges par fichiers, sans installation.' },
     summary: 'La pièce existe une seule fois : à l’atelier, en dépôt, au salon ou vendue en ligne. Les commandes de votre boutique entrent dans OrfèSync par fichier ; le fichier produits repart vers la boutique avec les prix et les pièces disponibles.',
-    points: ['Catalogue repris depuis l’export de la boutique, déclinaisons comprises', 'Commandes importées : stock, recettes, livre de police', 'Fichier produits WooCommerce, Shopify ou Squarespace ; liste à reporter pour Etsy'],
+    points: ['Catalogue repris depuis la boutique, déclinaisons et photos comprises', 'Commandes importées : stock, recettes, livre de police, fiche cliente', 'Fichier produits Squarespace (avec photos), Shopify ou WooCommerce ; liste à reporter pour Etsy'],
     steps: [
       { title: 'Reprendre le catalogue', text: 'L’export produits de votre boutique (ou son adresse, pour Squarespace et Shopify) : modèles, tailles, prix et quantités arrivent dans OrfèSync. Vous complétez le métal et le poids.' },
       { title: 'Importer les commandes', text: 'Chaque semaine, l’export des commandes : le jonc T54 vendu à Lucie M. sort du stock, avec son ticket « en ligne n° 1042 ».' },
       { title: 'Renvoyer le fichier produits', text: 'La bague T52 partie au salon passe « à mettre à jour » : le fichier au format de votre boutique se télécharge, vous l’importez chez elle.' },
       { title: 'Retrouver vos chiffres', text: 'Les ventes en ligne du mois comptent dans vos recettes, à côté du comptoir, des salons et des dépôts.' },
     ],
-    shots: [],
+    shots: [
+      { src: '/captures/photos-vide.webp', alt: 'Fiche d’un modèle sur iPhone, sans photo : une grande zone « Photographier le bijou »', caption: 'Un modèle sans photo : on touche, l’appareil photo s’ouvre.', w: 786, h: 1704 },
+      { src: '/captures/photos-grille.webp', alt: 'Fiche de la bague « Lices » sur iPhone : la photo principale en grand, trois autres angles, une case pour ajouter', caption: 'Quatre angles, la principale en grand. « Encore une » pour la suivante.', w: 786, h: 1704 },
+      { src: '/captures/photos-agrandie.webp', alt: 'Photo 2 sur 4 agrandie : ranger avant ou après, mettre en principale, partager, retirer', caption: 'Glisser d’une photo à l’autre, ranger, choisir la principale.', w: 786, h: 1704 },
+    ],
     sectionsTitle: 'Une seule pièce, un seul stock.',
     sections: [
       { title: 'Quatre plateformes', text: 'WooCommerce, Shopify et Squarespace : fichiers produits et commandes. Etsy : commandes importées, et la liste des quantités à reporter sur vos annonces.', items: ['WooCommerce : produits variables et variations, en-têtes en français ou en anglais', 'Une autre plateforme : l’assistant d’import associe vos colonnes'] },
-      { title: 'Le catalogue repris', text: 'Les déclinaisons (tour de doigt, longueur) sont reconnues ; la collection se lit dans le titre si elle y est. Une fiche déjà présente est complétée, pas dupliquée.', items: ['Depuis l’adresse publique de la boutique', 'Ou depuis son export produits'] },
-      { title: 'Les commandes, sans double saisie', text: 'Une ligne par article : la pièce disponible à l’atelier sort du stock, un ticket est créé au nom de l’acheteur, avec le numéro de commande.', items: ['Une commande déjà importée n’est jamais comptée deux fois', 'Commandes remboursées ou annulées signalées'] },
+      { title: 'Le catalogue repris', text: 'Les déclinaisons (tour de doigt, longueur) sont reconnues ; la collection se lit dans le titre si elle y est. Une fiche déjà présente est complétée, pas dupliquée. Les photos du produit (jusqu’à 10) arrivent sur la fiche du modèle.', items: ['Depuis l’adresse publique de la boutique', 'Ou depuis son export produits'] },
+      { title: 'Les photos prises au téléphone', text: 'Sur la fiche d’un modèle, « Photographier le bijou » ouvre l’appareil photo : face, trois-quarts, dessus, gros plan. Chaque photo est allégée sur le téléphone (WebP, 1 500 px au plus) et rangée sur la fiche ; la première est la principale, les autres se réordonnent d’un geste.', items: ['Squarespace : les photos partent avec les nouveaux produits du fichier', 'Autres boutiques : toutes les photos d’un modèle se partagent ou se téléchargent depuis sa fiche'] },
+      { title: 'Les commandes, sans double saisie', text: 'Une ligne par article : la pièce disponible à l’atelier sort du stock, un ticket est créé au nom de l’acheteur, avec le numéro de commande. L’acheteur rejoint vos clients (reconnu par son e-mail s’il y est déjà) et ses achats en ligne s’affichent sur sa fiche.', items: ['Une commande déjà importée n’est jamais comptée deux fois', 'Commandes remboursées ou annulées signalées'] },
       { title: 'Le fichier produits', text: 'Chaque modèle a son interrupteur « En ligne » et son état : à ajouter, à mettre à jour, à jour. Seuls les modèles en ligne partent dans le fichier ; les nouveaux arrivent en brouillon sur la boutique.', items: ['WooCommerce : seuls nom, prix, stock et déclinaisons sont envoyés, vos photos et descriptions restent intactes'] },
       { title: 'Rien à installer', text: 'Les échanges passent par les fichiers que votre boutique sait déjà exporter et importer. OrfèSync n’a pas d’accès à votre compte de boutique.' },
       { title: 'Module facultatif', text: 'Vous ne vendez pas en ligne ? Le module reste masqué. Il s’active dans les réglages et apparaît alors dans le menu Ventes.' },
@@ -358,7 +366,7 @@ export const FEATURE_PAGES: FeaturePage[] = [
     ],
     goodToKnow: 'Les formats de fichiers des plateformes peuvent changer ; OrfèSync suit ceux qu’elles publient. Sur WooCommerce, l’export standard des commandes (Statistiques) ne détaille pas les quantités par produit : un export « une ligne par article » est plus précis. L’inscription des ventes à distance au livre de police (identité, adresse de l’acheteur) et la date à retenir sont à faire valider par votre bureau de garantie et votre experte-comptable.',
     guides: ['exporter-ses-donnees', 'livre-de-police'],
-    articles: [],
+    articles: ['vendre-ses-bijoux-en-ligne', 'photographier-ses-bijoux'],
     faq: [
       ['OrfèSync se connecte-t-il à ma boutique ?', 'Non : les échanges passent par des fichiers. Vous exportez les commandes depuis votre boutique, vous importez le fichier produits préparé par OrfèSync. Rien à installer, aucun accès à votre compte.'],
       ['Que se passe-t-il si j’importe deux fois les mêmes commandes ?', 'Rien : une commande déjà importée est reconnue par son numéro et son article, et n’est jamais revendue une seconde fois.'],
@@ -406,7 +414,7 @@ export const FEATURE_PAGES: FeaturePage[] = [
     ],
     goodToKnow: 'Le format du livre de police et les mentions attendues sont fixés par la réglementation et peuvent évoluer. Le format proposé par OrfèSync est à faire valider par votre bureau de garantie : rien dans OrfèSync ne vaut validation officielle.',
     guides: ['livre-de-police', 'acheter-vieux-bijoux'],
-    articles: ['tenir-son-livre-de-police'],
+    articles: ['livre-de-police-bijoutier', 'poincon-de-maitre-bureau-de-garantie', 'achat-or-particulier-bijoutier'],
     faq: [
       ['Le livre de police d’OrfèSync est-il accepté par l’administration ?', 'Nous ne pouvons pas l’affirmer à la place de l’administration. Le format est conçu pour reprendre les informations habituellement demandées et doit être validé par votre bureau de garantie.'],
       ['Puis-je supprimer une ligne ?', 'Non. Vous corrigez par une contre-écriture : la ligne d’origine et sa correction restent visibles.'],
@@ -451,7 +459,7 @@ export const FEATURE_PAGES: FeaturePage[] = [
     ],
     goodToKnow: 'OrfèSync prépare vos montants et vos documents ; il ne remplace pas votre experte-comptable ni les sources officielles. Seuils, taux et calendriers changent : ils sont datés dans l’app et à vérifier.',
     guides: ['faire-une-facture', 'declarer-urssaf'],
-    articles: [],
+    articles: ['facture-bijoux-mentions-obligatoires', 'micro-entrepreneur-createur-bijoux'],
     faq: [
       ['Gérez-vous la TVA ?', 'Oui : franchise en base (mention affichée sur vos factures) ou TVA collectée, selon votre réglage. Le choix du régime vous appartient, avec votre conseil.'],
       ['Puis-je envoyer mes factures depuis OrfèSync ?', 'Oui, par e-mail, avec un lien pour la consulter. Le lien se retire d’un clic.'],
@@ -474,10 +482,11 @@ export const FEATURE_NAV: FeatureNavItem[] = FEATURE_PAGES.map(item);
 export const featureBySlug = (slug: string) => FEATURE_PAGES.find((f) => f.slug === slug);
 
 /** Vos données : pas une fonctionnalité de la sous-navigation, mais la page vers laquelle mène le bandeau de clôture. */
-export const DATA_PAGE: FeatureNavItem = { slug: 'vos-donnees', nav: 'Vos données', short: 'Vos données', href: '/vos-donnees', pitch: 'Cloud OrfèSync, votre Drive ou votre appareil : vous choisissez.' };
+export const DATA_PAGE: FeatureNavItem = { slug: 'vos-donnees', nav: 'Vos données', short: 'Vos données', href: '/vos-donnees', pitch: 'Votre Drive, le Cloud OrfèSync ou votre appareil : vous choisissez.' };
 
-/** Fonctionnalité liée à un article du blog (maillage interne) : la première page qui le cite. */
+/** Fonctionnalité liée à un article des ressources (maillage interne). */
 export function featureForArticle(slug: string): FeatureNavItem | undefined {
-  const f = FEATURE_PAGES.find((p) => p.articles.includes(slug));
+  // D'abord la page dont c'est l'article principal (1er de la liste), sinon la première qui le cite.
+  const f = FEATURE_PAGES.find((p) => p.articles[0] === slug) ?? FEATURE_PAGES.find((p) => p.articles.includes(slug));
   return f && item(f);
 }

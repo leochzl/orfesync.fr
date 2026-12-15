@@ -2,7 +2,7 @@
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { BellRing, ClipboardList, FileText, Gem, MoreHorizontal, Plus, Store, Trash2, Wallet } from 'lucide-react';
+import { BellRing, ClipboardList, FileText, Gem, MoreHorizontal, Plus, ShoppingCart, Store, Trash2, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Client } from '@orfesync/db-local';
 import type { ConsignmentTerms } from '@orfesync/consignment';
@@ -51,6 +51,7 @@ function ClientSheet({ c }: { c: Client }) {
   const orders = useTable('orders');
   const pieces = useTable('pieces');
   const consignments = useTable('consignments');
+  const posSales = useTable('posSales');
   const [form, setForm] = useState<Partial<Client> & { ringText?: string }>(c);
   const [dirty, setDirty] = useState(false);
   const [docFilter, setDocFilter] = useState<DocFilter>('tous');
@@ -75,6 +76,8 @@ function ClientSheet({ c }: { c: Client }) {
       .filter((x) => x.l.nature === 'sale');
   }, [docs, pieces]);
   const deposits = useMemo(() => consignments.filter((x) => !x.deletedAt && x.shopId === c.id), [consignments, c.id]);
+  /** Achats en caisse ou en ligne (commandes de la boutique importées, docs/11_ESHOP.md §4). */
+  const tickets = useMemo(() => posSales.filter((x) => !x.deletedAt && x.clientId === c.id && !x.cancelledAt).sort((a, b) => b.at.localeCompare(a.at)), [posSales, c.id]);
   const b2b = form.kind === 'b2b';
 
   // « À faire » pour ce client : impayés, commandes prêtes ou en retard, devis sans réponse.
@@ -226,6 +229,22 @@ function ClientSheet({ c }: { c: Client }) {
               })}
             </CardBody>
           </Card>
+          {tickets.length > 0 && (
+            <Card>
+              <CardHeader title="Achats en ligne et en caisse" icon={<ShoppingCart />} description={`${tickets.length} achat${tickets.length > 1 ? 's' : ''} · ${money(tickets.reduce((n, t) => n + t.totalCents, 0))}`} />
+              <CardBody className="divide-y p-0">
+                {tickets.map((t) => (
+                  <div key={t.id} className="flex items-center gap-3 px-5 py-2.5 text-[14px]">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate">{t.lines.map((l) => l.label).join(', ') || 'Ticket'}</p>
+                      <p className="text-[12px] text-muted-foreground">{fmtDate(t.at, 'd MMM yyyy')} · {t.channel === 'eshop' ? `en ligne${t.externalRef ? ` n° ${t.externalRef}` : ''}` : `ticket ${t.number}`}</p>
+                    </div>
+                    <span className="shrink-0 font-mono text-[13px] tabular">{money(t.totalCents)}</span>
+                  </div>
+                ))}
+              </CardBody>
+            </Card>
+          )}
           {bought.length > 0 && (
             <Card>
               <CardHeader title="Bijoux achetés" icon={<Gem />} description={`${bought.length} ligne${bought.length > 1 ? 's' : ''}`} />

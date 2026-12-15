@@ -40,6 +40,8 @@ Boutique, contact, e-mail, SIRET / TVA intracom., **mode de rémunération** (`c
 
 ## 5. Portail boutique (`app.orfesync.fr/depot/[jeton]`)
 
+> Refonte proposée (catalogue public + page de gestion, QR d'étiquette, e-mail) : `15_CATALOGUE_DEPOT.md`.
+
 - **Sans compte** : lien secret (jeton 256 bits) envoyé par e-mail à la boutique, révocable, expire à l'échéance + 60 j.
 - Contenu publié (table `publication`, `2_ARCHITECTURE.md` §5.4) : nom de l'atelier, n° et date du dépôt, liste des pièces (photo, réf., désignation, prix public), statut déclaré. **Jamais** : coût de revient, prix d'achat, autres boutiques, clients.
 - Action : **« Vendue »** sur une pièce (date, confirmation), annulation possible 24 h. Crée un `portal_event` côté serveur ; la créatrice reçoit une notification ; l'app en fait un mouvement `sale` à la synchro.

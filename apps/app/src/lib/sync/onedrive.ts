@@ -4,7 +4,7 @@
  * Les fichiers (.orfe chiffrés) vont DIRECTEMENT du navigateur à Microsoft, dans le dossier de l'app
  * (« Applications › OrfèSync » dans OneDrive). Notre serveur ne fournit qu'un accès temporaire (~1 h).
  */
-import { makeBackend, oauthAccess, RemoteError, type RemoteFile } from './remote';
+import { makeBackend, oauthAccess, RemoteError, type PhotoIO, type RemoteFile } from './remote';
 
 type Access = { accessToken: string; expiresAt: number; email: string | null };
 const access = oauthAccess<Access>('onedrive');
@@ -62,3 +62,37 @@ export const onedriveBackend = makeBackend({
     }
   },
 });
+
+// ---------------------------------------------------------------- dossier Photos (sous-dossiers)
+/** Adresse par chemin : OneDrive crée lui-même les dossiers manquants à l'envoi. */
+const byPath = (path: string[]) => `/special/approot:/${path.map(encodeURIComponent).join('/')}`;
+
+export const onedrivePhotos: PhotoIO = {
+  async readText(path) {
+    const r = await api(`${byPath(path)}?select=id,@microsoft.graph.downloadUrl`);
+    if (r.status === 404) return null;
+    const url = ((await r.json()) as Item)['@microsoft.graph.downloadUrl'];
+    if (!url) return null;
+    const d = await fetch(url);
+    return d.ok ? d.text() : null;
+  },
+  async put(path, data, mime) {
+    const r = await api(`${byPath(path)}:/content`, { method: 'PUT', headers: { 'content-type': mime }, body: new Blob([data as BlobPart], { type: mime }) });
+    if (!r.ok) throw new RemoteError('api', `OneDrive : envoi de « ${path.at(-1)} » impossible`);
+  },
+  async remove(path) {
+    await api(byPath(path), { method: 'DELETE' });
+  },
+  async renameDir(path, to) {
+    // conflictBehavior « fail » : jamais d'écrasement si le nouveau nom est pris (erreur 409 → api() lève)
+    const r = await api(byPath(path), { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: to, '@microsoft.graph.conflictBehavior': 'fail' }) });
+    if (!r.ok) throw new RemoteError('api', `OneDrive : dossier « ${path.at(-1)} » introuvable`);
+  },
+  async removeDirIfEmpty(path) {
+    // l'app voit tout son dossier « Applications › OrfèSync » : le compte d'éléments est fiable
+    const r = await api(`${byPath(path)}?select=id,folder`);
+    if (!r.ok) return;
+    const it = (await r.json()) as { folder?: { childCount?: number } };
+    if (it.folder && it.folder.childCount === 0) await api(byPath(path), { method: 'DELETE' });
+  },
+};

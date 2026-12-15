@@ -6,7 +6,7 @@ Projet de référence (code repris) : `/Applications/MAMP/htdocs/_SOBO/orthosync
 
 ## Règles de travail
 - **Specs d'abord** : toute fonctionnalité est décrite dans `/docs` et validée par Léo avant le code.
-- Docs : `docs/1_PRD.md` → `docs/14_STAND_PARTAGE.md` (règles d’écran : `13_ERGONOMIE.md`) ; ordre de travail dans `docs/5_ROADMAP.md` (une phase = un test avec Juliette = un commit).
+- Docs : `docs/1_PRD.md` → `docs/16_SITE_CONNECTE.md` (règles d’écran : `13_ERGONOMIE.md`) ; ordre de travail dans `docs/5_ROADMAP.md` (une phase = un test avec Juliette = un commit).
 - **Aucun nom de concurrent** dans l'app, le site ou le code livré.
 - **Pas de conseil juridique ou fiscal présenté comme certain** : livre de police, seuils, taux = paramètres datés, à faire valider (bureau de garantie, experte-comptable). Jamais « conforme » sans validation.
 - **Le stock ne se saisit jamais** : il se calcule à partir du journal des mouvements (immuable ; correction = contre-mouvement). Idem livre de police (contre-écriture).
@@ -28,5 +28,9 @@ Projet de référence (code repris) : `/Applications/MAMP/htdocs/_SOBO/orthosync
 - Docs validées par Léo ; décisions par défaut et choix d'implémentation dans `docs/2_ARCHITECTURE.md` §9 (local-first sans coffre, inscription libre, séries par appareil, bucket `orfesync-public`, règle de fonte).
 - Phases 1 à 7 codées (un commit par phase) ; rien encore testé avec Juliette ni en navigateur réel (caméra, impression d'étiquettes, scène 3D).
 - Stand partagé V1 codé (`docs/14_STAND_PARTAGE.md`) : partenaires sans compte, caisse mixte, étiquettes QR provisoires, relevés, facture de commission, rapprochement bancaire ; non testé en navigateur.
+- iPhone (2026-12-14) : rail gauche + poignée à tirer, tableaux en lignes compactes, icône d'écran d'accueil, jusqu'à 10 photos par modèle (import de toutes les images, export Squarespace avec photos via `/api/p/`) ; non testé sur iPhone (`docs/13_ERGONOMIE.md` §8).
+- 2026-12-15 : photos optimisées en WebP 1500 px sur l'appareil ; acheteurs des commandes importées → fiches clients ; iPad (colonnes, formulaires en container queries) ; galerie photo iPhone (fiche modèle : photos en tête) ; site : coin photo dans la scène 3D (station 11, moment `photo` en `leave: 'hold'` comme le scan : figé en remontant, remis à zéro hors champ, 2 prises), section boutique avec photos, 3 captures iPhone réelles (`apps/web/public/captures/`, atelier fictif). Non testé sur appareil réel.
+- 2026-12-15 : page `/site-internet` (création de site relié à OrfèSync, `docs/16_SITE_CONNECTE.md`) : scène 3D épinglée, offre, synchro, éditeur « en préparation », devis par e-mail (`/api/devis`) ; encart sur l'accueil après la section boutique. API de synchro et éditeur non développés.
+- Catalogue de dépôt (2026-12-15, `docs/15_CATALOGUE_DEPOT.md`) : catalogue public `/c/`, page de gestion `/depot/`, e-mail avec logo, photos et QR, e-mail « vente déclarée » à l'atelier, photos CC0 dans la démo ; non testé en navigateur.
 - Reste ouvert : captures réelles pour le site, textes légaux « [à compléter] », clé Turnstile OrfèSync, relevé bancaire (`bankLines`), e-facture, points à faire valider (bureau de garantie, experte-comptable).
 - Secrets de `.env.local` encore partagés avec OrthoSync : toléré en dev, à régénérer avant la mise en ligne (Léo).

@@ -482,7 +482,7 @@ export function FeeSplitSelect({ fair, index }: { fair: Fair; index: number }) {
   const fee = fair.fees[index]!;
   const value = fee.mine ? 'mine' : fee.paidBy ? `paid:${fee.paidBy}` : 'shared';
   return (
-    <NativeSelect aria-label={`Répartition de « ${fee.label} »`} value={value} disabled={fair.status === 'closed'} className="h-8 w-auto max-w-40 text-[12.5px]" onChange={async (e) => {
+    <NativeSelect aria-label={`Répartition de « ${fee.label} »`} value={value} disabled={fair.status === 'closed'} className="h-8 w-auto max-w-40 text-[12.5px] pointer-coarse:h-11" onChange={async (e) => {
       const v = e.target.value;
       const next = { label: fee.label, amountCents: fee.amountCents, ...(v === 'mine' ? { mine: true } : v.startsWith('paid:') ? { paidBy: v.slice(5) } : {}) };
       await db().update('fairs', fair.id, { fees: fair.fees.map((x, i) => (i === index ? next : x)) }).catch(fail);

@@ -29,6 +29,21 @@ export interface RemoteIO {
   moveToFolder(files: RemoteFile[], folder: string): Promise<void>;
 }
 
+/**
+ * Fichiers rangés en sous-dossiers du dossier de l'app (dossier « Photos », docs/2_ARCHITECTURE.md §5.3).
+ * `path` = segments sous le dossier OrfèSync, nom du fichier compris : ['Photos', 'Bague Lune', 'bague-lune-1.jpg'].
+ * Les dossiers manquants sont créés à l'envoi.
+ */
+export interface PhotoIO {
+  readText(path: string[]): Promise<string | null>;
+  put(path: string[], data: Uint8Array, mime: string): Promise<void>;
+  remove(path: string[]): Promise<void>;
+  /** Renomme le dossier `path` (son contenu suit). Échoue si l'ancien manque ou si le nouveau nom est pris. */
+  renameDir(path: string[], to: string): Promise<void>;
+  /** Supprime le dossier `path` s'il est vide ; ne fait rien s'il contient encore quelque chose ou n'existe pas. */
+  removeDirIfEmpty(path: string[]): Promise<void>;
+}
+
 export function makeBackend(io: RemoteIO): SyncBackend {
   const find = async (name: string) => (await io.list()).find((f) => f.name === name);
   return {

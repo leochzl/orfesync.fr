@@ -34,7 +34,7 @@ import { markSent } from './invoices';
 import { DEMO_BLOCKED, isDemo } from '@/lib/demo/mode';
 import { workshopName } from './workshop';
 
-export type MailTemplate = 'invoice' | 'receipt' | 'reminder' | 'order' | 'consignment' | 'consignment_reminder' | 'consignment_statement' | 'stand_statement' | 'certificate';
+export type MailTemplate = 'invoice' | 'receipt' | 'reminder' | 'order' | 'consignment' | 'consignment_catalog' | 'consignment_reminder' | 'consignment_statement' | 'stand_statement' | 'certificate';
 export interface MailBrand { name: string; accent?: string; poweredBy?: boolean }
 export interface MailPayload {
   template: MailTemplate;
@@ -48,6 +48,8 @@ export interface MailPayload {
   brand?: MailBrand;
   replyTo?: string;
   link?: { label: string; url: string };
+  /** Catalogue de dépôt (docs/15_CATALOGUE_DEPOT.md §7.3) : logo et photos publiés (adresses /api/p/…), lien de gestion. */
+  catalog?: { logoUrl?: string; gallery: string[]; manageUrl?: string };
   attachment?: { filename: string; contentBase64: string };
   ref?: { table: 'invoices' | 'posSales' | 'orders'; id: string };
 }
@@ -80,6 +82,8 @@ async function post(payload: MailPayload): Promise<void> {
   if (r.ok) return;
   const msg = ((await r.json().catch(() => ({}))) as { error?: string }).error ?? `Envoi refusé (${r.status})`;
   if (r.status >= 400 && r.status < 500 && r.status !== 401 && r.status !== 429) throw new PermanentError(msg);
+  // Catalogue déjà envoyé à l'instant : on prévient tout de suite au lieu de remettre en file.
+  if (r.status === 429 && payload.template === 'consignment_catalog') throw new PermanentError(msg);
   throw new Error(msg);
 }
 

@@ -71,7 +71,13 @@ export interface Workshop extends BaseRecord {
   /** Cours saisis à la main (repli quand aucun fournisseur n'est branché), centimes / g de fin. */
   manualPrices?: Partial<Record<'au' | 'ag' | 'pt' | 'pd', { pricePerGramCents: Cents; date: IsoDate }>>;
   /** Identité visuelle des documents (docs/9_PROPAGATION.md §3) : logo (blob local, PNG/JPEG), couleur d'accent (#rrggbb). */
+  /** E-mail à chaque vente indiquée par une boutique sur la page de gestion d'un dépôt (docs/15_CATALOGUE_DEPOT.md §5.1). Défaut : oui. */
+  notifyPortalSales?: boolean;
+  /** Atelier d'exemple : version du remplissage (mode démonstration), pour le refaire quand il évolue. */
+  demoVersion?: number;
   branding?: { logoBlobId?: Id; accent?: string; /** « Édité avec OrfèSync » en pied de document et d'e-mail. Défaut : affiché. */ poweredBy?: boolean };
+  /** Copie lisible des photos de modèles et de pièces dans le stockage en ligne choisi (dossier « Photos », un sous-dossier par modèle). */
+  photoFolder?: boolean;
   /** Banque du compte pro (identifiant de guide d'export du relevé, docs/12_RELEVE_BANCAIRE.md). */
   bank?: string;
   /** Prénom de la personne qui tient l'atelier (accueil « Bonjour, Jeanne »). */
@@ -345,6 +351,14 @@ export interface ConsignmentRecord extends BaseRecord {
   portalEventIds?: Id[];
   /** Dernière consultation du portail par la boutique. */
   portalViewedAt?: IsoDateTime;
+  /** Catalogue public du dépôt (docs/15_CATALOGUE_DEPOT.md) : lien actif, dernière consultation. */
+  catalogUrl?: string;
+  catalogViewedAt?: IsoDateTime;
+  /** Dernier envoi du catalogue à la boutique (anti-doublon). */
+  catalogSentAt?: IsoDateTime;
+  catalogSentTo?: string;
+  /** Poids indicatif affiché sur le catalogue (défaut : masqué). */
+  catalogShowWeight?: boolean;
   /** Retour : références scannées absentes du dépôt, date de validation. */
   unexpectedRefs?: string[];
   returnedAt?: IsoDateTime;
@@ -435,6 +449,8 @@ export interface PosSale extends BaseRecord {
   channel?: 'pos' | 'eshop';
   externalRef?: string;
   buyerName?: string;
+  /** Fiche client de l'acheteur (vente en ligne : créée ou retrouvée à l'import, docs/11_ESHOP.md §4). */
+  clientId?: Id;
   /** Clés des lignes de commande importées (doublons d'un réimport). */
   externalKeys?: string[];
   /**

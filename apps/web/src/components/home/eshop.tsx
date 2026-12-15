@@ -9,13 +9,35 @@ import { DEMO } from '@/demo-atelier';
 const E = DEMO.eshop;
 /** Ce qui change d'une plateforme à l'autre (docs/11_ESHOP.md) : le fichier des commandes et ce qui repart vers la boutique. */
 const PLATFORMS = {
-  WooCommerce: { file: 'commandes-woocommerce.csv', back: 'Fichier produits', hint: 'à importer dans Produits → Importer' },
-  Squarespace: { file: 'commandes-squarespace.csv', back: 'Fichier produits', hint: 'à importer dans Commerce → Produits' },
-  Shopify: { file: 'orders_export.csv', back: 'Fichier produits', hint: 'à importer dans Produits → Importer' },
-  Etsy: { file: 'commandes-etsy.csv', back: 'Quantités à reporter', hint: 'annonce par annonce' },
+  Squarespace: { file: 'commandes-squarespace.csv', back: 'Fichier produits', hint: 'à importer dans Commerce → Produits', photos: 'les photos partent avec les nouveaux produits' },
+  Shopify: { file: 'orders_export.csv', back: 'Fichier produits', hint: 'à importer dans Produits → Importer', photos: 'les photos se téléchargent depuis la fiche' },
+  WooCommerce: { file: 'commandes-woocommerce.csv', back: 'Fichier produits', hint: 'à importer dans Produits → Importer', photos: 'les photos se téléchargent depuis la fiche' },
+  Etsy: { file: 'commandes-etsy.csv', back: 'Quantités à reporter', hint: 'annonce par annonce', photos: 'les photos se téléchargent depuis la fiche' },
 } as const;
 type Platform = keyof typeof PLATFORMS;
-const EFFECTS = ['stock', 'recettes', 'livre de police'];
+const EFFECTS = ['stock', 'recettes', 'livre de police', 'cliente'];
+
+/** Photo de la bague « Lices » (mêmes 4 angles que la scène 3D) : vignettes du fichier produits. */
+function RingPhoto({ angle }: { angle: number }) {
+  const [rx, ry, rot, r] = ([[13, 13, 0, 1], [13, 7.5, -20, 1], [12, 11, 0, 1], [20, 10, 10, 1.5]] as const)[angle % 4]!;
+  const top = angle % 4 === 2 ? 22 : 24 - ry;
+  return (
+    <svg viewBox="0 0 48 48" className="size-full" aria-hidden>
+      <defs>
+        <linearGradient id={`rp-bg-${angle}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#f7f1ea" /><stop offset="1" stopColor="#e6d8c6" /></linearGradient>
+        <linearGradient id={`rp-ag-${angle}`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#f4f5f7" /><stop offset=".5" stopColor="#b9bec6" /><stop offset="1" stopColor="#9aa0a8" /></linearGradient>
+      </defs>
+      <rect width="48" height="48" fill={`url(#rp-bg-${angle})`} />
+      {angle % 4 !== 2 && <ellipse cx="24" cy={24 + ry + 2} rx={rx} ry="2.4" fill="#5a1820" opacity=".14" />}
+      <g transform={`rotate(${rot} 24 24)`}>
+        <ellipse cx="24" cy="24" rx={rx} ry={ry} fill="none" stroke={`url(#rp-ag-${angle})`} strokeWidth={2.8 * r} />
+        <circle cx="24" cy={top} r={3.6 * r} fill="#c9ced6" />
+        <circle cx="24" cy={top} r={3 * r} fill="#8a2a35" />
+        <circle cx={23 - r} cy={top - r} r={0.9 * r} fill="#fff" opacity=".8" />
+      </g>
+    </svg>
+  );
+}
 
 /**
  * « Vendu en ligne, sorti du stock » : l'export des commandes d'une boutique en ligne entre dans OrfèSync,
@@ -54,11 +76,12 @@ export function Eshop() {
           Vendu en ligne, <span className="relative text-garnet-600">sorti du stock.<Draw className="absolute -bottom-2 left-0 h-3 w-full text-gold" d="M2 6 C 50 2, 120 9, 198 3" /></span>
         </h2>
         <p className="mt-8 text-[18px] leading-relaxed text-ink/70">
-          Vous vendez aussi sur WooCommerce, Shopify, Squarespace ou Etsy ? Importez l’export de vos commandes : chaque vente sort la bonne pièce de votre stock,
-          compte dans vos recettes et s’inscrit au livre de police. Dans l’autre sens, OrfèSync prépare le fichier produits à renvoyer à votre boutique.
+          Vous vendez aussi sur Squarespace, Shopify, WooCommerce ou Etsy ? Importez l’export de vos commandes : chaque vente sort la bonne pièce de votre stock,
+          compte dans vos recettes, s’inscrit au livre de police et range l’acheteuse dans vos clientes. Dans l’autre sens, OrfèSync prépare le fichier produits
+          à renvoyer à votre boutique : prix, pièces disponibles et, pour Squarespace, les photos prises au téléphone.
         </p>
         <ul className="mt-7 border-t border-dashed border-garnet-400/60">
-          {['Catalogue repris depuis l’export de votre boutique, déclinaisons comprises', 'Une commande déjà importée n’est jamais comptée deux fois', 'Par fichiers : rien à installer, aucun accès à votre boutique'].map((p) => (
+          {['Catalogue repris depuis votre boutique, déclinaisons et photos comprises', 'Commandes importées : stock, recettes, livre de police et fiche cliente', 'Une commande déjà importée n’est jamais comptée deux fois', 'Par fichiers : rien à installer, aucun accès à votre boutique'].map((p) => (
             <li key={p} className="flex gap-3 border-b border-dashed border-garnet-400/60 py-3 text-[15px]"><Check className="mt-0.5 size-4 shrink-0 text-garnet-600" strokeWidth={1.75} />{p}</li>
           ))}
         </ul>
@@ -90,7 +113,7 @@ export function Eshop() {
                   <span className="font-mono text-[12.5px] text-muted">{s.n}</span>
                   <span className="min-w-0 leading-snug"><span className="block truncate text-[14.5px] font-medium">{s.what}</span><span className="block text-[12.5px] text-muted">{s.who} · ticket en ligne</span></span>
                   <span className="text-right font-mono text-[12.5px] max-sm:hidden">{s.price}</span>
-                  <span className="flex gap-1">
+                  <span className="flex max-w-[15rem] flex-wrap justify-end gap-1">
                     {EFFECTS.map((e) => (
                       <span key={e} className="es-tick inline-flex items-center gap-1 bg-[#ecf7ef] px-1.5 py-0.5 text-[11px] whitespace-nowrap text-[#2f7a49]"><Check className="size-3" strokeWidth={2.5} />{e}</span>
                     ))}
@@ -104,6 +127,14 @@ export function Eshop() {
             <div>
               <p className="font-mono text-[11px] tracking-wider text-muted uppercase">2 · OrfèSync → {platform}</p>
               <p className="mt-1 text-[14.5px]"><span className="font-medium">{E.toSend} modèles à mettre à jour</span> <span className="text-muted">· prix et pièces disponibles, {P.hint}</span></p>
+              <div className="mt-2.5 flex items-center gap-2.5">
+                <span className="flex gap-1">
+                  {[0, 1, 2, 3].map((a) => (
+                    <span key={a} className={`size-9 overflow-hidden rounded-[4px] ring-1 ring-garnet-200 ${a === 0 ? 'ring-2 ring-garnet-600' : ''}`}><RingPhoto angle={a} /></span>
+                  ))}
+                </span>
+                <span key={platform} className="animate-[fade-in_.4s_ease-out] text-[12.5px] leading-snug text-muted">Bague « Lices » · 4 photos<br />{P.photos}</span>
+              </div>
             </div>
             <span className="inline-flex h-9 items-center bg-garnet-600 px-3.5 font-mono text-[12px] whitespace-nowrap text-white">{P.back} ↓</span>
           </div>

@@ -271,7 +271,7 @@ function ModelsPage() {
                 <thead className="border-b text-left text-[12px] text-muted-foreground">
                   <tr>
                     <th className="w-10 py-2 pl-4">
-                      <input ref={headBox} type="checkbox" aria-label="Tout sélectionner" className="size-4 accent-[var(--primary)] pointer-coarse:size-5" checked={allPicked} onChange={() => setSelected(allPicked ? new Set() : new Set(rows.map((r) => r.m.id)))} />
+                      <label className="flex shrink-0 cursor-pointer pointer-coarse:-m-3 pointer-coarse:p-3"><input ref={headBox} type="checkbox" aria-label="Tout sélectionner" className="size-4 accent-[var(--primary)] pointer-coarse:size-5" checked={allPicked} onChange={() => setSelected(allPicked ? new Set() : new Set(rows.map((r) => r.m.id)))} /></label>
                     </th>
                     <th className="w-12 py-2 pl-2"><span className="sr-only">Photo</span></th>
                     {sortHead('nom', 'Modèle')}
@@ -286,7 +286,7 @@ function ModelsPage() {
                   {rows.map((r) => (
                     <tr key={r.m.id} className={cn('cursor-pointer hover:bg-muted/50', r.m.archived && 'text-muted-foreground', selected.has(r.m.id) && 'bg-primary-soft/40')} onClick={() => open(r.m.id)}>
                       <td className="py-1.5 pl-4" onClick={(e) => e.stopPropagation()}>
-                        <input type="checkbox" aria-label={`Sélectionner ${r.m.name}`} className="size-4 accent-[var(--primary)] pointer-coarse:size-5" checked={selected.has(r.m.id)} onChange={() => toggle(r.m.id)} />
+                        <label className="flex shrink-0 cursor-pointer pointer-coarse:-m-3 pointer-coarse:p-3"><input type="checkbox" aria-label={`Sélectionner ${r.m.name}`} className="size-4 accent-[var(--primary)] pointer-coarse:size-5" checked={selected.has(r.m.id)} onChange={() => toggle(r.m.id)} /></label>
                       </td>
                       <td className="py-1.5 pl-2"><Thumb id={r.m.photoBlobIds[0]} className="size-10" /></td>
                       <td className="px-3 py-2">

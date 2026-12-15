@@ -50,7 +50,7 @@ export function AssayTab() {
           <EmptyState icon={<Stamp />} title="Aucun envoi" description="Préparez un envoi avec les pièces de l’atelier à poinçonner." />
         ) : (
           <>
-          <div className="flex flex-wrap items-center gap-2 border-t px-5 py-3">
+          <div className="flex flex-wrap items-center gap-2 border-t px-3 py-3 sm:px-5">
             <FilterChips label="Envois" value={statut} onChange={setStatut} options={[
               { value: 'tout', label: 'Tous', count: counts.tout },
               { value: 'en-cours', label: 'À la garantie', count: counts['en-cours'], tone: 'primary' },
@@ -61,7 +61,27 @@ export function AssayTab() {
           {shown.length === 0 ? (
             <EmptyState title="Rien dans ce filtre" action={<Button size="sm" variant="outline" onClick={() => { setStatut('tout'); setQ(''); }}>Effacer les filtres</Button>} />
           ) : (
-          <div className="overflow-x-auto border-t">
+          <>
+          {/* Téléphone : lignes compactes */}
+          <ul className="divide-y border-t md:hidden">
+            {shown.map((s) => (
+              <li key={s.id} className="px-4 py-2.5">
+                <div className="flex items-start gap-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium"><span className="font-mono">{s.number}</span> <span className="font-normal text-muted-foreground">· {fmtDate(s.sentAt, 'dd/MM/yyyy')}</span></p>
+                    <p className="text-[12.5px] text-muted-foreground [overflow-wrap:anywhere]">{s.pieceIds.length} pièce{s.pieceIds.length > 1 ? 's' : ''} : <span className="font-mono">{s.pieceIds.map((id) => pieces.get(id)?.ref ?? '?').join(', ')}</span></p>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    {s.status === 'received' ? <StatusPill tone="success">Reçu le {fmtDate(s.receivedAt, 'dd/MM')}</StatusPill> : <StatusPill tone="warning">À la garantie</StatusPill>}
+                    {s.feesCents ? <p className="mt-1 font-mono text-[12.5px] tabular-nums">{money(s.feesCents)}</p> : null}
+                  </div>
+                </div>
+                {s.status === 'sent' && <Button size="sm" variant="outline" className="mt-2 w-full" onClick={() => setReceiving(s)}><PackageCheck /> Réceptionner</Button>}
+              </li>
+            ))}
+          </ul>
+          {/* iPad et ordinateur : tableau */}
+          <div className="hidden overflow-x-auto border-t md:block">
             <table className="w-full min-w-[600px] text-[13.5px]">
               <thead className="border-b text-left text-[12px] text-muted-foreground">
                 <tr><th className="px-5 py-2 font-medium">N°</th><th className="px-3 py-2 font-medium">Envoyé le</th><th className="px-3 py-2 font-medium">Pièces</th><th className="px-3 py-2 font-medium">Statut</th><th className="px-3 py-2 text-right font-medium">Frais</th><th className="px-5 py-2" /></tr>
@@ -80,8 +100,9 @@ export function AssayTab() {
               </tbody>
             </table>
           </div>
+          </>
           )}
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t px-5 py-2 text-[12.5px] text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t px-4 py-2 text-[12.5px] sm:px-5 text-muted-foreground">
             <span>{shown.length} envoi{shown.length > 1 ? 's' : ''} · {pieceCount} pièce{pieceCount > 1 ? 's' : ''}</span>
             {fees > 0 && <span className="ml-auto">Frais <span className="font-mono text-foreground">{money(fees)}</span></span>}
           </div>

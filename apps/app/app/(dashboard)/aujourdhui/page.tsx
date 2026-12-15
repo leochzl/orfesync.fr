@@ -286,7 +286,7 @@ function Today() {
       </nav>
 
       {/* Repères du mois */}
-      <section aria-label={`Repères de ${MONTHS[Number(month.slice(5, 7)) - 1]}`} className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <section aria-label={`Repères de ${MONTHS[Number(month.slice(5, 7)) - 1]}`} className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Kpi label={`Encaissé en ${MONTHS[Number(month.slice(5, 7)) - 1]}`} value={moneyRound(kpi.cash)} hint={kpi.cashPrev ? `${MONTHS[Number(prevMonth.slice(5, 7)) - 1]} entier : ${moneyRound(kpi.cashPrev)}` : undefined} delta={kpi.cashPrevToDate && kpi.cash ? Math.round(((kpi.cash - kpi.cashPrevToDate) / kpi.cashPrevToDate) * 100) : undefined} href="/compta" />
         <Kpi label="Pièces vendues ce mois" value={String(kpi.soldThisMonth)} href="/pieces?statut=sold" />
         <Kpi label="Pièces à l’atelier" value={String(kpi.atWorkshop)} hint="prêtes à vendre ou réservées" href="/pieces?statut=workshop" />

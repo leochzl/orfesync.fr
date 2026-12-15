@@ -31,7 +31,7 @@ export default function Page() {
       <p>Les vitrines publiées sur orfesync.fr/a/… sont éditées par les ateliers qui les publient, responsables de leur contenu.</p>
 
       <H>Contenus d’information</H>
-      <p>Les guides du <Link href="/aide">centre d’aide</Link> et les articles du <Link href="/blog">blog</Link> sont fournis à titre informatif. Ils ne constituent ni un conseil juridique, fiscal ou comptable, et ne remplacent pas l’avis d’un professionnel ou de l’administration (bureau de garantie, URSSAF). Les règles citées évoluent : vérifiez-les auprès des sources officielles.</p>
+      <p>Les guides du <Link href="/aide">centre d’aide</Link> et les articles des <Link href="/ressources">ressources</Link> sont fournis à titre informatif. Ils ne constituent ni un conseil juridique, fiscal ou comptable, et ne remplacent pas l’avis d’un professionnel ou de l’administration (bureau de garantie, URSSAF). Les règles citées évoluent : vérifiez-les auprès des sources officielles.</p>
 
       <H>Données personnelles et cookies</H>
       <p>Le traitement de vos données personnelles est décrit dans notre <Link href="/confidentialite">politique de confidentialité</Link>. Le site n’utilise aucun cookie publicitaire ni traceur tiers ; la mesure d’audience est réalisée sans cookie.</p>

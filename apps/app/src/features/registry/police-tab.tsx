@@ -94,19 +94,57 @@ export function PoliceTab() {
   };
 
   const table = (readOnly: boolean) => (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[960px] text-[13px]">
+    <>
+    {/* Téléphone : lignes compactes (l'impression et l'iPad gardent le tableau complet) */}
+    <ul className="divide-y md:hidden print:hidden">
+      {filtered.map((e) => {
+        const cancelled = reversed.has(e.id);
+        return (
+          <li key={e.id} className={cn('px-4 py-2.5 text-[13px]', cancelled && 'text-muted-foreground', e.reverses && 'bg-warning-soft/40')}>
+            <div className="flex items-start gap-3">
+              <div className="min-w-0 flex-1">
+                <p className="font-mono text-[12px] tabular-nums text-muted-foreground">{entryNumber(e)} · {fmtDate(e.at, 'dd/MM/yyyy HH:mm')}</p>
+                <p className="font-medium">{e.direction === 'in' ? 'Entrée' : 'Sortie'} · {NATURE_LABELS[e.nature]}</p>
+                <p className={cn('[overflow-wrap:anywhere]', cancelled && 'line-through decoration-foreground/30')}>{e.designation}</p>
+              </div>
+              <div className="shrink-0 text-right">
+                <p className="font-mono tabular-nums">{formatGrams(e.weightMg)}</p>
+                <p className="text-[12px] text-muted-foreground">{finenessLabel(e.metal, e.fineness)}</p>
+                {e.priceCents !== undefined && <p className="font-mono text-[12px] tabular-nums">{money(e.priceCents)}</p>}
+              </div>
+            </div>
+            <p className="mt-0.5 text-[12.5px] text-muted-foreground [overflow-wrap:anywhere]">
+              {e.counterparty.name}
+              {e.counterparty.idDocument && <> · pièce n° <span className="font-mono">{e.counterparty.idDocument.number}</span></>}
+              {e.payment && <> · {PAYMENT_LABELS[e.payment]}</>}
+              {e.docRef && <> · <span className="font-mono">{e.docRef}</span></>}
+            </p>
+            {e.hallmarks && <p className="text-[12px] text-muted-foreground">Poinçons : {e.hallmarks}</p>}
+            {(e.reverses || cancelled || (!readOnly && !e.reverses && !cancelled)) && (
+              <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                {e.reverses && <StatusPill tone="warning">Annule {numberById.get(e.reverses) ?? 'une écriture'}</StatusPill>}
+                {cancelled && <StatusPill>Annulée</StatusPill>}
+                {!readOnly && !e.reverses && !cancelled && <Button size="sm" variant="ghost" className="-mr-2 ml-auto" title="Contre-écriture" onClick={() => setTarget(e)}><Undo2 /> Annuler</Button>}
+              </div>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+    {/* iPad, ordinateur et impression : tableau. iPad (< xl) : date sous le n°, sens avec la nature, document sous le prix, pour tenir sans défilement. Impression et grand écran : toutes les colonnes. */}
+    <div className="hidden overflow-x-auto md:block print:block">
+      <table className="w-full text-[13px] xl:min-w-[960px] print:min-w-[960px]">
         <thead className="border-b text-left text-[11.5px] text-muted-foreground">
           <tr>
             <th className="px-4 py-2 font-medium">N°</th>
-            <th className="px-2 py-2 font-medium">Date</th>
-            <th className="px-2 py-2 font-medium">Sens</th>
+            <th className="hidden xl:table-cell print:table-cell px-2 py-2 font-medium">Date</th>
+            <th className="hidden xl:table-cell print:table-cell px-2 py-2 font-medium">Sens</th>
             <th className="px-2 py-2 font-medium">Nature / désignation</th>
             <th className="px-2 py-2 font-medium">Métal</th>
             <th className="px-2 py-2 text-right font-medium">Poids</th>
             <th className="px-2 py-2 font-medium">Contrepartie</th>
             <th className="px-2 py-2 text-right font-medium">Prix</th>
-            <th className="px-2 py-2 font-medium">Document</th>
+            <th className="hidden xl:table-cell print:table-cell px-2 py-2 font-medium">Document</th>
             {!readOnly && <th className="px-4 py-2" />}
           </tr>
         </thead>
@@ -115,11 +153,11 @@ export function PoliceTab() {
             const cancelled = reversed.has(e.id);
             return (
               <tr key={e.id} className={cn('align-top', cancelled && 'text-muted-foreground', e.reverses && 'bg-warning-soft/40')}>
-                <td className="whitespace-nowrap px-4 py-2 font-mono">{entryNumber(e)}</td>
-                <td className="whitespace-nowrap px-2 py-2 font-mono tabular-nums">{fmtDate(e.at, 'dd/MM/yyyy HH:mm')}</td>
-                <td className="px-2 py-2">{e.direction === 'in' ? 'Entrée' : 'Sortie'}</td>
+                <td className="whitespace-nowrap px-4 py-2 font-mono">{entryNumber(e)}<span className="xl:hidden print:hidden block text-[12px] tabular-nums text-muted-foreground">{fmtDate(e.at, 'dd/MM/yyyy HH:mm')}</span></td>
+                <td className="hidden xl:table-cell print:table-cell whitespace-nowrap px-2 py-2 font-mono tabular-nums">{fmtDate(e.at, 'dd/MM/yyyy HH:mm')}</td>
+                <td className="hidden xl:table-cell print:table-cell px-2 py-2">{e.direction === 'in' ? 'Entrée' : 'Sortie'}</td>
                 <td className="px-2 py-2">
-                  <p className="font-medium">{NATURE_LABELS[e.nature]}</p>
+                  <p className="font-medium"><span className="xl:hidden print:hidden">{e.direction === 'in' ? 'Entrée' : 'Sortie'} · </span>{NATURE_LABELS[e.nature]}</p>
                   <p className={cn(cancelled && 'line-through decoration-foreground/30')}>{e.designation}</p>
                   {e.hallmarks && <p className="text-[12px] text-muted-foreground">Poinçons : {e.hallmarks}</p>}
                   {e.reverses && <StatusPill tone="warning" className="mt-0.5">Annule {numberById.get(e.reverses) ?? 'une écriture'}</StatusPill>}
@@ -132,11 +170,11 @@ export function PoliceTab() {
                   {e.counterparty.address && <p className="text-[12px] text-muted-foreground">{e.counterparty.address}</p>}
                   {e.counterparty.idDocument && <p className="text-[12px] text-muted-foreground">Pièce n° <span className="font-mono">{e.counterparty.idDocument.number}</span></p>}
                 </td>
-                <td className="whitespace-nowrap px-2 py-2 text-right font-mono tabular-nums">{e.priceCents !== undefined ? money(e.priceCents) : ''}{e.payment && <p className="font-sans text-[12px] text-muted-foreground">{PAYMENT_LABELS[e.payment]}</p>}</td>
-                <td className="whitespace-nowrap px-2 py-2 font-mono text-[12px]">{e.docRef ?? ''}</td>
+                <td className="whitespace-nowrap px-2 py-2 text-right font-mono tabular-nums">{e.priceCents !== undefined ? money(e.priceCents) : ''}{e.payment && <p className="font-sans text-[12px] text-muted-foreground">{PAYMENT_LABELS[e.payment]}</p>}{e.docRef && <p className="xl:hidden print:hidden text-[12px] text-muted-foreground">{e.docRef}</p>}</td>
+                <td className="hidden xl:table-cell print:table-cell whitespace-nowrap px-2 py-2 font-mono text-[12px]">{e.docRef ?? ''}</td>
                 {!readOnly && (
-                  <td className="px-4 py-2 text-right">
-                    {!e.reverses && !cancelled && <Button size="sm" variant="ghost" title="Contre-écriture" onClick={() => setTarget(e)}><Undo2 /> Annuler</Button>}
+                  <td className="px-2 py-2 text-right xl:px-4">
+                    {!e.reverses && !cancelled && <Button size="sm" variant="ghost" title="Contre-écriture" aria-label="Annuler (contre-écriture)" onClick={() => setTarget(e)}><Undo2 /><span className="hidden xl:inline">Annuler</span></Button>}
                   </td>
                 )}
               </tr>
@@ -145,6 +183,7 @@ export function PoliceTab() {
         </tbody>
       </table>
     </div>
+    </>
   );
 
   const header = (
@@ -171,7 +210,7 @@ export function PoliceTab() {
       </Card>
 
       {totals.length > 0 && (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {totals.map(([m, t]) => (
             <Card key={m} className="p-4 text-[13px]">
               <p className="font-medium">{METAL_LABELS[m as Metal]}</p>
@@ -194,7 +233,7 @@ export function PoliceTab() {
             <Button size="sm" variant="outline" onClick={() => setControl(true)} disabled={!entries.length}><Maximize2 /> Mode contrôle</Button>
           </div>} />
         {entries.length > 0 && (
-          <div className="no-print grid gap-3 border-t px-5 py-3">
+          <div className="no-print grid gap-3 border-t px-3 py-3 sm:px-5">
             <div className="flex flex-wrap items-center gap-2">
               <FilterChips label="Sens" value={sens} onChange={setSens} options={[
                 { value: 'tout', label: 'Tout', count: scoped.length },
@@ -236,12 +275,12 @@ export function PoliceTab() {
 
       {control && (
         <div className="fixed inset-0 z-[70] flex flex-col bg-surface">
-          <div className="flex items-center justify-between gap-3 border-b px-5 py-3">
-            <p className="display text-[20px]">Livre de police — consultation</p>
+          <div className="flex items-center justify-between gap-3 border-b px-4 py-3 sm:px-5">
+            <p className="display min-w-0 text-[20px]">Livre de police — consultation</p>
             <Button variant="ghost" onClick={() => setControl(false)}><X /> Quitter</Button>
           </div>
-          <div className="min-h-0 flex-1 overflow-auto p-5">
-            <div className="mb-4">{header}</div>
+          <div className="min-h-0 flex-1 overflow-auto p-5 max-md:px-0">
+            <div className="mb-4 max-md:px-4">{header}</div>
             {table(true)}
           </div>
         </div>

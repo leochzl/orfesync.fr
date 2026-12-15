@@ -249,7 +249,7 @@ function MaterialsPage() {
                     <th className="px-3 py-2 text-right font-medium">Tous emplacements</th>
                     {isMetal && <th className="px-3 py-2 text-right font-medium">Poids fin</th>}
                     {isMetal && <th className="px-3 py-2 text-right font-medium">Valeur au cours</th>}
-                    <th className="px-5 py-2 text-right font-medium">Dernier mouvement</th>
+                    <th className={cn('px-5 py-2 text-right font-medium', isMetal && 'hidden lg:table-cell')}>Dernier mouvement</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y">
@@ -261,13 +261,14 @@ function MaterialsPage() {
                           {isMetal && <MetalBadge metal={r.m.metal} fineness={r.m.fineness} />}
                           {pills(r)}
                         </div>
+                        {isMetal && <p className="mt-0.5 text-[12px] text-muted-foreground lg:hidden">Dernier mouvement : {lastCell(r)}</p>}
                       </td>
                       {isMetal && <td className="hidden px-3 py-2.5 text-muted-foreground lg:table-cell">{r.m.form ? FORM_LABEL[r.m.form] : '—'}{r.m.dimensions ? ` · ${r.m.dimensions}` : ''}</td>}
                       <td className={cn('whitespace-nowrap px-3 py-2.5 text-right font-mono tabular-nums', (r.workshop.qty < 0 || r.alert) && 'text-danger')}>{formatQty(r.m.unit, r.workshop.qty)}</td>
                       <td className="whitespace-nowrap px-3 py-2.5 text-right font-mono tabular-nums text-muted-foreground">{formatQty(r.m.unit, r.total.qty)}</td>
                       {isMetal && <td className="whitespace-nowrap px-3 py-2.5 text-right font-mono tabular-nums">{r.m.fineness ? formatGrams(r.fineMg) : '—'}</td>}
                       {isMetal && <td className="whitespace-nowrap px-3 py-2.5 text-right font-mono tabular-nums">{r.valueCents ? money(r.valueCents) : '—'}</td>}
-                      <td className="whitespace-nowrap px-5 py-2.5 text-right text-[12.5px]">{lastCell(r)}</td>
+                      <td className={cn('whitespace-nowrap px-5 py-2.5 text-right text-[12.5px]', isMetal && 'hidden lg:table-cell')}>{lastCell(r)}</td>
                     </tr>
                   ))}
                 </tbody>

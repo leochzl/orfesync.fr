@@ -7,6 +7,7 @@ import { useData } from '@/lib/data';
 import { journal } from '@/lib/domain/journal';
 import { registryEntries } from '@/lib/domain/registry';
 import { seedDemo } from '@/lib/demo/seed';
+import { DEMO_VERSION } from '@/lib/demo/mode';
 
 const NOW = new Date('2026-12-09T09:00:00Z');
 let store: LocalStore;
@@ -22,6 +23,7 @@ describe('atelier d’exemple', () => {
     const w = store.get('workshop', 'workshop')!;
     expect(w.nomCommercial).toBe('Atelier des Lices');
     expect(w.onboardedAt).toBeTruthy();
+    expect(w.demoVersion).toBe(DEMO_VERSION);
     expect(w.preciousMetals).toBe(true);
     expect(Math.abs(Date.now() - new Date().getTime())).toBeLessThan(1000);
     expect(Date.now()).toBeGreaterThan(Date.parse('2026-01-01'));

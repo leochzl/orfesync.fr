@@ -20,6 +20,7 @@ import { PLATFORM_GUIDE, readEshopCatalog } from './eshop';
 import { cn } from '@/lib/utils';
 import { downloadGrid, downloadTemplate } from './export';
 import { ENTITY_ROUTE, useImportWizard, type StartMode } from './store';
+import { exitDemo, useDemo } from '@/features/demo/demo';
 
 type Step = 'source' | 'sheet' | 'mapping' | 'preview' | 'done';
 const STEPS: { id: Step; label: string }[] = [
@@ -46,9 +47,22 @@ export function ImportWizard() {
   return (
     <Dialog open={open} onOpenChange={(o) => !o && close()}>
       <DialogContent wide className="sm:max-w-5xl" title={entity ? `Importer : ${ENTITIES[entity].plural.toLowerCase()}` : 'Importer depuis Excel'} description="Votre fichier reste sur cet appareil : rien n’est envoyé avant que vous validiez.">
+        <DemoImportNotice />
         <Wizard key={session} />
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** En démonstration, un import reste dans l'atelier fictif : jamais synchronisé, perdu en quittant la démo. */
+function DemoImportNotice() {
+  if (!useDemo()) return null;
+  return (
+    <div role="alert" className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-danger/40 bg-danger/5 px-3.5 py-2.5 text-[13.5px]">
+      <AlertTriangle className="size-4 shrink-0 text-danger" />
+      <p className="min-w-0 flex-1"><b>Vous êtes en démonstration.</b> Ce que vous importez ici reste dans l’atelier fictif : rien n’est synchronisé avec vos autres appareils. Pour votre vrai catalogue, quittez d’abord la démonstration.</p>
+      <Button size="sm" onClick={exitDemo}>Quitter la démonstration</Button>
+    </div>
   );
 }
 
@@ -134,9 +148,9 @@ function Wizard() {
     if (!prepared || photoProgress) return;
     try {
       const store = db();
-      // Première image de chaque modèle (boutique en ligne) : téléchargée avant l'écriture, pour faire partie de l'import
+      // Images de chaque modèle (boutique en ligne) : téléchargées avant l’écriture, pour faire partie de l’import
       const urls = modelPhotoUrls(store, prepared);
-      let photos: Map<string, string> | undefined;
+      let photos: Map<string, string[]> | undefined;
       if (urls.size) {
         const got = await fetchModelPhotos(store, urls, (done, total) => setPhotoProgress({ done, total }));
         photos = got.photos;
@@ -588,6 +602,8 @@ function DoneStep({ result, photosFailed, entity, prepared, table, fileName, onO
             result.models && plural(result.models, 'modèle créé', 'modèles créés'),
             result.pieces && plural(result.pieces, 'pièce entrée à l’atelier', 'pièces entrées à l’atelier'),
             result.photos && plural(result.photos, 'photo reprise de la boutique', 'photos reprises de la boutique'),
+            result.clients && plural(result.clients, 'fiche client créée', 'fiches clients créées'),
+            result.clientsLinked && plural(result.clientsLinked, 'client retrouvé', 'clients retrouvés'),
             result.updated && plural(result.updated, 'fiche complétée', 'fiches complétées'),
             result.skipped && plural(result.skipped, 'ligne ignorée (déjà présente)', 'lignes ignorées (déjà présentes)'),
             result.invalid && plural(result.invalid, 'ligne en erreur', 'lignes en erreur'),
@@ -600,7 +616,7 @@ function DoneStep({ result, photosFailed, entity, prepared, table, fileName, onO
         {labelCount > 0 && <Button variant="outline" onClick={() => onLabels(`/pieces/etiquettes?import=${result.batchId}`)}><Printer /> Imprimer les étiquettes de ces {labelCount.toLocaleString('fr-FR')} pièce{labelCount > 1 ? 's' : ''}</Button>}
         {result.batchId && result.created > 0 && <Button variant="ghost" onClick={onUndo}><Undo2 /> Annuler cet import</Button>}
       </div>
-      {photosFailed > 0 && <p className="text-[12.5px] text-muted-foreground">{plural(photosFailed, 'image n’a pas pu être récupérée', 'images n’ont pas pu être récupérées')} : ajoutez la photo depuis la fiche du modèle.</p>}
+      {photosFailed > 0 && <p className="text-[12.5px] text-muted-foreground">{plural(photosFailed, 'image n’a pas pu être récupérée', 'images n’ont pas pu être récupérées')} : ajoutez-les depuis la fiche du modèle.</p>}
       {result.batchId && <p className="text-[12.5px] text-muted-foreground">Vous pourrez aussi l’annuler plus tard depuis Réglages → Import & export.{result.updated ? ' Les fiches complétées ne sont pas annulées.' : ''}</p>}
     </div>
   );

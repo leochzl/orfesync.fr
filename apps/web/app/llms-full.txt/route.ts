@@ -11,7 +11,7 @@ export function GET() {
     ...usedCategories().flatMap((c) => articlesIn(c).flatMap((a) => [
       '---', '',
       `# ${a.title}`, '',
-      `Source : ${abs(`/blog/${a.slug}`)} · Catégorie : ${c.name} · Mis à jour le ${frDate(a.updated)}`, '',
+      `Source : ${abs(`/ressources/${a.slug}`)} · Catégorie : ${c.name} · Mis à jour le ${frDate(a.updated)}`, '',
       `> ${a.description}`, '',
       a.markdown, '',
     ])),

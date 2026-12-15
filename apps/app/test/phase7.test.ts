@@ -19,20 +19,21 @@ const prep = (store: LocalStore, entity: ImportTable, text: string) => {
 };
 
 describe('import puis annulation', () => {
-  it('catalogue : première image de la boutique → photo du modèle, annulée avec l’import', async () => {
+  it('catalogue : images de la boutique → photos du modèle, annulées avec l’import', async () => {
     const store = await LocalStore.open('test-import-photo', 'd1');
     const old = await store.insert('models', { name: 'Jonc', category: 'bracelet', photoBlobIds: [], published: false, bom: [], laborMinutes: 0 });
     const withPhoto = await store.insert('models', { name: 'Galet', category: 'bague', photoBlobIds: ['x'], published: false, bom: [], laborMinutes: 0 });
     const p = prep(store, 'catalog', 'Modèle;Déclinaison;Prix;Hosted Image URLs\nLune;S;69;https://cdn.example/lune.jpg https://cdn.example/lune2.jpg\nLune;M;69;\nJonc;U;45;https://cdn.example/jonc.jpg\nGalet;U;75;https://cdn.example/galet.jpg\nSans;U;10;');
     const urls = modelPhotoUrls(store, p);
     // Modèle existant avec photo : rien ; « Sans » : pas d'image
-    expect([...urls]).toEqual([['lune', 'https://cdn.example/lune.jpg'], ['jonc', 'https://cdn.example/jonc.jpg']]);
+    expect([...urls]).toEqual([['lune', ['https://cdn.example/lune.jpg', 'https://cdn.example/lune2.jpg']], ['jonc', ['https://cdn.example/jonc.jpg']]]);
     const lune = await store.insert('blobs', { mime: 'image/jpeg', size: 1, data: 'data:,' });
     const jonc = await store.insert('blobs', { mime: 'image/jpeg', size: 1, data: 'data:,' });
+    const lune2 = await store.insert('blobs', { mime: 'image/jpeg', size: 1, data: 'data:,' });
     const orphan = await store.insert('blobs', { mime: 'image/jpeg', size: 1, data: 'data:,' });
-    const r = await commitImport(store, p, { duplicates: 'skip', source: 'photos.csv', photos: new Map([['lune', lune.id], ['jonc', jonc.id], ['inconnu', orphan.id]]) });
-    expect(r.photos).toBe(2);
-    expect(store.all('models').find((m) => m.name === 'Lune')!.photoBlobIds).toEqual([lune.id]);
+    const r = await commitImport(store, p, { duplicates: 'skip', source: 'photos.csv', photos: new Map([['lune', [lune.id, lune2.id]], ['jonc', [jonc.id]], ['inconnu', [orphan.id]]]) });
+    expect(r.photos).toBe(3);
+    expect(store.all('models').find((m) => m.name === 'Lune')!.photoBlobIds).toEqual([lune.id, lune2.id]);
     expect(store.get('models', old.id)!.photoBlobIds).toEqual([jonc.id]);
     expect(store.get('models', withPhoto.id)!.photoBlobIds).toEqual(['x']);
     expect(store.get('blobs', orphan.id)).toBeUndefined();
@@ -40,9 +41,10 @@ describe('import puis annulation', () => {
     await undoImport(store, batch.id);
     // Le modèle créé part avec sa photo ; la photo posée sur « Jonc » (modèle d'avant l'import) reste
     expect(store.get('blobs', lune.id)).toBeUndefined();
+    expect(store.get('blobs', lune2.id)).toBeUndefined();
     expect(store.get('blobs', jonc.id)).toBeTruthy();
-    expect(sizedImageUrl('https://images.squarespace-cdn.com/a/b.jpg')).toBe('https://images.squarespace-cdn.com/a/b.jpg?format=1000w');
-    expect(sizedImageUrl('https://cdn.shopify.com/s/files/a.jpg?v=1')).toBe('https://cdn.shopify.com/s/files/a.jpg?v=1&width=1000');
+    expect(sizedImageUrl('https://images.squarespace-cdn.com/a/b.jpg')).toBe('https://images.squarespace-cdn.com/a/b.jpg?format=1500w');
+    expect(sizedImageUrl('https://cdn.shopify.com/s/files/a.jpg?v=1')).toBe('https://cdn.shopify.com/s/files/a.jpg?v=1&width=1500');
     expect(sizedImageUrl('https://example.fr/a.jpg')).toBe('https://example.fr/a.jpg');
   });
 
@@ -204,9 +206,11 @@ describe('boutique en ligne', () => {
     expect(o.rows[0]!.meta.pieceIds).toHaveLength(1);
     expect(o.rows[1]!.errors[0]).toMatch(/Pas assez de pièces/);
     const res = await commitImport(store, o, { duplicates: 'skip', source: 'commandes.csv' });
-    expect(res).toMatchObject({ created: 1, invalid: 1 });
+    expect(res).toMatchObject({ created: 1, invalid: 1, clients: 1 });
     const sale = store.all('posSales')[0]!;
     expect(sale).toMatchObject({ channel: 'eshop', externalRef: '1001', buyerName: 'Camille D.', totalCents: 7500 });
+    // L'acheteur a sa fiche client, reliée au ticket
+    expect(store.get('clients', sale.clientId!)).toMatchObject({ kind: 'b2c', firstName: 'Camille', name: 'D.' });
     expect(new Date(sale.at).toLocaleDateString('sv-SE')).toBe(today);
     rows = eshopExportRows(store);
     expect(rows.find((x) => x.variant.sku === 'SQ1')!.stock).toBe(1);
@@ -228,7 +232,31 @@ describe('boutique en ligne', () => {
     expect(store.all('pieces')).toHaveLength(before);
     // Annulation : contre-mouvement, la pièce revient à l'atelier
     const batch = store.all('importBatches').find((b) => b.source === 'commandes.csv')!;
-    expect(await undoImport(store, batch.id)).toEqual({ removed: 1, kept: 0 });
+    // (le ticket et la fiche client créée pour l'acheteur)
+    expect(await undoImport(store, batch.id)).toEqual({ removed: 2, kept: 0 });
+    expect(store.all('clients').filter((c) => !c.deletedAt)).toHaveLength(0);
     expect(eshopExportRows(store).find((x) => x.variant.sku === 'SQ1')!.stock).toBe(2);
+  });
+  it('ventes en ligne → clients : retrouvés par e-mail ou par nom, complétés, jamais en double', async () => {
+    const store = await LocalStore.open('test-eshop-crm', 'd1');
+    const model = await store.insert('models', { name: 'Jonc', category: 'bracelet', photoBlobIds: [], published: false, bom: [], laborMinutes: 0 });
+    const cat = prep(store, 'catalog', 'Modèle;Déclinaison;Prix;Stock;Référence\nJonc;U;45;4;J1');
+    await commitImport(store, cat, { duplicates: 'skip', source: 'cat.csv' });
+    void model;
+    const known = await store.insert('clients', { kind: 'b2c', name: 'Durand', firstName: 'Camille', email: 'camille@example.fr' });
+    const today = new Date().toLocaleDateString('sv-SE');
+    const head = 'Order ID;Email;Paid at;Lineitem quantity;Lineitem name;Lineitem price;Lineitem sku;Billing Name;Billing Address1;Billing City;Billing Zip;Billing Phone;Shipping City;Financial Status';
+    const text = `${head}\n1;CAMILLE@example.fr;${today};1;Jonc;45;J1;Camille Durand;12 rue des Lices;Rennes;35000;0612345678;Brest;paid\n2;lea@example.fr;${today};1;Jonc;45;J1;Léa Martin;3 quai Vert;Nantes;44000;;;paid\n3;lea@example.fr;${today};1;Jonc;45;J1;Léa Martin;;;;;;paid`;
+    const p = checkAgainstStore(store, prep(store, 'eshopOrders', text));
+    expect(p.rows[0]!.meta.buyer).toMatchObject({ firstName: 'Camille', name: 'Durand', email: 'camille@example.fr', phone: '06 12 34 56 78', address: { line1: '12 rue des Lices', city: 'Rennes', postalCode: '35000' } });
+    const r = await commitImport(store, p, { duplicates: 'skip', source: 'ventes.csv' });
+    expect(r).toMatchObject({ created: 3, clients: 1, clientsLinked: 1 });
+    // Fiche existante retrouvée par e-mail (casse ignorée) et complétée, jamais écrasée
+    expect(store.get('clients', known.id)).toMatchObject({ name: 'Durand', phone: '06 12 34 56 78', address: { line1: '12 rue des Lices', city: 'Rennes' } });
+    const live = store.all('clients').filter((c) => !c.deletedAt);
+    expect(live).toHaveLength(2);
+    const lea = live.find((c) => c.email === 'lea@example.fr')!;
+    expect(lea).toMatchObject({ firstName: 'Léa', name: 'Martin', address: { city: 'Nantes' } });
+    expect(store.all('posSales').map((x) => x.clientId).sort()).toEqual([known.id, lea.id, lea.id].sort());
   });
 });

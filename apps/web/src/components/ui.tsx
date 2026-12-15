@@ -4,24 +4,30 @@ import { cn } from '@/lib';
 import { Draw } from '@/components/draw';
 import { SplitHeading } from '@/components/motion/split-heading';
 
-type Variant = 'primary' | 'ghost' | 'light';
+export type Variant = 'primary' | 'ghost' | 'light';
+
+/** Classes du bouton CTA (partagées avec ScrollLink). */
+export const ctaClass = (variant: Variant, className?: string) => cn('group inline-flex h-11 items-center gap-3 border pr-4 pl-1 font-mono text-[13px] tracking-tight shadow-[3px_3px_0_-1px_oklch(0.36_0.12_20/0.12)] transition-colors', {
+  primary: 'border-garnet-800/40 bg-garnet-600 text-white hover:bg-garnet-800',
+  ghost: 'border-ink/15 bg-white text-ink hover:border-ink/30',
+  light: 'border-white bg-white text-ink hover:bg-garnet-50',
+}[variant], className);
+
+/** Contenu du CTA : carré-icône + libellé qui « roule ». */
+export function CtaInner({ variant, icon, children }: { variant: Variant; icon?: React.ReactNode; children: React.ReactNode }) {
+  const sq = { primary: 'bg-white/15 text-white', ghost: 'bg-garnet-600 text-white', light: 'bg-garnet-600 text-white' }[variant];
+  return (
+    <>
+      <span className={cn('grid size-8 place-items-center', sq)}>{icon ?? <ArrowRight className="size-4 transition-transform duration-500 group-hover:translate-x-0.5" strokeWidth={1.5} />}</span>
+      <span className="roll"><span>{children}</span><span aria-hidden>{children}</span></span>
+    </>
+  );
+}
 
 /** Bouton illoca : carré-icône coloré + libellé mono qui « roule » au survol. */
 export function CTA({ href, children, variant = 'primary', className, icon }: { href: string; children: React.ReactNode; variant?: Variant; className?: string; icon?: React.ReactNode }) {
-  const box = {
-    primary: 'border-garnet-800/40 bg-garnet-600 text-white hover:bg-garnet-800',
-    ghost: 'border-ink/15 bg-white text-ink hover:border-ink/30',
-    light: 'border-white bg-white text-ink hover:bg-garnet-50',
-  }[variant];
-  const sq = { primary: 'bg-white/15 text-white', ghost: 'bg-garnet-600 text-white', light: 'bg-garnet-600 text-white' }[variant];
-  const external = href.startsWith('http');
-  const Tag = external ? 'a' : Link;
-  return (
-    <Tag href={href} className={cn('group inline-flex h-11 items-center gap-3 border pr-4 pl-1 font-mono text-[13px] tracking-tight shadow-[3px_3px_0_-1px_oklch(0.36_0.12_20/0.12)] transition-colors', box, className)}>
-      <span className={cn('grid size-8 place-items-center', sq)}>{icon ?? <ArrowRight className="size-4 transition-transform duration-500 group-hover:translate-x-0.5" strokeWidth={1.5} />}</span>
-      <span className="roll"><span>{children}</span><span aria-hidden>{children}</span></span>
-    </Tag>
-  );
+  const Tag = href.startsWith('http') ? 'a' : Link;
+  return <Tag href={href} className={ctaClass(variant, className)}><CtaInner variant={variant} icon={icon}>{children}</CtaInner></Tag>;
 }
 
 /** Annotation manuscrite (remplace l'ancien « eyebrow ») : légère rotation + soulignement dessiné. */

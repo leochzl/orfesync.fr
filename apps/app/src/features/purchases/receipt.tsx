@@ -18,7 +18,7 @@ export function PurchaseReceipt({ purchase: p, counterparty: c, workshop: w, mat
   const isClient = p.kind === 'client_material';
   const weight = p.lines.reduce((s, l) => s + (l.weightMg ?? 0), 0);
   return (
-    <article className="mx-auto max-w-[720px] border bg-white p-6 text-[13px] leading-relaxed text-black shadow-sheet print:max-w-none print:border-0 print:p-0 print:shadow-none sm:p-8">
+    <article className="mx-auto max-w-[720px] border bg-white p-4 text-[13px] leading-relaxed text-black shadow-sheet [overflow-wrap:anywhere] print:max-w-none print:border-0 print:p-0 print:shadow-none sm:p-8">
       <header className="flex flex-wrap items-start justify-between gap-4 border-b pb-4">
         <div>
           <p className="text-[15px] font-semibold">{workshopName(w)}</p>
@@ -43,24 +43,27 @@ export function PurchaseReceipt({ purchase: p, counterparty: c, workshop: w, mat
         {c?.idDocument?.number && <p>{ID_LABEL[c.idDocument.type] ?? 'Pièce'} n° <span className="font-mono">{c.idDocument.number}</span>{c.idDocument.issuedBy ? `, délivrée par ${c.idDocument.issuedBy}` : ''}{c.idDocument.issuedAt ? ` le ${fmtDate(c.idDocument.issuedAt, 'dd/MM/yyyy')}` : ''}</p>}
       </section>
 
-      <table className="my-4 w-full">
+      {/* Téléphone : le tableau défile dans le reçu au lieu d’élargir la page */}
+      <div className="my-4 overflow-x-auto print:overflow-visible">
+      <table className="w-full [overflow-wrap:normal]">
         <thead className="border-b text-left text-[11.5px] uppercase tracking-wider text-neutral-500">
-          <tr><th className="py-1.5 font-medium">Désignation</th><th className="py-1.5 font-medium">Métal et titre</th><th className="py-1.5 text-right font-medium">{p.kind === 'supplier' ? 'Quantité' : 'Poids'}</th>{!isClient && <th className="py-1.5 text-right font-medium">Prix</th>}</tr>
+          <tr><th className="py-1.5 font-medium">Désignation</th><th className="py-1.5 font-medium">Métal et titre</th><th className="whitespace-nowrap py-1.5 pl-2 text-right font-medium">{p.kind === 'supplier' ? 'Quantité' : 'Poids'}</th>{!isClient && <th className="whitespace-nowrap py-1.5 pl-2 text-right font-medium">Prix</th>}</tr>
         </thead>
         <tbody className="divide-y">
           {p.lines.map((l, i) => (
             <tr key={i}>
               <td className="py-1.5 pr-2">{l.designation}{l.hallmarks ? <span className="block text-[12px] text-neutral-500">Poinçons : {l.hallmarks}</span> : null}</td>
               <td className="py-1.5 pr-2">{l.metal ? finenessLabel(l.metal, l.fineness) : '—'}</td>
-              <td className="py-1.5 text-right font-mono tabular-nums">{p.kind === 'supplier' ? formatQty(materials.get(l.materialId)?.unit, l.qty) : formatGrams(l.weightMg ?? 0)}</td>
-              {!isClient && <td className="py-1.5 text-right font-mono tabular-nums">{money(l.priceCents)}</td>}
+              <td className="whitespace-nowrap py-1.5 pl-2 text-right font-mono tabular-nums">{p.kind === 'supplier' ? formatQty(materials.get(l.materialId)?.unit, l.qty) : formatGrams(l.weightMg ?? 0)}</td>
+              {!isClient && <td className="whitespace-nowrap py-1.5 pl-2 text-right font-mono tabular-nums">{money(l.priceCents)}</td>}
             </tr>
           ))}
         </tbody>
         <tfoot className="border-t font-medium">
-          <tr><td className="py-1.5" colSpan={2}>Total</td><td className="py-1.5 text-right font-mono tabular-nums">{weight ? formatGrams(weight) : ''}</td>{!isClient && <td className="py-1.5 text-right font-mono tabular-nums">{money(p.totalCents)}</td>}</tr>
+          <tr><td className="py-1.5" colSpan={2}>Total</td><td className="whitespace-nowrap py-1.5 pl-2 text-right font-mono tabular-nums">{weight ? formatGrams(weight) : ''}</td>{!isClient && <td className="whitespace-nowrap py-1.5 pl-2 text-right font-mono tabular-nums">{money(p.totalCents)}</td>}</tr>
         </tfoot>
       </table>
+      </div>
 
       {p.payment && <p>Paiement : {PAYMENT_OPTIONS.find(([v]) => v === p.payment!.method)?.[1]}{p.payment.ref ? ` — réf. ${p.payment.ref}` : ''}</p>}
       {entries.length > 0 && <p className="text-[12px] text-neutral-500">Inscrit au livre de police : {entries.map((e) => entryNumber(e)).join(', ')}</p>}

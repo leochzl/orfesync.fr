@@ -209,7 +209,11 @@ ${o.link ? `<p style="margin:14px 0 0;font-size:13px;line-height:1.5"><a href="$
 
 // ---------------------------------------------------------------- E-mails envoyés AU NOM DE L'ATELIER (docs/9_PROPAGATION.md §4)
 export interface WorkshopEmail {
-  workshop: { name: string; /** #rrggbb, sinon grenat. */ accent?: string | null };
+  workshop: { name: string; /** #rrggbb, sinon grenat. */ accent?: string | null; /** Logo hébergé (https), à la place du monogramme. */ logoUrl?: string };
+  /** Mosaïque de photos (https, 6 au plus) sous le titre, chacune liée au bouton principal. */
+  gallery?: string[];
+  /** Encadré secondaire (accès gestion du dépôt) : texte, 2ᵉ bouton, QR hébergé facultatif. */
+  secondary?: { title: string; text: string; label: string; url: string; qrUrl?: string; note?: string };
   subject: string;
   /** Petit libellé mono au-dessus du titre (« Bon de dépôt », « Facture »…). */
   eyebrow?: string;
@@ -268,8 +272,14 @@ export function workshopEmail(o: WorkshopEmail) {
     ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:22px 0 6px;border-collapse:collapse;width:100%"><tr><td style="background:${T.soft};border-left:3px solid ${A};padding:18px 20px">
 <table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%">${o.rows.map(row).join('')}</table></td></tr></table>`
     : '';
-  // En-tête : monogramme carré (initiales) + nom de l'atelier, en couleur d'accent.
-  const head = `<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>
+  // En-tête : logo de l'atelier (s'il est hébergé) ou monogramme carré (initiales), + nom, en couleur d'accent.
+  const logo = o.workshop.logoUrl && /^https:\/\//.test(o.workshop.logoUrl) ? o.workshop.logoUrl : undefined;
+  const head = logo
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>
+<td style="vertical-align:middle"><img src="${safeUrl(logo)}" alt="${esc(name)}" height="52" style="display:block;height:52px;width:auto;max-width:200px;border:0"></td>
+<td style="padding-left:14px;font-family:${T.sans};font-size:16px;font-weight:600;letter-spacing:-0.3px;color:${T.ink};vertical-align:middle">${esc(name)}</td>
+</tr></table>`
+    : `<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>
 <td style="width:34px;height:34px;background:${A};text-align:center;vertical-align:middle;font-family:${T.mono};font-size:13px;font-weight:500;letter-spacing:0.5px;color:#ffffff">${esc(initials(name))}</td>
 <td style="padding-left:12px;font-family:${T.sans};font-size:16px;font-weight:600;letter-spacing:-0.3px;color:${T.ink}">${esc(name)}</td>
 </tr></table>`;
@@ -278,13 +288,36 @@ export function workshopEmail(o: WorkshopEmail) {
 <a href="${safeUrl(o.cta.url)}" style="display:inline-block;padding:13px 22px;font-family:${T.mono};font-size:14px;font-weight:500;letter-spacing:-0.2px;color:#ffffff;text-decoration:none">${esc(o.cta.label)} &rarr;</a></td></tr></table>
 <p style="margin:16px 0 0;font-size:12px;line-height:1.5;color:${T.muted}">Le bouton ne fonctionne pas ? Copiez ce lien :<br><a href="${safeUrl(o.cta.url)}" style="color:${A};word-break:break-all">${esc(o.cta.url)}</a></p>`
     : '';
+  const pics = (o.gallery ?? []).filter((u) => /^https:\/\//.test(u)).slice(0, 6);
+  const cols = pics.length >= 6 || pics.length === 3 ? 3 : 2;
+  const shown = pics.slice(0, pics.length >= 6 ? 6 : pics.length >= 4 ? 4 : pics.length >= 3 ? 3 : pics.length);
+  const cell = (u: string) => `<td width="${Math.floor(100 / cols)}%" style="padding:3px"><a href="${safeUrl(o.cta?.url ?? u)}"><img src="${safeUrl(u)}" alt="" width="100%" style="display:block;width:100%;height:auto;border:0;background:${T.soft}"></a></td>`;
+  const gallery = shown.length
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:22px -3px 4px;border-collapse:collapse;width:calc(100% + 6px);table-layout:fixed">${Array.from({ length: Math.ceil(shown.length / cols) }, (_, r) => `<tr>${shown.slice(r * cols, r * cols + cols).map(cell).join('')}</tr>`).join('')}</table>`
+    : '';
+  const sec = o.secondary;
+  const secondary = sec
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:28px;border-collapse:collapse;width:100%"><tr><td style="border:1px solid ${T.line};padding:20px 22px">
+<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%"><tr>
+<td style="vertical-align:top">
+<p style="margin:0 0 6px;font-family:${T.mono};font-size:11px;letter-spacing:0.6px;text-transform:uppercase;color:${A}">${esc(sec.title)}</p>
+<p style="margin:0;font-size:14px;line-height:1.6;color:${T.ink}">${esc(sec.text)}</p>
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:14px;border-collapse:collapse"><tr><td style="border:1px solid ${A}"><a href="${safeUrl(sec.url)}" style="display:inline-block;padding:10px 18px;font-family:${T.mono};font-size:13px;font-weight:500;color:${A};text-decoration:none">${esc(sec.label)} &rarr;</a></td></tr></table>
+${sec.note ? `<p style="margin:10px 0 0;font-size:12px;line-height:1.5;color:${T.muted}">${esc(sec.note)}</p>` : ''}
+</td>
+${sec.qrUrl && /^https?:\/\//.test(sec.qrUrl) ? `<td width="112" style="width:112px;padding-left:16px;vertical-align:top;text-align:center"><img src="${safeUrl(sec.qrUrl)}" alt="QR code de la gestion du dépôt" width="104" height="104" style="display:block;width:104px;height:104px;border:0"><p style="margin:6px 0 0;font-size:11px;line-height:1.3;color:${T.muted}">À scanner avec le téléphone de la boutique</p></td>` : ''}
+</tr></table>
+</td></tr></table>`
+    : '';
   const inner = `${head}
 ${o.eyebrow ? `<p style="margin:30px 0 10px;font-family:${T.mono};font-size:11px;letter-spacing:0.6px;text-transform:uppercase;color:${A}">${esc(o.eyebrow)}</p>` : '<div style="height:30px"></div>'}
 <h1 class="h1" style="margin:0 0 20px;font-family:${T.sans};font-size:26px;line-height:1.15;font-weight:500;letter-spacing:-0.8px;color:${T.ink}">${esc(o.title)}</h1>
 ${o.paragraphs.filter(Boolean).map((x) => para(x).replace(/\n/g, '<br>')).join('\n')}
+${gallery}
 ${rows}
 ${o.attachmentName ? `<p style="margin:12px 0 0;font-family:${T.mono};font-size:12px;color:${T.muted}">&#128206; ${esc(o.attachmentName)}</p>` : ''}
-${btn}`;
+${btn}
+${secondary}`;
 
   // Invitation pro (boutiques, bijoutiers) : bandeau « Propulsé par OrfèSync » aux couleurs OrfèSync, sous la carte de l'atelier.
   const invite = o.poweredBy && o.audience === 'pro' && o.referralUrl
@@ -292,7 +325,7 @@ ${btn}`;
 <p style="margin:0 0 10px;font-family:${T.mono};font-size:10.5px;letter-spacing:0.6px;text-transform:uppercase;color:${T.strong}">Propulsé par</p>
 ${mark}
 <p style="margin:12px 0 0;font-size:13.5px;line-height:1.6;color:${T.ink}"><strong style="font-weight:600">${esc(name)} gère ses pièces, ses dépôts et ses factures avec OrfèSync</strong>, le logiciel des créatrices et créateurs de bijoux.</p>
-<p style="margin:8px 0 0;font-size:13px;line-height:1.6;color:${T.muted}">Vous êtes créatrice ou créateur ? 30 jours d’essai, + 1 mois offert avec ce lien. Vous êtes boutique ? Demandez à vos créateurs leur portail : toutes leurs ventes déclarées d’un geste.</p>
+<p style="margin:8px 0 0;font-size:13px;line-height:1.6;color:${T.muted}">Vous êtes créatrice ou créateur ? 30 jours d’essai, + 1 mois offert avec ce lien. Vous êtes boutique ? Demandez à vos autres créateurs le même catalogue : leurs pièces en photos, leurs prix, et vos ventes déclarées d’un geste.</p>
 <table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:14px;border-collapse:collapse"><tr><td style="background:${T.accent};border:1px solid ${T.strong}"><a href="${safeUrl(o.referralUrl)}" style="display:inline-block;padding:9px 16px;font-family:${T.mono};font-size:13px;font-weight:500;color:#ffffff;text-decoration:none">Découvrir OrfèSync &rarr;</a></td>${o.shopsUrl ? `<td style="padding-left:14px;font-size:13px"><a href="${safeUrl(o.shopsUrl)}" style="color:${T.accent}">Pour les boutiques</a></td>` : ''}</tr></table>
 </td></tr></table></td></tr>`
     : '';
@@ -323,8 +356,9 @@ ${invite}
     ...(o.rows ?? []).map((r) => `${r.k} : ${r.v}`),
     o.attachmentName ? `Pièce jointe : ${o.attachmentName}` : '',
     o.cta ? `${o.cta.label} : ${o.cta.url}` : '',
+    sec ? `${sec.title} — ${sec.text}\n${sec.label} : ${sec.url}${sec.note ? `\n${sec.note}` : ''}` : '',
     o.poweredBy && o.audience === 'pro' && o.referralUrl
-      ? `—\n${name} gère ses dépôts avec OrfèSync. Vous êtes créatrice ou créateur ? Essayez-le 30 jours, + 1 mois offert avec ce lien : ${o.referralUrl}\nVous êtes boutique ? Demandez à vos créateurs leur portail : toutes leurs ventes déclarées d’un geste.`
+      ? `—\n${name} gère ses dépôts avec OrfèSync. Vous êtes créatrice ou créateur ? Essayez-le 30 jours, + 1 mois offert avec ce lien : ${o.referralUrl}\nVous êtes boutique ? Demandez à vos autres créateurs le même catalogue : leurs pièces en photos, leurs prix, et vos ventes déclarées d’un geste.`
       : '',
     o.poweredBy ? `Propulsé par OrfèSync${o.referralUrl && o.audience === 'client' ? ` — ${o.referralUrl}` : ''}` : '',
   ].filter(Boolean).join('\n\n');

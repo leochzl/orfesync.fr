@@ -8,9 +8,9 @@ export const dynamic = 'force-static';
 export function GET() {
   return textResponse([
     ...llmsHeader(),
-    ...usedCategories().flatMap((c) => [`## ${c.name}`, ...articlesIn(c).map((a) => `- [${a.title}](${abs(`/blog/${a.slug}`)}): ${a.description}`), '']),
+    ...usedCategories().flatMap((c) => [`## ${c.name}`, ...articlesIn(c).map((a) => `- [${a.title}](${abs(`/ressources/${a.slug}`)}): ${a.description}`), '']),
     '## Optional',
-    `- [Texte intégral du blog](${abs('/llms-full.txt')}): tous les articles en Markdown, en un seul fichier`,
+    `- [Texte intégral des ressources](${abs('/llms-full.txt')}): tous les articles en Markdown, en un seul fichier`,
     '',
   ]);
 }

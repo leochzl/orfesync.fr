@@ -26,7 +26,7 @@ export function FilterChips<T extends string>({ value, onChange, options, classN
   label?: string;
 }) {
   return (
-    <div role="group" aria-label={label} className={cn('flex w-full min-w-0 gap-2 overflow-x-auto pb-1 [scrollbar-width:none] sm:w-auto sm:flex-wrap sm:overflow-visible sm:pb-0', className)}>
+    <div role="group" aria-label={label} className={cn('flex w-full min-w-0 gap-2 overflow-x-auto overscroll-x-contain pb-1 [scrollbar-width:none] sm:w-auto sm:pb-0 sm:pointer-fine:flex-wrap sm:pointer-fine:overflow-visible', className)}>
       {options.map((o) => {
         const on = o.value === value;
         return (

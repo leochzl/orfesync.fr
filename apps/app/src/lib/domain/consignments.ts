@@ -455,7 +455,7 @@ export const DUE_SOON_DAYS = 14;
  * `hasInvoice` : facture de règlement existante et non annulée (par défaut : lien présent).
  */
 export function consignmentTodo(
-  c: Pick<ConsignmentRecord, 'status' | 'portalPublished' | 'settlementInvoiceId' | 'missingIds'>,
+  c: Pick<ConsignmentRecord, 'status' | 'portalPublished' | 'settlementInvoiceId' | 'missingIds'> & Partial<Pick<ConsignmentRecord, 'catalogUrl' | 'catalogSentAt'>>,
   st: { daysToDue: number; sold: unknown[] },
   hasInvoice = !!c.settlementInvoiceId,
 ): ConsignmentTodo | null {
@@ -464,6 +464,6 @@ export function consignmentTodo(
   if (c.status === 'closed' && !hasInvoice && (st.sold.length > 0 || c.missingIds.length > 0)) return { kind: 'to_invoice', label: 'À facturer', tone: 'warning', rank: 2 };
   if (c.status === 'active' && st.daysToDue <= DUE_SOON_DAYS) return { kind: 'due_soon', label: 'Retour à préparer', tone: 'warning', rank: 3 };
   if (c.status === 'draft') return { kind: 'draft', label: 'À faire signer', tone: 'primary', rank: 4 };
-  if (c.status === 'active' && !c.portalPublished) return { kind: 'no_portal', label: 'Portail à envoyer', tone: 'neutral', rank: 5 };
+  if (c.status === 'active' && !c.portalPublished && !c.catalogUrl && !c.catalogSentAt) return { kind: 'no_portal', label: 'Catalogue à envoyer', tone: 'neutral', rank: 5 };
   return null;
 }

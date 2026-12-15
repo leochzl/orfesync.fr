@@ -2,14 +2,14 @@
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { AlertTriangle, ArrowLeft, FileDown, FileText, Globe, PackageOpen, PenLine, Plus, Receipt, Trash2, Undo2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, FileDown, FileText, Mail, PackageOpen, PenLine, Plus, Receipt, Trash2, Undo2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { consignmentState, type ConsignmentTerms } from '@orfesync/consignment';
 import { db } from '@/lib/data';
 import { useById, useRecord, useTable, useWorkshop } from '@/lib/hooks';
-import { saveDataUrl } from '@/lib/blobs';
+import { pdfImage, saveDataUrl } from '@/lib/blobs';
 import { downloadBlob } from '@/lib/download';
-import { publishPortal, refreshPortal } from '@/lib/domain/portal';
+import { refreshPortal } from '@/lib/domain/portal';
 import {
   canRestoreCancelledDraft,
   cancelDraft,
@@ -63,6 +63,7 @@ export function DepotView({ id }: { id: string }) {
   const w = useWorkshop();
   const today = localToday();
   const [picker, setPicker] = useState(false);
+  const [catalogMail, setCatalogMail] = useState(false);
   const [signing, setSigning] = useState(false);
   const [selling, setSelling] = useState<DepositRow | null>(null);
   const [includeMissing, setIncludeMissing] = useState(false);
@@ -81,19 +82,20 @@ export function DepotView({ id }: { id: string }) {
     );
   }
 
-  const photos = () => Object.fromEntries(rows.map((r) => {
+  // PDF : JPEG ou PNG seulement (vignettes WebP converties à la volée)
+  const photos = async () => Object.fromEntries(await Promise.all(rows.map(async (r) => {
     const b = blobs.find((x) => x.id === r.piece?.photoBlobIds[0]);
-    return [r.pieceId, b?.thumb || b?.data || undefined];
-  }));
+    return [r.pieceId, await pdfImage(b?.thumb || b?.data || undefined)] as const;
+  })));
   const signatureData = () => blobs.find((b) => b.id === c.signature?.blobId)?.data;
 
   async function bonBlob(addendum?: number) {
     const { depositPdf } = await import('./pdf');
-    return depositPdf({ c: c!, shop, workshop: w, rows, photos: photos(), addendum, signature: signatureData() });
+    return depositPdf({ c: c!, shop, workshop: w, rows, photos: await photos(), addendum, signature: signatureData() });
   }
   async function statementBlob() {
     const { statementPdf } = await import('./pdf');
-    return statementPdf({ c: c!, shop, workshop: w, rows, photos: photos() });
+    return statementPdf({ c: c!, shop, workshop: w, rows, photos: await photos() });
   }
   async function pdfBon(addendum?: number) {
     downloadBlob(`${addendum ? `avenant-${addendum}-` : 'bon-'}${c!.number}.pdf`, await bonBlob(addendum));
@@ -220,14 +222,14 @@ export function DepotView({ id }: { id: string }) {
             {todo.kind === 'due_soon' && <><strong>Échéance {st.daysToDue === 0 ? 'aujourd’hui' : `dans ${st.daysToDue} j`}</strong> ({fmtDate(c.dueDate, 'd MMMM')}) : préparez le retour, ou envoyez un rappel à la boutique.</>}
             {todo.kind === 'returning' && <><strong>Retour commencé</strong> : terminez l’inventaire pour remettre les invendus en stock et clore le dépôt.</>}
             {todo.kind === 'draft' && (rows.length ? <><strong>Brouillon</strong> : faites signer le bon, les {rows.length} pièce{rows.length > 1 ? 's' : ''} partiront alors à la boutique.</> : <><strong>Brouillon vide</strong> : ajoutez les pièces à déposer.</>)}
-            {todo.kind === 'no_portal' && <><strong>Portail pas encore publié</strong> : avec le lien, la boutique déclare ses ventes elle-même.</>}
+            {todo.kind === 'no_portal' && <><strong>Catalogue pas encore envoyé</strong> : la boutique voit vos pièces en photos, avec leurs prix, et indique ses ventes d’un geste.</>}
           </p>
           <div className="flex flex-wrap gap-2">
             {(todo.kind === 'overdue' || todo.kind === 'due_soon') && <Button onClick={prepareReturn}><Undo2 /> Préparer le retour</Button>}
             {todo.kind === 'returning' && <Button asChild><Link href={`/confies/retour?id=${c.id}`}><Undo2 /> Continuer le retour</Link></Button>}
             {todo.kind === 'draft' && (rows.length ? <Button onClick={() => setSigning(true)}><PenLine /> Faire signer et remettre</Button> : <Button onClick={() => setPicker(true)}><Plus /> Ajouter des pièces</Button>)}
             {todo.kind === 'draft' && <Button variant="ghost" onClick={askCancelDraft}>Annuler le brouillon</Button>}
-            {todo.kind === 'no_portal' && <Button variant="outline" onClick={async () => { await publishPortal(db(), c.id).then(() => toast.success('Portail publié')).catch(fail); }}><Globe /> Publier le portail</Button>}
+            {todo.kind === 'no_portal' && <Button variant="outline" onClick={() => setCatalogMail(true)}><Mail /> Envoyer le catalogue</Button>}
           </div>
         </div>
       )}
@@ -242,7 +244,8 @@ export function DepotView({ id }: { id: string }) {
         </div>
       )}
 
-      <div className="grid gap-5 lg:grid-cols-[1.6fr_1fr]">
+      {/* Deux colonnes seulement quand la liste des pièces garde une ligne par pièce (≥ xl) ; iPad : pièces en pleine largeur, cartes d'action en dessous sur deux colonnes en paysage. */}
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <Card>
           <CardHeader
             title="Pièces"
@@ -295,9 +298,9 @@ export function DepotView({ id }: { id: string }) {
           </CardBody>
         </Card>
 
-        <div className="space-y-5">
+        <div className="space-y-5 lg:grid lg:grid-cols-2 lg:items-start lg:gap-5 lg:space-y-0 xl:block xl:space-y-5">
           {editable && <DraftCard id={c.id} terms={c.terms} startDate={c.startDate} dueDate={c.dueDate} conditions={c.conditions ?? ''} />}
-          {(open || c.status === 'returning') && <PortalCard c={c} shop={shop} st={st} pieceCount={rows.length} depositPdf={() => bonBlob()} />}
+          {(open || c.status === 'returning') && <PortalCard c={c} shop={shop} st={st} pieceCount={rows.length} depositPdf={() => bonBlob()} mailOpen={catalogMail} onMailOpenChange={setCatalogMail} />}
           {open && todo?.kind !== 'overdue' && todo?.kind !== 'due_soon' && (
             <Card>
               <CardHeader title="Fin du dépôt" icon={<Undo2 />} description="À l’échéance (ou avant), récupérez le lot : scan des pièces revenues, rapprochement avec les ventes." />
@@ -362,9 +365,9 @@ function DraftCard({ id, terms: t0, startDate: s0, dueDate: d0, conditions: c0 }
   return (
     <Card>
       <CardHeader title="Conditions" />
-      <CardBody className="space-y-3">
+      <CardBody className="@container space-y-3">
         <TermsFields terms={terms} onChange={setTerms} />
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3 @[24rem]:grid-cols-2">
           <Field label="Date de dépôt"><DateInput value={startDate} onValueChange={(v) => v && setStart(v)} clearable={false} /></Field>
           <Field label="Échéance"><DateInput value={dueDate} onValueChange={(v) => v && setDue(v)} min={startDate} clearable={false} /></Field>
         </div>

@@ -323,6 +323,20 @@ export class LocalStore {
     return { changed, conflicts };
   }
 
+  /**
+   * Contenu d'une photo reçue à part (synchro : un fichier par photo). Ligne déjà présente, même horodatage :
+   * rien n'est renvoyé aux autres appareils.
+   */
+  async fillBlob(id: string, data: string, thumb?: string): Promise<void> {
+    const map = this.data.get('blobs')!;
+    const cur = map.get(id) as EntityMap['blobs'] | undefined;
+    if (!cur || cur.data) return;
+    const rec = { ...cur, data, ...(thumb ? { thumb } : {}) };
+    await this.db.table('blobs').put(rec);
+    map.set(id, rec);
+    this.emit('blobs', false, [id]);
+  }
+
   /** Remplace tout le contenu (restauration d'une sauvegarde). */
   async replaceAll(snap: Snapshot) {
     for (const t of TABLE_NAMES) {

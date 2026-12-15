@@ -2,7 +2,7 @@ import 'server-only';
 import { and, eq, isNull } from 'drizzle-orm';
 import { createDb, schema } from '@orfesync/db-server';
 
-export type PublicationKind = 'showcase' | 'consignment_portal' | 'sent_invoice';
+export type PublicationKind = 'showcase' | 'consignment_portal' | 'consignment_catalog' | 'sent_invoice';
 type Db = ReturnType<typeof createDb>;
 
 export const getDb = () => createDb(process.env.DATABASE_URL!);

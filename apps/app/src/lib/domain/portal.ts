@@ -1,13 +1,14 @@
 'use client';
-import { activeDeclarations } from '@orfesync/consignment';
-import type { ConsignmentRecord, LocalStore } from '@orfesync/db-local';
-import type { PortalPayload } from '@/features/consignment/portal-state';
+import { activeDeclarations, buildCatalogPayload, type CatalogPayload } from '@orfesync/consignment';
+import { WORKSHOP_ID, type ConsignmentRecord, type LocalStore } from '@orfesync/db-local';
+import { eshopPhotoIds, publicPhotoUrl } from '@/lib/eshop-photos';
 import { addDays, reverseConsignmentSale, writeConsignmentSale } from './consignments';
 import { workshopName } from './workshop';
 import { DEMO_BLOCKED, isDemo } from '@/lib/demo/mode';
 
 /**
- * Portail boutique, côté app : publication du dépôt (contenu minimal) et application des événements
+ * Catalogue de dépôt et page de gestion boutique (docs/15_CATALOGUE_DEPOT.md), côté app : publication du dépôt
+ * (contenu minimal) et application des événements
  * venus du portail (ventes déclarées, annulations, consultations). L'app reste la source de vérité :
  * le portail ne touche jamais au stock, il dépose des événements que l'app transforme en mouvements.
  */
@@ -32,66 +33,123 @@ async function call<T>(url: string, init: RequestInit): Promise<T> {
   return (await r.json()) as T;
 }
 
-/** Vignette d'une photo (data URL JPEG), seulement si elle reste légère. */
-function thumbOf(store: LocalStore, blobId: string | undefined): string | undefined {
-  const b = blobId ? store.get('blobs', blobId) : undefined;
-  const t = b?.thumb || undefined;
-  return t && t.length < 60_000 ? t : undefined;
-}
+type PhotoUrl = (blobId: string) => Promise<string | null | undefined>;
 
-export function portalPayload(store: LocalStore, c: ConsignmentRecord): PortalPayload {
+/**
+ * Contenu publié du dépôt (catalogue public et page de gestion, docs/15_CATALOGUE_DEPOT.md §3), construit depuis
+ * les données locales. `photoUrl` donne l'adresse de chaque photo : copie publique pour la publication, photo locale
+ * pour l'aperçu dans l'app. Liste blanche : `buildCatalogPayload` ne recopie aucun coût ni prix pro.
+ */
+export async function catalogPayload(store: LocalStore, c: ConsignmentRecord, photoUrl: PhotoUrl, extra?: { catalogUrl?: string }): Promise<CatalogPayload> {
   const shop = store.get('clients', c.shopId);
+  const w = store.get('workshop', WORKSHOP_ID);
   const refOf = new Map(c.pieces.map((p) => [p.pieceId, p.ref]));
   const returned = new Set(c.returnedIds);
-  return {
-    v: 1,
-    workshop: workshopName(store.get('workshop', 'workshop')),
+  const deposited = c.pieces.filter((p) => !returned.has(p.pieceId));
+  const pieces = deposited.map((p) => ({ dep: p, piece: store.get('pieces', p.pieceId) }));
+  const modelIds = [...new Set(pieces.map((x) => x.piece?.modelId).filter((x): x is string => !!x))];
+  const url = async (id: string | undefined) => (id ? ((await photoUrl(id)) ?? undefined) : undefined);
+  const models = await Promise.all(
+    modelIds.map(async (id) => {
+      const m = store.get('models', id)!;
+      const photos = (await Promise.all(eshopPhotoIds(store, id).map((b) => url(b)))).filter((u): u is string => !!u);
+      return { id, name: m.name, collection: m.collection, category: m.category, description: m.description, photos, own: new Set(m.photoBlobIds) };
+    }),
+  );
+  const ownPhotos = new Map(models.map((m) => [m.id, m.own]));
+  const variantIds = new Set(pieces.map((x) => x.piece?.variantId).filter(Boolean));
+  const variants = store.all('variants').filter((v) => variantIds.has(v.id));
+  return buildCatalogPayload({
+    workshop: {
+      name: workshopName(w),
+      logo: await url(w?.branding?.logoBlobId),
+      accent: w?.branding?.accent,
+      city: w?.address?.city,
+      instagram: w?.showcase?.instagram,
+      website: w?.showcase?.website,
+    },
     shop: shop?.name ?? '',
     number: c.number,
     startDate: c.startDate,
     dueDate: c.dueDate,
-    publishedAt: new Date().toISOString(),
     status: c.status === 'returning' ? 'returning' : 'active',
-    pieces: c.pieces
-      .filter((p) => !returned.has(p.pieceId))
-      .map((p) => {
-        const piece = store.get('pieces', p.pieceId);
-        const photo = thumbOf(store, piece?.photoBlobIds[0]);
-        return { ref: p.ref, label: piece?.label ?? p.ref, pricePublicCents: p.pricePublicCents, ...(photo ? { photo } : {}) };
-      }),
-    sold: activeDeclarations(c.declarations).map((d) => ({ ref: refOf.get(d.pieceId) ?? '', at: d.at, source: d.source })).filter((s) => s.ref),
     cancelHours: CANCEL_HOURS,
-  };
+    pieces: await Promise.all(
+      pieces.map(async ({ dep, piece }) => {
+        // Photo propre à la pièce, si elle n'est pas déjà une photo du modèle.
+        const own = piece?.photoBlobIds[0];
+        const photo = own && !(piece?.modelId && ownPhotos.get(piece.modelId)?.has(own)) ? await url(own) : undefined;
+        return { ref: dep.ref, label: piece?.label ?? dep.ref, pricePublicCents: dep.pricePublicCents, modelId: piece?.modelId, variantId: piece?.variantId, photo };
+      }),
+    ),
+    models: models.map(({ own: _own, ...m }) => m),
+    variants: variants.map((v) => ({ id: v.id, modelId: v.modelId, label: v.label, size: v.size, metal: v.metal, fineness: v.fineness, finish: v.finish, refWeightMg: v.refWeightMg, pricePublicCents: v.pricePublicCents })),
+    sold: activeDeclarations(c.declarations).map((d) => ({ ref: refOf.get(d.pieceId) ?? '', at: d.at, source: d.source })).filter((s) => s.ref),
+    showWeight: c.catalogShowWeight === true,
+    ...(extra?.catalogUrl ? { catalogUrl: extra.catalogUrl } : {}),
+  });
 }
 
-/** Publie (ou met à jour) le portail d'un dépôt. Le lien reste le même d'une mise à jour à l'autre. */
-export async function publishPortal(store: LocalStore, id: string): Promise<string> {
+/** Aperçu dans l'app (aussi en mode démonstration) : photos locales, rien n'est publié. */
+export function catalogPreview(store: LocalStore, c: ConsignmentRecord): Promise<CatalogPayload> {
+  return catalogPayload(store, c, async (id) => store.get('blobs', id)?.data);
+}
+
+const expiryOf = (c: ConsignmentRecord) => `${addDays(c.dueDate, PORTAL_GRACE_DAYS)}T23:59:59.000Z`;
+
+/**
+ * Publie (ou met à jour) le catalogue public du dépôt et, si demandé ou déjà publiée, sa page de gestion.
+ * Les liens restent les mêmes d'une mise à jour à l'autre. Photos et logo copiés sur le stockage public.
+ */
+export async function publishCatalog(store: LocalStore, id: string, opts: { management?: boolean } = {}): Promise<{ catalogUrl: string; manageUrl?: string; payload: CatalogPayload }> {
   const c = store.get('consignments', id);
   if (!c) throw new Error('Dépôt introuvable.');
   if (c.status !== 'active' && c.status !== 'returning') throw new Error('Seul un dépôt en cours se publie.');
-  const expiresAt = `${addDays(c.dueDate, PORTAL_GRACE_DAYS)}T23:59:59.000Z`;
-  const r = await call<{ token: string; url: string | null }>('/api/publications', {
+  if (isDemo()) throw new PortalError(0, DEMO_BLOCKED);
+  const payload = await catalogPayload(store, c, (b) => publicPhotoUrl(store, b));
+  const expiresAt = expiryOf(c);
+  const cat = await call<{ token: string; url: string | null }>('/api/publications', {
     method: 'POST',
-    body: JSON.stringify({ kind: 'consignment_portal', refId: c.id, payload: portalPayload(store, c), expiresAt }),
+    body: JSON.stringify({ kind: 'consignment_catalog', refId: c.id, payload, expiresAt }),
   });
-  const url = r.url ?? `${location.origin}/depot/${r.token}`;
-  await store.update('consignments', id, { portalPublished: true, portalUrl: url });
-  return url;
+  const catalogUrl = cat.url ?? `${location.origin}/c/${cat.token}`;
+  let manageUrl: string | undefined;
+  if (opts.management || c.portalPublished) {
+    const r = await call<{ token: string; url: string | null }>('/api/publications', {
+      method: 'POST',
+      body: JSON.stringify({ kind: 'consignment_portal', refId: c.id, payload: { ...payload, catalogUrl, ...(store.get('workshop', WORKSHOP_ID)?.notifyPortalSales === false ? { notify: false } : {}) }, expiresAt }),
+    });
+    manageUrl = r.url ?? `${location.origin}/depot/${r.token}`;
+  }
+  await store.update('consignments', id, { catalogUrl, ...(manageUrl ? { portalPublished: true, portalUrl: manageUrl } : {}) });
+  return { catalogUrl, ...(manageUrl ? { manageUrl } : {}), payload };
 }
 
-/** Retire le portail (le lien ne marche plus). */
+/** Publie (ou met à jour) le catalogue ET la page de gestion. Renvoie le lien de gestion. */
+export async function publishPortal(store: LocalStore, id: string): Promise<string> {
+  return (await publishCatalog(store, id, { management: true })).manageUrl!;
+}
+
+/** Retire la page de gestion seule (la boutique ne peut plus déclarer ses ventes). */
 export async function unpublishPortal(store: LocalStore, id: string) {
   await call('/api/publications?' + new URLSearchParams({ kind: 'consignment_portal', refId: id }), { method: 'DELETE' });
   await store.update('consignments', id, { portalPublished: false, portalUrl: undefined });
 }
 
-/** Met à jour le portail s'il est publié (après un relevé, un réassort…) ; silencieux hors ligne. */
+/** Retire le catalogue public et la page de gestion (les deux liens ne marchent plus). */
+export async function unpublishCatalog(store: LocalStore, id: string) {
+  await call('/api/publications?' + new URLSearchParams({ kind: 'consignment_catalog', refId: id }), { method: 'DELETE' });
+  await call('/api/publications?' + new URLSearchParams({ kind: 'consignment_portal', refId: id }), { method: 'DELETE' });
+  await store.update('consignments', id, { catalogUrl: undefined, portalPublished: false, portalUrl: undefined });
+}
+
+/** Met à jour les pages publiées (après un relevé, un réassort…) ; silencieux hors ligne. */
 export async function refreshPortal(store: LocalStore, id: string) {
   const c = store.get('consignments', id);
-  if (!c?.portalPublished) return;
+  if (!c?.portalPublished && !c?.catalogUrl) return;
   try {
-    if (c.status === 'closed' || c.status === 'cancelled') await unpublishPortal(store, id);
-    else await publishPortal(store, id);
+    if (c.status === 'closed' || c.status === 'cancelled') await unpublishCatalog(store, id);
+    else await publishCatalog(store, id);
   } catch {
     /* hors ligne : la prochaine ouverture de Confiés republiera */
   }
@@ -129,10 +187,11 @@ export function syncPortalEvents(store: LocalStore): Promise<{ applied: number }
     const touched = new Set<string>();
     let applied = 0;
     for (const e of events.sort((a, b) => Date.parse(a.at) - Date.parse(b.at))) {
-      const cid = e.publication?.kind === 'consignment_portal' ? e.publication.refId : null;
+      const pubKind = e.publication?.kind;
+      const cid = pubKind === 'consignment_portal' || pubKind === 'consignment_catalog' ? e.publication!.refId : null;
       const c = cid ? store.get('consignments', cid) : undefined;
       if (!c) {
-        if (e.publication?.kind === 'consignment_portal') consumed.push(e.id); // dépôt supprimé : rien à appliquer
+        if (cid) consumed.push(e.id); // dépôt supprimé : rien à appliquer
         continue;
       }
       if (c.portalEventIds?.includes(e.id)) {
@@ -163,7 +222,8 @@ export function syncPortalEvents(store: LocalStore): Promise<{ applied: number }
 async function applyEvent(store: LocalStore, c: ConsignmentRecord, e: ServerEvent): Promise<boolean> {
   const ids = [...(c.portalEventIds ?? []), e.id];
   if (e.kind === 'viewed') {
-    await store.update('consignments', c.id, { portalViewedAt: e.at, portalEventIds: ids });
+    const field = e.publication?.kind === 'consignment_catalog' ? 'catalogViewedAt' : 'portalViewedAt';
+    await store.update('consignments', c.id, { [field]: e.at, portalEventIds: ids });
     return false;
   }
   const dep = c.pieces.find((p) => p.ref.trim().toUpperCase() === (e.pieceRef ?? '').trim().toUpperCase());

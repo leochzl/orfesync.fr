@@ -36,7 +36,7 @@ const norm = (s: string) => s.trim().toUpperCase();
  * État de chaque pièce : ventes publiées par l'app, puis événements du portail POSTÉRIEURS à la publication
  * (pas encore appliqués par l'app) — le dernier événement par pièce l'emporte.
  */
-export function portalState(payload: PortalPayload, events: PortalEventLite[]): Map<string, PortalPieceState> {
+export function portalState(payload: Pick<PortalPayload, 'pieces' | 'sold' | 'publishedAt'>, events: PortalEventLite[]): Map<string, PortalPieceState> {
   const out = new Map<string, PortalPieceState>();
   for (const p of payload.pieces) out.set(norm(p.ref), { ref: p.ref, sold: false });
   for (const s of payload.sold) {

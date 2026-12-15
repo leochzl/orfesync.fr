@@ -24,8 +24,8 @@ export function detectEshop(headers: string[]): EshopPlatform | undefined {
 }
 
 /**
- * En-têtes d'export sans équivalent OrfèSync : poids d'expédition (kg), images secondaires, visibilité, promotions…
- * La première image (`Hosted Image URLs`, `Image Src`, `Images`, `IMAGE1`) devient la photo du modèle.
+ * En-têtes d'export sans équivalent OrfèSync : poids d'expédition (kg), visibilité, promotions…
+ * Les images (`Hosted Image URLs`, `Image Src`, `Images`, `IMAGE1`) deviennent les photos du modèle.
  */
 export const ESHOP_IGNORED = /^(currency code|materials|image([2-9]|\d{2,})|variation \d (type|name|values)|product type( non editable)?|visible|on sale|sale price|compare at price|weight|length|width|height|product page|option(1|2|3)? name( \d)?|option name \d|image (?!src$).*|variant image.*|seo .*|google shopping .*|gift card|charge tax|tax code|requires shipping|fulfillment service|inventory tracker|continue selling when out of stock|weight unit for display|weight value grams|variant grams|status|published.*|vendor|cost per item)$/;
 
@@ -42,7 +42,8 @@ export function fromSquarespaceJson(pages: { items?: SqItem[] }[], name = 'Bouti
   for (const page of pages) {
     for (const it of page.items ?? []) {
       const variants = it.structuredContent?.variants ?? it.variants ?? [];
-      const image = it.assetUrl ?? it.items?.find((x) => x.assetUrl)?.assetUrl ?? '';
+      // Image principale puis galerie du produit (séparées par des espaces, comme l'export Squarespace)
+      const image = [...new Set([it.assetUrl, ...(it.items ?? []).map((x) => x.assetUrl)].filter((u): u is string => !!u))].join(' ');
       for (const v of variants.length ? variants : [{} as SqVariant]) {
         const opts = Object.values(v.attributes ?? {});
         rows.push([
@@ -64,7 +65,7 @@ export function fromShopifyJson(pages: { products?: ShProduct[] }[], name = 'Bou
   const rows: RawTable['rows'] = [];
   for (const page of pages) {
     for (const p of page.products ?? []) {
-      const image = p.image?.src ?? p.images?.find((x) => x.src)?.src ?? '';
+      const image = [...new Set([p.image?.src, ...(p.images ?? []).map((x) => x.src)].filter((u): u is string => !!u))].join(' ');
       for (const v of p.variants?.length ? p.variants : [{} as ShVariant]) {
         const o1 = v.option1 && v.option1 !== 'Default Title' ? v.option1 : '';
         rows.push([p.handle ?? '', p.title?.trim() ?? '', p.body_html ?? '', p.product_type ?? '', Array.isArray(p.tags) ? p.tags.join(', ') : p.tags ?? '', v.sku ?? '', o1, v.option2 ?? '', v.price ?? '', v.inventory_quantity ?? '', String(p.id ?? ''), String(v.id ?? ''), image]);
@@ -76,7 +77,9 @@ export function fromShopifyJson(pages: { products?: ShProduct[] }[], name = 'Bou
 
 // ------------------------------------------------------------------ export vers la boutique
 export interface EshopExportRow {
-  model: { id: string; name: string; description?: string; collection?: string; categoryLabel?: string };
+  model: { id: string; name: string; description?: string; collection?: string; categoryLabel?: string;
+    /** Adresses publiques des photos (la première = principale) : écrites pour les produits créés par le fichier. */
+    images?: string[] };
   variant: { id?: string; label: string; size?: string; sku?: string; pricePublicCents: number; eshop?: { platform: EshopPlatform; productId?: string; variantId?: string; handle?: string } };
   /** Pièces disponibles à la vente en ligne (à l'atelier, non réservées). */
   stock: number;
@@ -121,7 +124,9 @@ export function squarespaceProductsGrid(rows: EshopExportRow[], opts: { productP
         first ? opts.productPage ?? '' : '', first ? linked?.variant.eshop?.handle ?? urlSlug(r.model.name) : '', first ? r.model.name.slice(0, 200) : '', first ? r.model.description ?? '' : '',
         (r.variant.sku ?? '').slice(0, 60), withOptions ? optionNameOf(group, opts.optionName) : '', withOptions ? optionValue(r.variant) || r.variant.label : '', '', '', '', '',
         (r.variant.pricePublicCents / 100).toFixed(2), '', 'No', String(Math.max(0, r.stock)), '', first ? tags(r.model) : '',
-        '', '', '', '', first ? (linked ? 'Yes' : 'No') : '', '',
+        '', '', '', '', first ? (linked ? 'Yes' : 'No') : '',
+        // Images : première ligne du produit, nouveaux produits seulement (Squarespace ne les lit qu'à la création)
+        first && !linked ? (r.model.images ?? []).join(' ') : '',
       ]);
     });
   }
@@ -295,21 +300,51 @@ export function wooProductsGrid(rows: EshopExportRow[], opts: { optionName?: str
 export function normalizeEshopTable(t: RawTable): RawTable {
   if (isWooProducts(t.headers)) return normalizeWooProducts(t);
   if (isWooOrders(t.headers)) return normalizeWooOrders(t);
+  if (detectEshop(t.headers) === 'shopify') return foldShopifyImageRows(t);
   if (detectEshop(t.headers) !== 'etsy' || !has(t.headers, 'TITLE')) return t;
   const col = (row: unknown[], name: string) => { const i = t.headers.findIndex((h) => norm(h) === norm(name)); return i < 0 ? '' : String(row[i] ?? '').trim(); };
-  const headers = ['Title', 'Description', 'Option Value 1', 'Price', 'Stock', 'SKU', 'Métal', 'Tags'];
+  const headers = ['Title', 'Description', 'Option Value 1', 'Price', 'Stock', 'SKU', 'Métal', 'Tags', 'Images'];
   const rows: RawTable['rows'] = [];
   for (const r of t.rows) {
     const title = col(r, 'TITLE');
     if (!title) continue;
+    const images = Array.from({ length: 10 }, (_, i) => col(r, `IMAGE${i + 1}`)).filter(Boolean).join(' ');
     const values = [1, 2].flatMap((n) => col(r, `VARIATION ${n} VALUES`).split(',').map((x) => x.trim()).filter(Boolean));
     const metal = col(r, 'MATERIALS').split(',').map((x) => matchOption(x, METALS)).find((x) => x && x !== 'other');
     const metalLabel = METALS.find((m) => m.value === metal)?.label ?? '';
     const base = [title, col(r, 'DESCRIPTION')];
-    if (!values.length) rows.push([...base, '', col(r, 'PRICE'), col(r, 'QUANTITY'), col(r, 'SKU'), metalLabel, col(r, 'TAGS')]);
-    else values.forEach((v, i) => rows.push([i ? '' : title, i ? '' : col(r, 'DESCRIPTION'), v, col(r, 'PRICE'), '', i ? '' : col(r, 'SKU'), metalLabel, i ? '' : col(r, 'TAGS')]));
+    if (!values.length) rows.push([...base, '', col(r, 'PRICE'), col(r, 'QUANTITY'), col(r, 'SKU'), metalLabel, col(r, 'TAGS'), images]);
+    else values.forEach((v, i) => rows.push([i ? '' : title, i ? '' : col(r, 'DESCRIPTION'), v, col(r, 'PRICE'), '', i ? '' : col(r, 'SKU'), metalLabel, i ? '' : col(r, 'TAGS'), i ? '' : images]));
   }
   return { ...t, headers, rows, platform: 'etsy' };
+}
+
+/**
+ * Export produits Shopify : les images secondaires sont sur des lignes à part (handle + image, sans prix ni SKU ni
+ * option). Elles rejoignent la première ligne du produit (images séparées par des espaces) au lieu de devenir des
+ * déclinaisons vides.
+ */
+function foldShopifyImageRows(t: RawTable): RawTable {
+  const idx = (...names: string[]) => t.headers.findIndex((h) => names.some((n) => norm(h) === norm(n)));
+  const iHandle = idx('Handle', 'URL handle');
+  const iImage = idx('Image Src', 'Product image URL');
+  if (iHandle < 0 || iImage < 0) return t;
+  const others = [idx('Variant Price', 'Price'), idx('Variant SKU', 'SKU'), idx('Option1 Value', 'Option1 value'), idx('Title')].filter((i) => i >= 0);
+  const first = new Map<string, unknown[]>();
+  const rows: RawTable['rows'] = [];
+  for (const r of t.rows) {
+    const handle = String(r[iHandle] ?? '').trim();
+    const image = String(r[iImage] ?? '').trim();
+    const head = handle ? first.get(handle) : undefined;
+    if (head && image && others.every((i) => !String(r[i] ?? '').trim())) {
+      head[iImage] = [String(head[iImage] ?? '').trim(), image].filter(Boolean).join(' ');
+      continue;
+    }
+    const copy = [...r];
+    if (handle && !head) first.set(handle, copy);
+    rows.push(copy as RawTable['rows'][number]);
+  }
+  return rows.length === t.rows.length ? t : { ...t, rows };
 }
 
 /**

@@ -9,7 +9,9 @@ import { Logo } from './logo';
 const NAV = [
   ['/fonctionnalites', 'Fonctionnalités'],
   ['/vos-donnees', 'Vos données'],
+  ['/site-internet', 'Votre site internet'],
   ['/tarifs', 'Tarifs'],
+  ['/ressources', 'Ressources'],
   ['/aide', 'Aide'],
 ] as const;
 

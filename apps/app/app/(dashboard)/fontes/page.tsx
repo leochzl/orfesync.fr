@@ -141,7 +141,7 @@ function MeltsPage() {
                 <thead className="border-b text-left text-[12px] text-muted-foreground">
                   <tr>
                     <th className="px-5 py-2 font-medium">N°</th>
-                    <th className="px-3 py-2 font-medium">Date</th>
+                    <th className="hidden px-3 py-2 font-medium lg:table-cell">Date</th>
                     <th className="px-3 py-2 font-medium">Étape</th>
                     <th className="px-3 py-2 font-medium">Sortie</th>
                     <th className="px-3 py-2 text-right font-medium">Entrées</th>
@@ -152,8 +152,8 @@ function MeltsPage() {
                 <tbody className="divide-y">
                   {rows.map((x) => (
                     <tr key={x.b.id} className="cursor-pointer hover:bg-muted/50" onClick={() => router.push(`/fontes/lot?id=${x.b.id}`)}>
-                      <td className="whitespace-nowrap px-5 py-2.5 font-mono text-[12.5px]"><Link href={`/fontes/lot?id=${x.b.id}`} onClick={(e) => e.stopPropagation()} className="hover:underline">{x.b.number}</Link></td>
-                      <td className="whitespace-nowrap px-3 py-2.5">{fmtDate(x.b.at, 'dd/MM/yyyy')}</td>
+                      <td className="whitespace-nowrap px-5 py-2.5 font-mono text-[12.5px]"><Link href={`/fontes/lot?id=${x.b.id}`} onClick={(e) => e.stopPropagation()} className="hover:underline">{x.b.number}</Link><span className="block font-sans text-[12px] text-muted-foreground lg:hidden">{fmtDate(x.b.at, 'dd/MM/yyyy')}</span></td>
+                      <td className="hidden whitespace-nowrap px-3 py-2.5 lg:table-cell">{fmtDate(x.b.at, 'dd/MM/yyyy')}</td>
                       <td className="px-3 py-2.5">
                         <div className="flex flex-wrap items-center gap-2">{statusPill(x)}{x.b.status === 'draft' && <DraftSteps progress={x.progress} />}</div>
                       </td>

@@ -154,14 +154,18 @@ function MaterialSheet() {
             <tbody className="divide-y border-t">
               {perLocation.map(({ loc, own, client }) => (
                 <tr key={loc}>
-                  <td className="px-5 py-2.5">{locationLabel(locations, loc)}</td>
-                  <td className={cn('px-5 py-2.5 text-right font-mono tabular-nums', own.qty < 0 && 'text-danger')}>{formatQty(material.unit, own.qty)}</td>
-                  <td className="px-5 py-2.5 text-right text-[12.5px] text-muted-foreground">{client.qty ? <>dont matière cliente en plus : <span className="font-mono">{formatQty(material.unit, client.qty)}</span></> : ''}</td>
+                  <td className="px-4 py-2.5 sm:px-5">
+                    {locationLabel(locations, loc)}
+                    {/* Téléphone : la matière cliente passe sous l'emplacement */}
+                    {client.qty ? <p className="text-[12.5px] text-muted-foreground md:hidden">dont matière cliente en plus : <span className="font-mono">{formatQty(material.unit, client.qty)}</span></p> : null}
+                  </td>
+                  <td className={cn('whitespace-nowrap px-4 py-2.5 text-right align-top font-mono tabular-nums sm:px-5 md:align-middle', own.qty < 0 && 'text-danger')}>{formatQty(material.unit, own.qty)}</td>
+                  <td className="hidden px-5 py-2.5 text-right text-[12.5px] text-muted-foreground md:table-cell">{client.qty ? <>dont matière cliente en plus : <span className="font-mono">{formatQty(material.unit, client.qty)}</span></> : ''}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-          {totalClient > 0 && <p className="border-t px-5 py-2.5 text-[12.5px] text-muted-foreground">Matière des clientes ({formatGrams(totalClient)}) : propriété des clientes, non comptée dans le stock ni dans la valeur.</p>}
+          {totalClient > 0 && <p className="border-t px-4 py-2.5 sm:px-5 text-[12.5px] text-muted-foreground">Matière des clientes ({formatGrams(totalClient)}) : propriété des clientes, non comptée dans le stock ni dans la valeur.</p>}
         </CardBody>
       </Card>
 

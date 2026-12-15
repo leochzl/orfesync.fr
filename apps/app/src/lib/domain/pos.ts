@@ -68,7 +68,7 @@ export async function recordPosSale(
     /** Stand partagé : ventes des partenaires, encaissées pour leur compte (ni stock, ni livre de police, ni recettes). */
     partnerLines?: PartnerCartLine[];
     /** Vente en ligne importée (docs/11_ESHOP.md) : date de la commande, n° de commande, acheteur. */
-    eshop?: { at: string; ref: string; buyerName?: string; keys?: string[] };
+    eshop?: { at: string; ref: string; buyerName?: string; keys?: string[]; clientId?: string };
   },
 ): Promise<PosSale> {
   const partnerLines = input.partnerLines ?? [];
@@ -138,7 +138,7 @@ export async function recordPosSale(
       ...(input.receiptEmail ? { receiptEmail: input.receiptEmail.trim() } : {}),
       movementIds: moves.map((m) => m.id),
       ...(partnerLines.length ? { partnerLines: partnerLines.map((l, i) => ({ partnerId: l.partnerId, ...(l.itemId ? { itemId: l.itemId } : {}), label: l.label.trim() || 'Vente libre', priceCents: l.priceCents, netCents: partnerShares[i]! })), partnerTotalCents: partnerTotal } : {}),
-      ...(input.eshop ? { channel: 'eshop', externalRef: input.eshop.ref, ...(input.eshop.buyerName ? { buyerName: input.eshop.buyerName } : {}), ...(input.eshop.keys ? { externalKeys: input.eshop.keys } : {}) } : {}),
+      ...(input.eshop ? { channel: 'eshop', externalRef: input.eshop.ref, ...(input.eshop.buyerName ? { buyerName: input.eshop.buyerName } : {}), ...(input.eshop.keys ? { externalKeys: input.eshop.keys } : {}), ...(input.eshop.clientId ? { clientId: input.eshop.clientId } : {}) } : {}),
     } as never);
     if (fair && fair.status !== 'running' && fair.status !== 'closed') b.update('fairs', fair.id, { status: 'running' });
   });

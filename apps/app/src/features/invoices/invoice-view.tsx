@@ -73,7 +73,7 @@ export function InvoiceView({ rec }: { rec: InvoiceRecord }) {
   }
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
+    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_260px] xl:grid-cols-[minmax(0,1fr)_320px]">
       <div className="grid min-w-0 content-start gap-5">
         <Card>
           <CardHeader title={<span className="flex flex-wrap items-center gap-2">{KIND_LABEL[rec.kind]} <span className="font-mono">{rec.number}</span><StatusPill tone={STATUS_TONE[status]}>{STATUS_LABEL[status]}</StatusPill></span>}
@@ -96,22 +96,40 @@ export function InvoiceView({ rec }: { rec: InvoiceRecord }) {
                 {fromQuote.map((x) => <p key={x.id}>{KIND_LABEL[x.kind]} <Link className="font-mono underline" href={`/factures/fiche?id=${x.id}`}>{x.number ?? 'brouillon'}</Link></p>)}
               </div>
             </div>
-            <div className="overflow-x-auto">
+            {/* Téléphone : une ligne par article, total à droite */}
+            <ul className="divide-y border-y md:hidden">
+              {rec.lines.map((l, i) => {
+                const p = l.pieceId ? pieces.find((x) => x.id === l.pieceId) : undefined;
+                return (
+                  <li key={i} className="flex items-start gap-3 py-2.5 text-[13.5px]">
+                    <div className="min-w-0 flex-1">
+                      <p className="[overflow-wrap:anywhere]">{l.label}</p>
+                      <p className="text-[12.5px] text-muted-foreground">{NATURE_LABEL[l.nature]} · <span className="font-mono">{String(l.qty).replace('.', ',')} × {money(l.unitPriceCents)}</span></p>
+                      {p && <p className="mt-0.5 flex flex-wrap items-center gap-2 text-[12px] text-muted-foreground"><Link href={`/pieces/fiche?id=${p.id}`} className="font-mono hover:underline">{p.ref}</Link><MetalBadge metal={p.metal} fineness={l.fineness ?? p.fineness} /></p>}
+                    </div>
+                    <p className="shrink-0 text-right font-mono tabular-nums">{money(lineTotalCents(l))}</p>
+                    {p && rec.kind === 'invoice' && <Button size="icon-sm" variant="ghost" className="-my-1 -mr-2 shrink-0" title="Certificat d’authenticité" aria-label="Certificat d’authenticité" onClick={() => setCertPiece(p.id)}><Gem /></Button>}
+                  </li>
+                );
+              })}
+            </ul>
+            {/* iPad et ordinateur : tableau */}
+            <div className="hidden overflow-x-auto md:block">
               <table className="w-full text-[13.5px]">
-                <thead><tr className="border-b text-left text-[12px] text-muted-foreground"><th className="py-2 font-medium">Désignation</th><th className="font-medium">Nature</th><th className="text-right font-medium">Qté</th><th className="text-right font-medium">Prix unitaire</th><th className="text-right font-medium">Total</th><th /></tr></thead>
+                <thead><tr className="border-b text-left text-[12px] text-muted-foreground"><th className="py-2 font-medium">Désignation</th><th className="hidden font-medium xl:table-cell">Nature</th><th className="pl-3 text-right font-medium">Qté</th><th className="pl-3 text-right font-medium">Prix unitaire</th><th className="pl-3 text-right font-medium">Total</th><th /></tr></thead>
                 <tbody>
                   {rec.lines.map((l, i) => {
                     const p = l.pieceId ? pieces.find((x) => x.id === l.pieceId) : undefined;
                     return (
                       <tr key={i} className="border-b align-top">
                         <td className="py-2 pr-3">
-                          <p>{l.label}</p>
+                          <p>{l.label}<span className="block text-[12px] text-muted-foreground xl:hidden">{NATURE_LABEL[l.nature]}</span></p>
                           {p && <p className="mt-0.5 flex items-center gap-2 text-[12px] text-muted-foreground"><Link href={`/pieces/fiche?id=${p.id}`} className="font-mono hover:underline">{p.ref}</Link><MetalBadge metal={p.metal} fineness={l.fineness ?? p.fineness} /></p>}
                         </td>
-                        <td className="pr-3 text-muted-foreground">{NATURE_LABEL[l.nature]}</td>
-                        <td className="text-right font-mono">{String(l.qty).replace('.', ',')}</td>
-                        <td className="text-right font-mono">{money(l.unitPriceCents)}</td>
-                        <td className="text-right font-mono">{money(lineTotalCents(l))}</td>
+                        <td className="hidden py-2 pr-3 text-muted-foreground xl:table-cell">{NATURE_LABEL[l.nature]}</td>
+                        <td className="py-2 pl-3 text-right font-mono tabular-nums">{String(l.qty).replace('.', ',')}</td>
+                        <td className="whitespace-nowrap py-2 pl-3 text-right font-mono tabular-nums">{money(l.unitPriceCents)}</td>
+                        <td className="whitespace-nowrap py-2 pl-3 text-right font-mono tabular-nums">{money(lineTotalCents(l))}</td>
                         <td className="pl-2 text-right">{p && rec.kind === 'invoice' && <Button size="icon-sm" variant="ghost" title="Certificat d’authenticité" aria-label="Certificat d’authenticité" onClick={() => setCertPiece(p.id)}><Gem /></Button>}</td>
                       </tr>
                     );
@@ -193,7 +211,7 @@ export function InvoiceView({ rec }: { rec: InvoiceRecord }) {
           </Card>
         )}
         {billing && (rec.remindersSent?.length ?? 0) > 0 && <p className="text-[12.5px] text-muted-foreground">Relances envoyées : {rec.remindersSent!.map((x) => fmtDate(x, 'd MMM')).join(', ')}</p>}
-        <div className="grid grid-cols-2 gap-2 lg:grid-cols-1">
+        <div className="grid grid-cols-2 gap-2 md:grid-cols-4 lg:grid-cols-1">
           <Button variant="outline" onClick={() => setDialog('send')}><Mail />{rec.sentAt ? 'Renvoyer' : 'Envoyer'}<span className="hidden lg:inline"> par e-mail</span></Button>
           <Button variant="outline" onClick={() => setDialog('preview')}><Eye />Aperçu<span className="hidden lg:inline"> PDF</span></Button>
           <Button variant="outline" onClick={() => downloadInvoicePdf(rec)}><Download />Télécharger<span className="hidden lg:inline"> le PDF</span></Button>

@@ -181,7 +181,7 @@ function Pieces() {
         ) : (
           <>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-4 py-2 text-[12.5px] text-muted-foreground">
-              <input type="checkbox" aria-label="Tout sélectionner" className="size-4 accent-[var(--primary)] pointer-coarse:size-5" checked={allSelected} onChange={() => setSelected(allSelected ? new Set() : new Set(rows.map(({ p }) => p.id)))} />
+              <label className="flex shrink-0 cursor-pointer pointer-coarse:-m-3 pointer-coarse:p-3"><input type="checkbox" aria-label="Tout sélectionner" className="size-4 accent-[var(--primary)] pointer-coarse:size-5" checked={allSelected} onChange={() => setSelected(allSelected ? new Set() : new Set(rows.map(({ p }) => p.id)))} /></label>
               <span className="flex-1">
                 {rows.length} fiche{rows.length > 1 ? 's' : ''}
                 {totals.n > 0 && <> · {totals.n} pièce{totals.n > 1 ? 's' : ''} en stock</>}
@@ -196,7 +196,7 @@ function Pieces() {
                 const where = s?.inStock && s.locationId && s.locationId !== 'workshop' ? locationNames.get(s.locationId) : undefined;
                 return (
                   <div key={p.id} className={cn('flex items-center gap-3 px-4 py-2 hover:bg-muted/50', selected.has(p.id) && 'bg-primary-soft/40')}>
-                    <input type="checkbox" aria-label={`Sélectionner ${p.ref}`} className="size-4 accent-[var(--primary)] pointer-coarse:size-5" checked={selected.has(p.id)} onChange={() => toggle(p.id)} />
+                    <label className="flex shrink-0 cursor-pointer pointer-coarse:-m-3 pointer-coarse:p-3"><input type="checkbox" aria-label={`Sélectionner ${p.ref}`} className="size-4 accent-[var(--primary)] pointer-coarse:size-5" checked={selected.has(p.id)} onChange={() => toggle(p.id)} /></label>
                     <Link href={`/pieces/fiche?id=${p.id}`} className="flex min-w-0 flex-1 items-center gap-3">
                       <div className="size-11 shrink-0 overflow-hidden border bg-muted">
                         <BlobImage id={p.photoBlobIds[0] ?? (p.modelId ? models.get(p.modelId)?.photoBlobIds[0] : undefined)} thumb className="size-full object-cover" />
@@ -217,7 +217,7 @@ function Pieces() {
                       </div>
                       <span className="hidden sm:inline"><MetalBadge metal={p.metal} fineness={p.fineness} /></span>
                       <Grams mg={p.realWeightMg} className="hidden w-16 text-right text-[12.5px] text-muted-foreground md:inline" />
-                      <span className={cn('w-20 text-right font-mono text-[13px] tabular-nums', !p.pricePublicCents && 'text-muted-foreground')}>{p.pricePublicCents ? money(p.pricePublicCents) : '—'}</span>
+                      <span className={cn('shrink-0 whitespace-nowrap text-right font-mono text-[13px] tabular-nums sm:w-20', !p.pricePublicCents && 'text-muted-foreground')}>{p.pricePublicCents ? money(p.pricePublicCents) : '—'}</span>
                       {s && <PieceStatusPill status={s.status} className="hidden w-28 justify-center sm:inline-flex" />}
                     </Link>
                   </div>

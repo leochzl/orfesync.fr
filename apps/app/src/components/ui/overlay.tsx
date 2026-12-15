@@ -32,7 +32,7 @@ export function DialogContent({ title, description, children, className, wide }:
               <D.Title className="display text-[19px] sm:text-[22px]">{title}</D.Title>
               {description ? <D.Description className="mt-1 text-[13.5px] leading-snug text-muted-foreground">{description}</D.Description> : <D.Description className="sr-only">{title}</D.Description>}
             </div>
-            <D.Close className="-mr-2 -mt-1 grid size-10 shrink-0 cursor-pointer place-items-center text-muted-foreground transition-colors hover:bg-lav-50 hover:text-foreground focus-visible:outline-2 focus-visible:outline-lav-600 sm:-mr-3 sm:size-9" aria-label="Fermer">
+            <D.Close className="-mr-2 -mt-1 grid size-10 shrink-0 cursor-pointer place-items-center text-muted-foreground transition-colors hover:bg-lav-50 hover:text-foreground focus-visible:outline-2 focus-visible:outline-lav-600 sm:-mr-3 sm:size-9 pointer-coarse:size-11" aria-label="Fermer">
               <X className="size-[18px]" />
             </D.Close>
           </div>
@@ -60,7 +60,7 @@ export function SheetContent({ title, description, children, className }: { titl
             <D.Title className="text-[17px] font-semibold">{title}</D.Title>
             <D.Description className={description ? 'mt-0.5 text-sm text-muted-foreground' : 'sr-only'}>{description ?? title}</D.Description>
           </div>
-          <D.Close className="-mr-2 grid size-10 shrink-0 cursor-pointer place-items-center text-muted-foreground transition-colors hover:bg-lav-50 hover:text-foreground sm:size-8" aria-label="Fermer">
+          <D.Close className="-mr-2 grid size-10 shrink-0 cursor-pointer place-items-center text-muted-foreground transition-colors hover:bg-lav-50 hover:text-foreground sm:size-8 pointer-coarse:size-11" aria-label="Fermer">
             <X className="size-4" />
           </D.Close>
         </div>

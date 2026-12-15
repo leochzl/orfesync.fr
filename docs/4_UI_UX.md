@@ -43,7 +43,8 @@ Ma journée
 ```
 
 - En-tête : recherche ⌘K (pièces par référence, clients, modèles, factures, guides), bouton **Nouveau** (achat, pièce, facture, dépôt, commande), bouton **Scanner** (téléphone), « ? », cloche.
-- Barre d'onglets téléphone : Ma journée · **Scanner** (central) · Pièces · Ventes · Plus.
+- Téléphone (< 768 px ; demandé par Léo le 2026-12-14, remplace la barre d'onglets en bas) : **rail d'icônes à gauche** (56 px : toutes les rubriques, pastilles de retard, Aide et Réglages en bas). En haut du rail, la **poignée** (marque + chevrons) se **tire vers la droite** pour ouvrir le menu complet avec les libellés : le tiroir suit le doigt et s'ouvre si on le lâche au-delà de 30 % ; un toucher l'ouvre aussi. Il se ferme en le repoussant vers la gauche, par son chevron, en touchant le voile ou en changeant d'écran. Scanner : bouton de l'en-tête.
+- iPad portrait (768-1023 px) : même rail (64 px) et même poignée que le téléphone. ≥ 1024 px (iPad paysage, ordinateur) : barre latérale complète, repliable.
 - Modules masquables (Réglages › Mes modules) ; atelier « fantaisie » : Fontes et Registres masqués d'office.
 
 ## 4. Routes `apps/app` (statiques, ids en query string)
@@ -77,7 +78,7 @@ Routes publiques (dynamiques, hors précache) : `/depot/[jeton]` (portail boutiq
 ### 5.1 Configuration guidée (`/bienvenue`)
 1. Votre atelier : nom, SIRET (recherche automatique de l'adresse), statut, TVA.
 2. **Travaillez-vous l'or, l'argent ou le platine ?** Oui → module métaux précieux : poinçon de maître, bureau de garantie, n° de déclaration d'existence. Non → atelier fantaisie.
-3. Où vivent vos données ? (Cloud OrfèSync recommandé / Google Drive / OneDrive / Nextcloud / Sur cet appareil seulement). Un service en ligne se **connecte dans l'étape** : Google Drive et OneDrive partent sur la page du service (« Connecter maintenant ») et reviennent à cette étape (`/bienvenue?drive=ok`, réponses gardées en `sessionStorage` le temps de l'aller-retour) ; Nextcloud se connecte sur place (même formulaire que Réglages). Tant que le service choisi n'est pas connecté, « Continuer » reste grisé : jamais de mode choisi sans connexion. Un service non configuré sur le serveur est grisé.
+3. Où vivent vos données ? (Google Drive recommandé et présélectionné / OneDrive / Nextcloud / Cloud OrfèSync / Sur cet appareil seulement ; Cloud OrfèSync présélectionné si Drive n'est pas configuré sur le serveur). Un service en ligne se **connecte dans l'étape** : Google Drive et OneDrive partent sur la page du service (« Connecter maintenant ») et reviennent à cette étape (`/bienvenue?drive=ok`, réponses gardées en `sessionStorage` le temps de l'aller-retour) ; Nextcloud se connecte sur place (même formulaire que Réglages). Tant que le service choisi n'est pas connecté, « Continuer » reste grisé : jamais de mode choisi sans connexion. Un service non configuré sur le serveur est grisé.
 4. Vos prix : taux horaire, coefficient pro, coefficient public (valeurs d'exemple expliquées).
 5. Qui fait votre compta ? (moi seule / expert-comptable).
 6. Premières matières : cases à cocher (Argent 925, Or 750…) avec stock de départ = mouvement `adjustment` « stock initial ».

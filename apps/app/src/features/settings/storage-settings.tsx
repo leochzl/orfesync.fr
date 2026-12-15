@@ -10,7 +10,11 @@ import { forgetDriveAccess } from '@/lib/sync/drive';
 import { forgetOnedriveAccess } from '@/lib/sync/onedrive';
 import { forgetNextcloud } from '@/lib/sync/nextcloud';
 import { exportEverything } from '@/lib/backup/export';
-import { useData } from '@/lib/data';
+import { db, useData } from '@/lib/data';
+import { useWorkshop } from '@/lib/hooks';
+import { saveWorkshop } from '@/lib/domain/workshop';
+import { downloadPhotoZip, resetPhotoFolder, syncPhotoFolder, usePhotoFolder } from '@/lib/sync/photo-folder';
+import { Checkbox } from '@/components/ui/input';
 import { goConnect } from '@/components/connecting-overlay';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -20,10 +24,10 @@ import { DemoStorageNotice, useDemo } from '@/features/demo/demo';
 import { confirmDialog } from '@/components/ui/confirm';
 
 export const MODES: { mode: SyncMode; title: string; text: string }[] = [
-  { mode: 'cloud', title: 'Cloud OrfèSync (recommandé)', text: 'Tout est sauvegardé chez nous, en France ou dans l’Union européenne, et partagé entre vos appareils. Rien à configurer.' },
-  { mode: 'drive', title: 'Google Drive', text: 'Un dossier « OrfèSync » dans votre Google Drive. Vos appareils se synchronisent par ce dossier.' },
-  { mode: 'onedrive', title: 'OneDrive', text: 'Un dossier « OrfèSync » dans votre OneDrive.' },
-  { mode: 'nextcloud', title: 'Nextcloud', text: 'Un dossier dans votre Nextcloud (hébergeur de votre choix).' },
+  { mode: 'drive', title: 'Google Drive (recommandé)', text: 'Tout l’atelier, photos comprises, dans un dossier « OrfèSync » de votre propre Google Drive. Vos appareils se synchronisent par ce dossier ; l’app ne voit rien d’autre de votre Drive.' },
+  { mode: 'onedrive', title: 'OneDrive', text: 'Même principe dans votre OneDrive (dossier « Applications › OrfèSync »).' },
+  { mode: 'nextcloud', title: 'Nextcloud', text: 'Même principe dans votre Nextcloud (hébergeur de votre choix).' },
+  { mode: 'cloud', title: 'Cloud OrfèSync', text: 'Sauvegardé chez nous, en France ou dans l’Union européenne, et partagé entre vos appareils. Rien à connecter.' },
   { mode: 'local', title: 'Sur cet appareil seulement', text: 'Rien ne sort de l’appareil. Pensez à exporter une sauvegarde régulièrement.' },
 ];
 
@@ -107,6 +111,7 @@ function RealStorageSettings() {
             );
           })}
           {ncOpen && <NextcloudConnect onConnected={async () => { setNcOpen(false); await sync.setMode("nextcloud"); }} />}
+          <PhotoFolderOption mode={sync.mode} />
         </CardBody>
       </Card>
 
@@ -138,6 +143,57 @@ function RealStorageSettings() {
           {sync.lastExportAt && <p className="w-full text-[12.5px] text-muted-foreground">Dernier export {fmtRelative(sync.lastExportAt)}.</p>}
         </CardBody>
       </Card>
+    </div>
+  );
+}
+
+const PHOTO_PLACE: Record<RemoteProvider, string> = { drive: 'Google Drive › OrfèSync › Photos', onedrive: 'OneDrive › Applications › OrfèSync › Photos', nextcloud: 'Nextcloud › OrfèSync › Photos' };
+
+/** Option « dossier Photos lisible » (docs/2_ARCHITECTURE.md §5.3) : réglage de l'atelier, actif avec un stockage en ligne. */
+function PhotoFolderOption({ mode }: { mode: SyncMode }) {
+  const w = useWorkshop();
+  const pf = usePhotoFolder();
+  const provider = isRemote(mode) ? mode : null;
+  const on = !!w.photoFolder;
+  const run = () => provider && void syncPhotoFolder(db(), provider, true);
+  const toggle = async (v: boolean) => {
+    await saveWorkshop(db(), { photoFolder: v });
+    await resetPhotoFolder();
+    if (v && provider) {
+      toast.success(`Les photos partent dans ${PHOTO_PLACE[provider]}.`);
+      run();
+    } else if (!v) toast.success('Option retirée : les photos déjà envoyées restent dans le dossier, elles ne sont plus mises à jour.');
+  };
+  return (
+    <div className="mt-3 space-y-1.5 border-t border-dashed pt-3">
+      <Checkbox
+        checked={on}
+        disabled={!provider && !on}
+        onChange={(e) => void toggle(e.target.checked)}
+        label={<span className="font-medium">Ranger aussi mes photos dans un dossier « Photos » {provider ? `de ${PROVIDER_LABEL[provider]}` : 'de mon Drive'}</span>}
+      />
+      <p className="pl-6 text-[13px] text-muted-foreground">
+        Un sous-dossier par modèle, avec ses photos (« bague-lune-1.jpg ») et celles de ses pièces (« LUN-26A-0002-1.jpg »). Pratique pour la boutique en ligne, les réseaux ou la presse.
+        Seules les photos de modèles et de pièces y vont : jamais les pièces d’identité, signatures ni photos d’achats. Ces photos sont visibles par toute personne qui a accès à ce dossier.
+      </p>
+      {!provider && <p className="pl-6 text-[12.5px] text-muted-foreground">La case est disponible avec Google Drive, OneDrive ou Nextcloud. Ici, téléchargez le même rangement en un fichier .zip, à garder sur une clé USB ou dans le dossier de votre choix.</p>}
+      <div className="pl-6">
+        <Button size="sm" variant={provider ? 'ghost' : 'outline'} onClick={() => {
+          const n = downloadPhotoZip(db());
+          if (n) toast.success(`${n} photo${n > 1 ? 's' : ''} rangée${n > 1 ? 's' : ''} par modèle, dans le fichier téléchargé.`);
+          else toast.info('Aucune photo de modèle ou de pièce pour l’instant.');
+        }}>
+          <Download /> Télécharger mes photos rangées (.zip)
+        </Button>
+      </div>
+      {provider && on && (
+        <div className="flex flex-wrap items-center gap-2 pl-6 text-[12.5px]">
+          <span className={cn(pf.state === 'error' ? 'text-danger' : 'text-muted-foreground')}>
+            {pf.state === 'working' ? `Envoi des photos… ${pf.done} / ${pf.total}` : pf.state === 'error' ? pf.error : pf.at ? `Dossier à jour : ${pf.count ?? 0} photo${(pf.count ?? 0) > 1 ? 's' : ''}, ${PHOTO_PLACE[provider]}.` : `Mis à jour après chaque synchro, dans ${PHOTO_PLACE[provider]}.`}
+          </span>
+          {pf.state !== 'working' && <Button size="sm" variant="ghost" onClick={run}><RefreshCw /> Mettre à jour maintenant</Button>}
+        </div>
+      )}
     </div>
   );
 }

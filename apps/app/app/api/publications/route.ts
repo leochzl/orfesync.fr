@@ -13,10 +13,10 @@ export const dynamic = 'force-dynamic';
  *   Publie ou met à jour l'objet `refId` (une publication par objet et par type ; le jeton ne change pas).
  *   `payload` = contenu MINIMAL déjà filtré par l'app (≤ 1 Mo). Si le payload porte `publishedAt`, le serveur
  *   le remplace par son heure (référence commune avec les événements du portail).
- *   `url` : lien public pour les types qui en ont un (portail dépôt : /depot/{jeton}), sinon null.
+ *   `url` : lien public pour les types qui en ont un (gestion du dépôt : /depot/{jeton}, catalogue : /c/{jeton}), sinon null.
  * DELETE ?kind=…&refId=… (ou corps JSON identique) → { ok: true } : retrait immédiat (le lien ne répond plus).
  */
-const KINDS: readonly PublicationKind[] = ['showcase', 'consignment_portal', 'sent_invoice'];
+const KINDS: readonly PublicationKind[] = ['showcase', 'consignment_portal', 'consignment_catalog', 'sent_invoice'];
 const MAX_BYTES = 1_000_000;
 
 const isKind = (k: unknown): k is PublicationKind => typeof k === 'string' && (KINDS as readonly string[]).includes(k);
@@ -24,6 +24,7 @@ const isRef = (r: unknown): r is string => typeof r === 'string' && /^[\w-]{1,10
 
 function pathFor(kind: PublicationKind, token: string, slug?: string | null): string | null {
   if (kind === 'consignment_portal') return `/depot/${token}`;
+  if (kind === 'consignment_catalog') return `/c/${token}`;
   return null;
 }
 

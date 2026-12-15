@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { LocalStore } from '@orfesync/db-local';
 import {
   deviceFile, exportBackup, ForeignDataError, FormatError, historyFile, listHistory, memoryBackend, memoryMeta, pack, readBackup, readHeader,
-  syncAlert, syncOnce, unpack, WORKSHOP_FILE,
+  photoFile, syncAlert, unusedPhotos, syncOnce, unpack, WORKSHOP_FILE,
 } from '../src';
 
 const material = { kind: 'metal' as const, name: 'Or 750 — vieux bijoux', metal: 'au' as const, fineness: 750, unit: 'mg' as const };
@@ -122,5 +122,114 @@ describe('alerte de synchro', () => {
   it('en heures puis en jours', () => {
     expect(syncAlert('2026-12-08T00:00:00Z', now, true)).toMatch(/36 heures/);
     expect(syncAlert('2026-12-01T00:00:00Z', now, true, 'Google Drive')).toMatch(/8 jours.*Google Drive/);
+  });
+});
+
+describe('photos synchronisées à part', () => {
+  it('un fichier par photo, fichier d’appareil léger, photos reprises sur l’autre appareil', async () => {
+    let t = 5000;
+    const backend = memoryBackend(() => ++t);
+    const a = await device('ph-a', 'phA');
+    const b = await device('ph-b', 'phB');
+    const ctx = (d: typeof a) => ({ ...d, backend, backendKey: 'mem', accountId: 'u1' });
+    const big = 'data:image/webp;base64,' + 'A'.repeat(400_000);
+    const ids: string[] = [];
+    for (let i = 0; i < 5; i++) ids.push((await a.store.insert('blobs', { mime: 'image/webp', size: 300_000, data: big + i, thumb: 'data:image/webp;base64,th' + i })).id);
+    await syncOnce(ctx(a));
+    for (const id of ids) expect(backend.files.has(photoFile(id))).toBe(true);
+    // 5 photos de 400 ko : le fichier de l'appareil n'en contient aucune
+    expect(backend.files.get(deviceFile('phA'))!.data.length).toBeLessThan(20_000);
+    const { snapshot } = await unpack(backend.files.get(deviceFile('phA'))!.data);
+    expect((snapshot.tables as { blobs: { data: string }[] }).blobs.every((r) => r.data === '')).toBe(true);
+    // la base de A garde ses photos
+    expect(a.store.get('blobs', ids[0])!.data).toBe(big + 0);
+
+    await syncOnce(ctx(b));
+    expect(b.store.get('blobs', ids[3])!.data).toBe(big + 3);
+    expect(b.store.get('blobs', ids[3])!.thumb).toBe('data:image/webp;base64,th3');
+    expect((b.store.get('blobs', ids[3]) as unknown as { _file?: boolean })._file).toBeUndefined();
+
+    // une nouvelle photo ne renvoie que son propre fichier
+    const writes: string[] = [];
+    const spy = { ...backend, write: async (n: string, d: Uint8Array, m: string) => { writes.push(n); await backend.write(n, d, m); } };
+    const id6 = (await a.store.insert('blobs', { mime: 'image/webp', size: 10, data: 'data:image/webp;base64,neuve' })).id;
+    await syncOnce({ ...a, backend: spy, backendKey: 'mem', accountId: 'u1' });
+    expect(writes.filter((n) => n.startsWith('photo-'))).toEqual([photoFile(id6)]);
+  });
+
+  it('photo absente au moment de la fusion : rattrapée à la synchro suivante', async () => {
+    let t = 9000;
+    const backend = memoryBackend(() => ++t);
+    const a = await device('hole-a', 'hA');
+    const b = await device('hole-b', 'hB');
+    const ctx = (d: typeof a) => ({ ...d, backend, backendKey: 'mem', accountId: 'u1' });
+    const id = (await a.store.insert('blobs', { mime: 'image/webp', size: 10, data: 'data:image/webp;base64,xyz' })).id;
+    await syncOnce(ctx(a));
+    const saved = backend.files.get(photoFile(id))!;
+    backend.files.delete(photoFile(id));
+    await syncOnce(ctx(b));
+    expect(b.store.get('blobs', id)!.data).toBe('');
+    backend.files.set(photoFile(id), saved);
+    await syncOnce(ctx(b));
+    expect(b.store.get('blobs', id)!.data).toBe('data:image/webp;base64,xyz');
+  });
+
+  it('ancien format (photos dans le fichier de l’appareil) toujours lu', async () => {
+    const backend = memoryBackend();
+    const b = await device('old-b', 'oB');
+    const snap = { schemaVersion: 1, tables: { blobs: [{ id: 'p1', hlc: '0000000000001-0000-zz', mime: 'image/jpeg', size: 3, data: 'data:image/jpeg;base64,old', createdAt: '', updatedAt: '', deviceId: 'zz' }] } };
+    await backend.write(WORKSHOP_FILE, new TextEncoder().encode(JSON.stringify({ format: 'orfesync', version: 1, accountId: 'u1', createdAt: '' })), 'application/json');
+    await backend.write(deviceFile('zz'), await pack(snap, { accountId: 'u1', deviceId: 'zz', hlc: 'h', createdAt: '' }), 'application/octet-stream');
+    await syncOnce({ ...b, backend, backendKey: 'mem', accountId: 'u1' });
+    expect(b.store.get('blobs', 'p1')!.data).toBe('data:image/jpeg;base64,old');
+  });
+});
+
+describe('ménage des photos', () => {
+  const day = 864e5;
+  const now = Date.parse('2026-12-20T12:00:00Z');
+  const old = new Date(now - 3 * day).toISOString();
+  it('repère les photos que plus rien n’utilise', () => {
+    const tables = {
+      blobs: [
+        { id: 'p-model', createdAt: old }, { id: 'p-logo', createdAt: old }, { id: 'p-orphan', createdAt: old },
+        { id: 'p-fresh', createdAt: new Date(now - 3600_000).toISOString() }, { id: 'p-gone', createdAt: old, deletedAt: old },
+        { id: 'p-undo', createdAt: old }, { id: 'p-deadref', createdAt: old },
+      ],
+      models: [
+        { id: 'm1', photoBlobIds: ['p-model'] },
+        { id: 'm2', photoBlobIds: ['p-undo'], deletedAt: new Date(now - 60_000).toISOString() },
+        { id: 'm3', photoBlobIds: ['p-deadref'], deletedAt: old },
+      ],
+      workshop: [{ id: 'w', branding: { logoBlobId: 'p-logo' } }],
+    };
+    expect(unusedPhotos(tables, now).sort()).toEqual(['p-deadref', 'p-orphan']);
+  });
+
+  it('retire de la cible les fichiers photo sans photo, jamais un envoi en cours', async () => {
+    let t = 0;
+    const backend = memoryBackend(() => t);
+    const a = await device('gc-a', 'gA');
+    const keep = (await a.store.insert('blobs', { mime: 'image/webp', size: 1, data: 'data:x' })).id;
+    const gone = (await a.store.insert('blobs', { mime: 'image/webp', size: 1, data: 'data:y' })).id;
+    t = now - 40 * day;
+    await syncOnce({ ...a, backend, backendKey: 'mem', accountId: 'u1', now: new Date(t) });
+    await backend.write(photoFile('inconnue-vieille'), new Uint8Array([1]), '');
+    t = now - 60_000;
+    await backend.write(photoFile('inconnue-recente'), new Uint8Array([1]), '');
+    await a.store.remove('blobs', gone);
+    t = now;
+    // supprimée à l'instant : son fichier reste 30 jours (copies quotidiennes)
+    const r1 = await syncOnce({ ...a, backend, backendKey: 'mem', accountId: 'u1', now: new Date(now) });
+    expect(r1.removedPhotos).toBe(1);
+    expect(backend.files.has(photoFile('inconnue-vieille'))).toBe(false);
+    expect(backend.files.has(photoFile('inconnue-recente'))).toBe(true);
+    expect(backend.files.has(photoFile(gone))).toBe(true);
+    expect(backend.files.has(photoFile(keep))).toBe(true);
+    const r2 = await syncOnce({ ...a, backend, backendKey: 'mem', accountId: 'u1', now: new Date(now + 31 * day) });
+    expect(backend.files.has(photoFile(gone))).toBe(false);
+    expect(backend.files.has(photoFile(keep))).toBe(true);
+    expect(backend.files.has(photoFile('inconnue-recente'))).toBe(false);
+    expect(r2.removedPhotos).toBe(2);
   });
 });

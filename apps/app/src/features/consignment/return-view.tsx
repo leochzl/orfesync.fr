@@ -131,7 +131,7 @@ export function ReturnView({ id }: { id: string }) {
         </div>
       </div>
       {/* Téléphone / iPad : le bilan et la validation restent sous le pouce pendant le scan. */}
-      <div className="sticky bottom-0 z-10 -mx-4 flex items-center gap-3 border-t bg-surface/95 px-4 py-3 backdrop-blur md:-mx-6 md:px-6 lg:hidden">
+      <div className="sticky bottom-0 z-10 -mx-4 flex items-center gap-3 border-t bg-surface/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur md:-mx-6 md:px-6 lg:hidden">
         <p className="min-w-0 flex-1 text-[13px]">
           <strong className="font-mono">{rec.returned.length}</strong> revenue{rec.returned.length > 1 ? 's' : ''} · <strong className="font-mono">{soldAll.length}</strong> vendue{soldAll.length > 1 ? 's' : ''}
           {missing.length > 0 && <> · <strong className="text-danger">{missing.length}</strong> manquante{missing.length > 1 ? 's' : ''}</>}

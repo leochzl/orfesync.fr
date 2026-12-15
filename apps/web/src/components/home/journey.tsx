@@ -10,14 +10,15 @@ import type { DeskScene } from '@/components/three/desk-scene';
 const FEATURES = [
   { note: 'Les vieux bijoux, pesés !', title: 'Achats', text: 'Une chaîne cassée au comptoir : vendeur, pièce d’identité, pesée par métal. 18,42 g entrent au stock, la ligne du livre de police s’écrit.', href: '/fonctionnalites/achat-vieux-bijoux' },
   { note: 'Le creuset, compté !', title: 'Fonte', text: 'Ce qui entre, ce qui sort : 42,10 g de chutes, un lingot de 41,32 g. La perte au feu se calcule toute seule.', href: '/fonctionnalites/fonte' },
-  { note: 'Le fil, en stock !', title: 'Matière', text: 'Lingot laminé, fil tiré : chaque gramme suivi par métal et par titre, valorisé au cours du jour. Le stock ne se tape jamais.', href: '/fonctionnalites/fonte' },
+  { note: 'La plaque, en stock !', title: 'Matière', text: 'Le lingot passe au laminoir et ressort en plaque. Chaque gramme reste suivi, par métal et par titre, valorisé au cours du jour : le stock se calcule, il ne se tape jamais.', href: '/fonctionnalites/fonte' },
   { note: 'Le vrai prix, enfin !', title: 'Fabrication', text: 'Six joncs, T50 à T58, une pesée, 4 h 30. Coût de revient 34,29 €, prix boutique 62 €, prix public 89 €, au cours du jour.', href: '/fonctionnalites/fabrication-prix' },
+  { note: 'Les photos, rangées !', title: 'Photos', text: 'Le téléphone au-dessus de la bague, deux prises : trois-quarts, puis gros plan. Les photos s’allègent sur place, se rangent sur la fiche du modèle et partent avec vos produits vers la boutique en ligne.', href: '/fonctionnalites/boutique-en-ligne' },
   { note: 'L’inventaire, scanné !', title: 'Étiquettes', text: 'Une étiquette QR par pièce, l’appareil photo du téléphone pour scanner. Retour de salon : 11 sur 14, les écarts listés.', href: '/fonctionnalites/etiquettes-inventaire' },
   { note: 'Les boutiques, suivies !', title: 'Confiés', text: 'Bon de dépôt, commission, échéance. La boutique déclare ses ventes sur un lien privé ; vous validez le relevé.', href: '/fonctionnalites/confies-portail' },
   { note: 'Le registre, rempli !', title: 'Livre de police', text: 'Achats, ventes, fontes : chaque ligne s’écrit au moment où vous travaillez. Non modifiable, exportable en PDF.', href: '/fonctionnalites/livre-de-police' },
 ];
-// Doit correspondre aux « knots » de desk-scene.ts (stations 1..7).
-const KNOTS = [0.16, 0.26, 0.36, 0.46, 0.56, 0.66, 0.76];
+// Doit correspondre aux « knots » de desk-scene.ts (stations 1, 2, 3, 4, 11 coin photo, 5, 6, 7).
+const KNOTS = [0.16, 0.25, 0.34, 0.43, 0.53, 0.63, 0.72, 0.81];
 
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
 // courbe en sinus : départ et arrivée très doux
@@ -55,7 +56,7 @@ export function Journey() {
     const apply = () => {
       if (!frame.current || !title.current || !caption.current) return;
       const e1 = sm(p / 0.1);
-      const side = sm((p - 0.06) / 0.08) - sm((p - 0.8) / 0.08);
+      const side = sm((p - 0.06) / 0.08) - sm((p - 0.85) / 0.08);
       // bords du cadre = bords de la grille ; en mode fonctionnalités, le cadre démarre à la 6e colonne
       const pad = G.edge;
       const col = G.edge + G.colw * 5;
@@ -73,9 +74,9 @@ export function Journey() {
       panels.current.forEach((el, i) => {
         if (!el) return;
         const k = KNOTS[i]!;
-        // séquentiel (knots espacés de 0.10) : entrée [k−0.06 → k−0.025], sortie [k+0.02 → k+0.04]
-        const inn = sm((p - (k - 0.06)) / 0.035);
-        const out = sm((p - (k + 0.02)) / 0.02);
+        // séquentiel (knots espacés de 0.09 au moins) : entrée [k−0.05 → k−0.02], sortie [k+0.02 → k+0.035]
+        const inn = sm((p - (k - 0.05)) / 0.03);
+        const out = sm((p - (k + 0.02)) / 0.015);
         const o = inn * (1 - out);
         el.style.opacity = String(o);
         el.style.transform = `translate3d(0, ${(1 - inn) * 24 - out * 24}px, 0)`;
@@ -136,7 +137,7 @@ export function Journey() {
   }, []);
 
   return (
-    <section ref={root} className="relative h-[1000svh]">
+    <section ref={root} className="relative h-[1100svh]">
       <div className="sticky top-0 h-[100svh] overflow-hidden">
         {/* Cadre 3D */}
         <div ref={frame} className="group/frame absolute inset-0 bg-garnet-50 opacity-0 transition-opacity duration-500 [&.is-measured]:opacity-100" style={{ clipPath: 'inset(40% calc(var(--edge) - 1px) 24px var(--edge))' }}>

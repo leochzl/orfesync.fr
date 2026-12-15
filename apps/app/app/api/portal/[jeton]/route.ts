@@ -3,11 +3,13 @@ import { and, eq, gte, sql } from 'drizzle-orm';
 import { schema } from '@orfesync/db-server';
 import { addPortalEvent, findLive, getDb, ipHash } from '@/server/publications';
 import { canCancelOnPortal, portalState, type PortalPayload } from '@/features/consignment/portal-state';
+import { notifySales } from '@/server/sale-notice';
 
 export const dynamic = 'force-dynamic';
 
 /**
- * Portail boutique, sans compte (docs/7_CONFIES.md §5). Le jeton du lien suffit.
+ * Page de gestion du dépôt, sans compte (docs/15_CATALOGUE_DEPOT.md §5). Le jeton du lien suffit.
+ * Chaque déclaration prévient l'atelier par e-mail (un par heure au plus, src/server/sale-notice.ts).
  * POST { action: 'declare', ref, date? (AAAA-MM-JJ) } → déclare la pièce vendue
  * POST { action: 'cancel', ref } → annule une déclaration faite ici, pendant 24 h
  * Ne touche jamais au stock : crée un `portal_event` que l'app de l'atelier applique à sa prochaine synchro.
@@ -63,11 +65,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ jet
     const today = new Date().toISOString().slice(0, 10);
     const date = typeof body.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.date) && body.date <= today && body.date >= payload.startDate ? body.date : today;
     await addPortalEvent(db, pub, { kind: 'sale_declared', pieceRef: cur.ref, data: { date }, ip });
+    await notifySales(db, pub.userId).catch((e) => console.error('[portal] notification', e));
     return NextResponse.json({ ok: true });
   }
   if (body.action === 'cancel') {
     if (!canCancelOnPortal(cur, Date.now(), payload.cancelHours ?? 24)) return NextResponse.json({ error: 'Annulation impossible : passé 24 h, contactez l’atelier.' }, { status: 409 });
     await addPortalEvent(db, pub, { kind: 'sale_cancelled', pieceRef: cur.ref, ip });
+    await notifySales(db, pub.userId).catch((e) => console.error('[portal] notification', e));
     return NextResponse.json({ ok: true });
   }
   return NextResponse.json({ error: 'Action inconnue.' }, { status: 400 });

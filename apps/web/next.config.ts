@@ -10,11 +10,15 @@ const config: NextConfig = {
   outputFileTracingRoot: path.resolve(import.meta.dirname, '../..'),
   poweredByHeader: false,
   // /essai-gratuit : l'inscription se fait dans l'app (essai sans carte bancaire).
+  // 2026-12-15 : le blog devient /ressources (URLs riches en mots-clés) ; anciennes adresses en 301.
   async redirects() {
     const app = process.env.NEXT_PUBLIC_APP_URL ?? 'https://app.orfesync.fr';
     return [
       { source: '/essai-gratuit', destination: `${app}/inscription`, permanent: false },
-      { source: '/ressources/:rest*', destination: '/blog', permanent: true },
+      { source: '/blog/tenir-son-livre-de-police', destination: '/ressources/livre-de-police-bijoutier', permanent: true },
+      { source: '/blog/depot-vente-bijouterie-s-organiser', destination: '/ressources/depot-vente-bijoux-boutique', permanent: true },
+      { source: '/blog', destination: '/ressources', permanent: true },
+      { source: '/blog/:slug*', destination: '/ressources/:slug*', permanent: true },
     ];
   },
 };
