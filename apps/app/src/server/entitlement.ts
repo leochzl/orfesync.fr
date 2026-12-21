@@ -25,7 +25,7 @@ export async function computeEntitlement(userId: string, createdAt: Date) {
   if (status === 'read_only' && row?.stripeSubscriptionId && trialEndsAt.getTime() > now) status = 'trialing';
   if (status === 'active' && periodEnd && periodEnd.getTime() + GRACE_DAYS * 864e5 < now) status = 'read_only';
   const validUntil = new Date(Math.max(trialEndsAt.getTime(), periodEnd?.getTime() ?? 0) + GRACE_DAYS * 864e5);
-  return { status, plan: row?.plan ?? null, trialEndsAt: trialEndsAt.toISOString(), validUntil: validUntil.toISOString(), currentPeriodEnd: periodEnd?.toISOString() ?? null, cancelAtPeriodEnd: !!row?.cancelAtPeriodEnd, hasSubscription: !!row?.stripeSubscriptionId };
+  return { status, plan: row?.plan ?? null, offer: (row?.offer === 'site' ? 'site' : 'app') as 'app' | 'site', trialEndsAt: trialEndsAt.toISOString(), validUntil: validUntil.toISOString(), currentPeriodEnd: periodEnd?.toISOString() ?? null, cancelAtPeriodEnd: !!row?.cancelAtPeriodEnd, hasSubscription: !!row?.stripeSubscriptionId };
 }
 
 /** JWT EdDSA signé — vérifiable hors-ligne par l'app avec la clé publique. */

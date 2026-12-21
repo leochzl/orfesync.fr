@@ -1,4 +1,4 @@
-import { boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp } from 'drizzle-orm/pg-core';
+import { boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
 
 /**
  * Base serveur (Neon) — comptes, abonnements, support, publications.
@@ -113,6 +113,8 @@ export const entitlement = pgTable('entitlement', {
   userId: text('user_id').primaryKey().references(() => user.id, { onDelete: 'cascade' }),
   status: text('status').notNull(), // trialing | active | past_due | read_only | suspended
   plan: text('plan'), // monthly | yearly
+  /** Offre : `app` (l'app seule) | `site` (app + site & boutique, docs/17_SITE_BOUTIQUE.md §2). Posée par Stripe ou par l'admin. */
+  offer: text('offer').notNull().default('app'),
   /** Essai en attente : `trial_days` fixé, `trial_ends_at` NULL → démarre à la première connexion (docs/15_ADMIN.md §2). */
   trialDays: integer('trial_days'),
   trialStartedAt: timestamp('trial_started_at'),
@@ -336,3 +338,77 @@ export const referral = pgTable('referral', {
   /** credit (crédit Stripe) | trial (essai prolongé) | capped (plafond annuel atteint) */
   reward: text('reward'),
 }, (t) => [index('referral_referrer_idx').on(t.referrerId, t.createdAt)]);
+
+// ---------------------------------------------------------------- Sites & boutiques (docs/17_SITE_BOUTIQUE.md)
+/** Site d'un atelier : un par compte. Contenu, catalogue et réglages = ce que l'app publie (contrat : @orfesync/site-kit). */
+export const site = pgTable('site', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull().unique().references(() => user.id, { onDelete: 'cascade' }),
+  /** Sous-domaine permanent {slug}.orfesync.fr. */
+  slug: text('slug').notNull().unique(),
+  theme: text('theme').notNull().default('capobianco'),
+  status: text('status').notNull().default('draft'), // draft | live | paused
+  /** Domaine principal (domaine personnalisé actif) ; NULL = sous-domaine. */
+  primaryHost: text('primary_host'),
+  /** Aperçu privé avant la mise en ligne (jeton 256 bits). */
+  previewToken: text('preview_token').notNull().unique(),
+  content: jsonb('content').notNull(),
+  catalog: jsonb('catalog'),
+  settings: jsonb('settings').notNull(),
+  stripeAccountId: text('stripe_account_id').unique(),
+  stripeChargesEnabled: boolean('stripe_charges_enabled').notNull().default(false),
+  stripeDetailsSubmitted: boolean('stripe_details_submitted').notNull().default(false),
+  /** Dernier numéro de commande attribué (le premier sera 1001). */
+  orderSeq: integer('order_seq').notNull().default(1000),
+  contentPublishedAt: timestamp('content_published_at'),
+  catalogPublishedAt: timestamp('catalog_published_at'),
+  liveAt: timestamp('live_at'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+});
+
+/** Domaines personnalisés d'un site. */
+export const siteDomain = pgTable('site_domain', {
+  hostname: text('hostname').primaryKey(),
+  siteId: text('site_id').notNull().references(() => site.id, { onDelete: 'cascade' }),
+  status: text('status').notNull().default('pending_dns'), // pending_dns | pending_ssl | active | error
+  /** Nom d'hôte personnalisé Cloudflare for SaaS, si configuré. */
+  cfHostnameId: text('cf_hostname_id'),
+  /** Enregistrements à poser (affichés à l'atelier). */
+  records: jsonb('records'),
+  error: text('error'),
+  lastCheckAt: timestamp('last_check_at'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+}, (t) => [index('site_domain_site_idx').on(t.siteId)]);
+
+/**
+ * Commande de la boutique. Réservation pendant le paiement (`pending` jusqu'à `expiresAt`), puis `paid` (webhook Stripe),
+ * récupérée par l'app (`consumedAt`), expédiée. Données de la cliente anonymisées 90 j après l'expédition (`anonymizedAt`).
+ */
+export const siteOrder = pgTable('site_order', {
+  id: text('id').primaryKey(),
+  siteId: text('site_id').notNull().references(() => site.id, { onDelete: 'cascade' }),
+  userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  /** Attribué au paiement (webhook) : pas de trou dans la numérotation pour les paniers abandonnés. */
+  number: integer('number'),
+  status: text('status').notNull().default('pending'), // pending | paid | shipped | cancelled | expired | refunded
+  lines: jsonb('lines').notNull(),
+  subtotalCents: integer('subtotal_cents').notNull(),
+  shippingCents: integer('shipping_cents').notNull(),
+  totalCents: integer('total_cents').notNull(),
+  shipping: jsonb('shipping').notNull(),
+  customer: jsonb('customer'),
+  address: jsonb('address'),
+  stripeSessionId: text('stripe_session_id').unique(),
+  stripePaymentIntentId: text('stripe_payment_intent_id'),
+  expiresAt: timestamp('expires_at'),
+  paidAt: timestamp('paid_at'),
+  /** Intégrée dans l'app (vente, stock, livre de police). */
+  consumedAt: timestamp('consumed_at'),
+  shippedAt: timestamp('shipped_at'),
+  carrier: text('carrier'),
+  tracking: text('tracking'),
+  anonymizedAt: timestamp('anonymized_at'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+}, (t) => [index('site_order_site_idx').on(t.siteId, t.status), index('site_order_user_idx').on(t.userId, t.consumedAt), uniqueIndex('site_order_number_idx').on(t.siteId, t.number)]);

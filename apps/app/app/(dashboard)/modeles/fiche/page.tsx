@@ -19,6 +19,10 @@ import { VariantDialog } from '@/features/catalog/model-dialogs';
 import { deleteCatalog } from '@/features/catalog/delete-actions';
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/ui/overlay';
 import { PhotoPicker } from '@/components/photo-picker';
+import { availableByVariant } from '@/lib/domain/eshop';
+import { isDemo } from '@/lib/demo/mode';
+import { useHasSiteOffer } from '@/features/site/use-my-site';
+import { ModelOnlineCard } from '@/features/site/site-publish';
 import { Grams, MetalBadge, StatusPill } from '@/components/metal';
 import { Card, CardBody, CardHeader, EmptyState, PageHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -86,6 +90,14 @@ function ModelDetail({ model }: { model: Model }) {
   }, [pieces, states, model.id]);
   const modelBatches = useMemo(() => batches.filter((b) => !b.deletedAt && b.modelId === model.id).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 8), [batches, model.id]);
   const totalStock = [...stockByVariant.values()].reduce((s, n) => s + n, 0);
+  const siteOffer = useHasSiteOffer() && !isDemo();
+  const sellsOnline = siteOffer || !!w.eshop?.enabled;
+  // Pièces vendables en ligne (à l'atelier, ni réservées, ni en dépôt, ni au salon), comme le catalogue publié.
+  const available = useMemo(() => {
+    if (!sellsOnline) return 0;
+    const stock = availableByVariant(db());
+    return variants.reduce((n, v) => n + Math.max(0, stock.get(v.id) ?? 0), 0);
+  }, [sellsOnline, variants, pieces, movements]); // eslint-disable-line react-hooks/exhaustive-deps
   const stats = useMemo(() => {
     const own = pieces.filter((p) => p.modelId === model.id);
     const ids = new Set(own.map((p) => p.id));
@@ -212,6 +224,8 @@ function ModelDetail({ model }: { model: Model }) {
         </div>
       )}
 
+      {sellsOnline && !model.archived && <ModelOnlineCard model={model} hasPrice={variants.some((v) => !v.archived && v.pricePublicCents > 0)} available={available} />}
+
       <div className="grid gap-5 lg:grid-cols-[1fr_1fr]">
         <Card>
           <CardHeader title="Le modèle" />
@@ -235,7 +249,8 @@ function ModelDetail({ model }: { model: Model }) {
                 </Field>
               </div>
               <Field label="Description"><Textarea value={form.description} onChange={(e) => set({ description: e.target.value })} /></Field>
-              <Switch checked={form.published} onCheckedChange={(published) => set({ published })} label="Montrer dans ma vitrine" />
+              {/* Avec l'offre Site, le site remplace la vitrine : « En ligne » suffit (carte « Sur mon site »). */}
+              {!siteOffer && <Switch checked={form.published} onCheckedChange={(published) => set({ published })} label="Montrer dans ma vitrine" />}
               {dirty && (
                 <div className="flex justify-end gap-2">
                   <Button type="button" variant="ghost" onClick={() => setForm(toForm(model))}>Annuler</Button>

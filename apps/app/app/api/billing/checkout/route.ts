@@ -14,8 +14,10 @@ export async function POST(req: NextRequest) {
   if (!u) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   const stripe = getStripe();
   if (!stripe) return NextResponse.json({ error: 'Paiement non configuré' }, { status: 503 });
-  const { plan } = (await req.json().catch(() => ({}))) as { plan?: Plan };
+  const { plan, offer } = (await req.json().catch(() => ({}))) as { plan?: 'monthly' | 'yearly'; offer?: 'app' | 'site' };
   if (plan !== 'monthly' && plan !== 'yearly') return NextResponse.json({ error: 'Formule inconnue' }, { status: 400 });
+  // Offre site & boutique (docs/17_SITE_BOUTIQUE.md §2) : prix orfesync_site_monthly / orfesync_site_yearly.
+  const priceKey: Plan = offer === 'site' ? (plan === 'monthly' ? 'site_monthly' : 'site_yearly') : plan;
   const app = process.env.NEXT_PUBLIC_APP_URL ?? req.nextUrl.origin;
   try {
     const ent = await computeEntitlement(u.id, new Date(u.createdAt));
@@ -31,7 +33,7 @@ export async function POST(req: NextRequest) {
     const session = await stripe.checkout.sessions.create({
       mode: 'subscription',
       customer,
-      line_items: [{ price: await priceFor(stripe, plan), quantity: 1 }],
+      line_items: [{ price: await priceFor(stripe, priceKey), quantity: 1 }],
       locale: 'fr',
       allow_promotion_codes: true,
       billing_address_collection: 'required',
@@ -45,7 +47,7 @@ export async function POST(req: NextRequest) {
       },
       ...(keepTrial ? { custom_text: { submit: { message: `Aucun prélèvement aujourd’hui : le premier aura lieu à la fin de votre essai, le ${new Date(trialEnd).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Paris' })}.` } } } : {}),
       metadata: { userId: u.id },
-      success_url: `${app}/reglages?onglet=abonnement&paiement=ok`,
+      success_url: offer === 'site' ? `${app}/site?paiement=ok` : `${app}/reglages?onglet=abonnement&paiement=ok`,
       cancel_url: `${app}/reglages?onglet=abonnement`,
     });
     return NextResponse.json({ url: session.url });

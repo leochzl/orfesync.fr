@@ -15,6 +15,20 @@
       "when": 1796897779039,
       "tag": "0001_pink_silver_surfer",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797610181566,
+      "tag": "0002_sites",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797859574855,
+      "tag": "0003_site_order_number",
+      "breakpoints": true
     }
   ]
 }

@@ -3,7 +3,7 @@ import { Command } from 'cmdk';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { Dialog as D } from 'radix-ui';
-import { BookLock, BookOpen, ClipboardList, FilePlus2, Flame, Gem, Globe, Hammer, Landmark, LifeBuoy, MessageCircle, Package, PackagePlus, Printer, Receipt, ScanLine, Settings, Shapes, ShoppingBag, Store, Sun, Tent, User, Users, Wallet, ShoppingCart, Truck } from 'lucide-react';
+import { BookLock, BookOpen, ClipboardList, FilePlus2, Flame, Gem, Globe, Hammer, Landmark, LifeBuoy, MessageCircle, Package, PackagePlus, Printer, Receipt, ScanLine, Settings, Shapes, ShoppingBag, Store, Sun, Tent, User, Users, Wallet, ShoppingCart, Truck, PanelsTopLeft } from 'lucide-react';
 import { matches } from '@/components/ui/search-input';
 import { SETTINGS_ITEMS, settingsHref } from '@/features/settings/sections';
 import { searchArticles } from '@orfesync/help';
@@ -11,6 +11,7 @@ import { useContact } from '@/features/help/support-store';
 import { articleHref } from '@/features/help/article-view';
 import { hiddenModules, isHiddenPath } from '@/lib/domain/workshop';
 import { useTable, useWorkshop } from '@/lib/hooks';
+import { useAccount } from '@/lib/account';
 import { money } from '@/lib/utils';
 
 const norm = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
@@ -41,6 +42,7 @@ const ACTIONS: [string, string, typeof Users, string][] = [
   ['Matières à racheter', '/matieres?filtre=racheter', Gem, 'seuil reapprovisionner stock bas'],
   ['Pièces manquantes', '/pieces?statut=missing', Package, 'manquantes perdues inventaire'],
   ['Étiquettes à imprimer (liste)', '/pieces?statut=etiquettes', Printer, 'etiquettes a faire prix change'],
+  ['Commandes du site à expédier', '/site/commandes', PanelsTopLeft, 'site boutique expedier colis envoi suivi'],
 ];
 
 const PAGES: [string, string, typeof Users][] = [
@@ -52,11 +54,16 @@ const PAGES: [string, string, typeof Users][] = [
   ['Modèles', '/modeles', Shapes],
   ['Pièces & stock', '/pieces', Package],
   ['Scanner', '/scanner', ScanLine],
-  ['Commandes', '/commandes', ClipboardList],
+  ['Sur mesure (commandes clientes)', '/commandes', ClipboardList],
+  ['Fournisseurs', '/fournisseurs', Truck],
   ['Clients', '/clients', Users],
   ['Confiés (dépôts en boutique)', '/confies', Store],
   ['Salons', '/salons', Tent],
   ['Boutique en ligne (Squarespace, Shopify, WooCommerce, Etsy)', '/boutique', ShoppingCart],
+  ['Mon site (site & boutique OrfèSync)', '/site', PanelsTopLeft],
+  ['Produits du site (catalogue en ligne)', '/site/produits', PanelsTopLeft],
+  ['Pages & photos du site (accueil, à propos, contact)', '/site/contenu', PanelsTopLeft],
+  ['Réglages du site (paiement, livraison, mentions légales, domaine)', '/site/reglages', PanelsTopLeft],
   ['Factures, devis, avoirs', '/factures', Receipt],
   ['Registres (livre de police)', '/registres', BookLock],
   ['Ma compta', '/compta', Wallet],
@@ -83,7 +90,8 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
   const nq = norm(q.trim());
   const match = (s: string) => matches(s, q);
   /** Module masqué (Réglages › Mes modules) : l'adresse sans `?` ni `#` comme dans le menu. */
-  const off = (href: string) => isHiddenPath(href.split(/[?#]/)[0]!, hidden);
+  const siteOffer = useAccount((s) => s.entitlement?.offer === 'site');
+  const off = (href: string) => (href.split(/[?#]/)[0] !== '/salons/caisse' && isHiddenPath(href.split(/[?#]/)[0]!, hidden)) || (href.split(/[?#]/)[0]!.startsWith('/site') && !siteOffer);
   const consignments = useTable('consignments');
   const pieceRes = useMemo(() => (nq ? pieces.filter((p) => !p.deletedAt && (norm(p.ref).includes(nq) || norm(p.label).includes(nq))).slice(0, 8) : []), [pieces, nq]);
   const clientRes = useMemo(() => (nq ? clients.filter((c) => !c.deletedAt && match(`${c.firstName ?? ''} ${c.name} ${c.email ?? ''}`)).slice(0, 6) : []), [clients, nq]);

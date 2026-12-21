@@ -1,5 +1,5 @@
 // Prépare Stripe pour OrfèSync (idempotent) — à lancer en test puis en live :
-//   - produit OrfèSync + prix 19 € TTC / mois et 190 € TTC / an (lookup keys orfesync_monthly / orfesync_yearly) ;
+//   - produit OrfèSync + prix 9 € / 90 € (orfesync_monthly / orfesync_yearly) et offre site 19 € / 190 € (orfesync_site_monthly / orfesync_site_yearly) ;
 //   - portail client propre à OrfèSync (metadata app=orfesync) : carte, factures, changement de formule, résiliation
 //     en fin de période — sans toucher au portail par défaut du compte ;
 //   - webhook vers <APP_URL>/api/stripe/webhook (option --webhook <url>) : affiche le secret whsec_ à mettre dans
@@ -12,23 +12,37 @@ const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
 const mode = process.env.STRIPE_SECRET_KEY.startsWith('sk_live') ? 'LIVE' : 'TEST';
 const site = 'https://orfesync.fr';
 
-let product = (await stripe.products.search({ query: "metadata['app']:'orfesync'" })).data[0];
-if (!product) product = await stripe.products.create({ name: 'OrfèSync', description: 'Logiciel d’atelier pour créateurs de bijoux — tout inclus', metadata: { app: 'orfesync' }, tax_code: 'txcd_10103001' });
+// Deux produits : le portail Stripe exige des intervalles uniques par produit (9 € et 19 € mensuels ne peuvent cohabiter).
+const allProducts = (await stripe.products.list({ limit: 100, active: true })).data.filter((p) => p.metadata?.app === 'orfesync');
+async function ensureProduct(offer, name, description) {
+  const found = allProducts.find((p) => (p.metadata.offer ?? 'app') === offer);
+  if (found) return found;
+  return stripe.products.create({ name, description, metadata: { app: 'orfesync', offer }, tax_code: 'txcd_10103001' });
+}
+const product = await ensureProduct('app', 'OrfèSync', 'Logiciel d’atelier pour créateurs de bijoux — tout inclus');
+const siteProduct = await ensureProduct('site', 'OrfèSync — Site & boutique', 'Logiciel d’atelier, site internet et boutique en ligne');
 
 const want = [
-  { lookup_key: 'orfesync_monthly', unit_amount: 900, interval: 'month', nickname: 'Mensuel 9 € TTC' },
-  { lookup_key: 'orfesync_yearly', unit_amount: 9000, interval: 'year', nickname: 'Annuel 90 € TTC' },
+  { lookup_key: 'orfesync_monthly', unit_amount: 900, interval: 'month', nickname: 'Mensuel 9 € TTC', product },
+  { lookup_key: 'orfesync_yearly', unit_amount: 9000, interval: 'year', nickname: 'Annuel 90 € TTC', product },
+  // Offre site & boutique (docs/17_SITE_BOUTIQUE.md §2, demandé par Léo le 2026-12-18)
+  { lookup_key: 'orfesync_site_monthly', unit_amount: 1900, interval: 'month', nickname: 'Site & boutique — mensuel 19 € TTC', product: siteProduct },
+  { lookup_key: 'orfesync_site_yearly', unit_amount: 19000, interval: 'year', nickname: 'Site & boutique — annuel 190 € TTC', product: siteProduct },
 ];
 const existing = await stripe.prices.list({ lookup_keys: want.map((w) => w.lookup_key), limit: 10 });
-const prices = [];
+const byProduct = new Map();
 for (const w of want) {
   let p = existing.data.find((x) => x.lookup_key === w.lookup_key);
-  if (p) console.log(`✓ ${w.lookup_key} existe déjà (${p.id})`);
+  const productId = (x) => (typeof x.product === 'string' ? x.product : x.product.id);
+  if (p && productId(p) === w.product.id && p.unit_amount === w.unit_amount) console.log(`✓ ${w.lookup_key} existe déjà (${p.id})`);
   else {
-    p = await stripe.prices.create({ product: product.id, currency: 'eur', unit_amount: w.unit_amount, recurring: { interval: w.interval }, lookup_key: w.lookup_key, nickname: w.nickname, tax_behavior: 'inclusive' });
-    console.log(`+ ${w.lookup_key} créé (${p.id})`);
+    const old = p;
+    // transfer_lookup_key : la clé passe au nouveau prix, les abonnements en cours gardent l'ancien.
+    p = await stripe.prices.create({ product: w.product.id, currency: 'eur', unit_amount: w.unit_amount, recurring: { interval: w.interval }, lookup_key: w.lookup_key, transfer_lookup_key: true, nickname: w.nickname, tax_behavior: 'inclusive' });
+    if (old) await stripe.prices.update(old.id, { active: false });
+    console.log(`+ ${w.lookup_key} créé (${p.id})${old ? ` — remplace ${old.id}, archivé` : ''}`);
   }
-  prices.push(p.id);
+  byProduct.set(w.product.id, [...(byProduct.get(w.product.id) ?? []), p.id]);
 }
 
 // Portail client OrfèSync
@@ -40,7 +54,7 @@ const portal = {
     invoice_history: { enabled: true },
     payment_method_update: { enabled: true },
     subscription_cancel: { enabled: true, mode: 'at_period_end', proration_behavior: 'none', cancellation_reason: { enabled: true, options: ['too_expensive', 'missing_features', 'switched_service', 'unused', 'too_complex', 'other'] } },
-    subscription_update: { enabled: true, default_allowed_updates: ['price', 'promotion_code'], proration_behavior: 'create_prorations', products: [{ product: product.id, prices }] },
+    subscription_update: { enabled: true, default_allowed_updates: ['price', 'promotion_code'], proration_behavior: 'create_prorations', products: [...byProduct].map(([id, ids]) => ({ product: id, prices: ids })) },
   },
   metadata: { app: 'orfesync' },
 };

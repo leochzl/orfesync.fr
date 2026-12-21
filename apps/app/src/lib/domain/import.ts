@@ -353,7 +353,7 @@ export function checkAgainstStore(store: LocalStore, prepared: PreparedTable): P
  * (fiche sans e-mail différent) ; complétée (champs vides seulement : téléphone, adresse, accord pour les nouvelles) ;
  * créée sinon, en « Particulier », et annulée avec l'import si personne n'y a touché depuis.
  */
-function eshopBuyerResolver(store: LocalStore, created: { table: TableName; id: string; hlc: string }[], res: ImportResult) {
+export function eshopBuyerResolver(store: LocalStore, created: { table: TableName; id: string; hlc: string }[], res: ImportResult) {
   const clients = live(store.all('clients'));
   const byEmail = new Map(clients.filter((c) => c.email).map((c) => [norm(c.email), c]));
   const nameKey = (c: Partial<Client>) => `${norm(c.firstName)}|${norm(c.name)}`;

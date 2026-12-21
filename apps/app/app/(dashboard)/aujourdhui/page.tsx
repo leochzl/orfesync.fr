@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { Suspense, useMemo, useState } from 'react';
 import {
   AlertTriangle, ArrowRight, CalendarClock, ChevronDown, PackageSearch, Printer, CheckCircle2, ClipboardList, Coins, FilePlus2, FileText, Gem, Gift, Globe, Hammer, Landmark, PackageCheck, Receipt,
-  ScanLine, ShoppingBag, Sparkles, Store, Tent, Wallet,
+  Flame, ScanLine, Send, ShoppingBag, Sparkles, Store, Tent, Truck, Wallet,
 } from 'lucide-react';
 import { METAL_LABEL, type PreciousMetal } from '@orfesync/metals';
 import { stockAlerts } from '@orfesync/stock';
@@ -24,6 +24,9 @@ import { needsLabel } from '@/lib/domain/labels';
 import { FilterChips } from '@/components/ui/filter-chips';
 import { useUrlParam } from '@/lib/url-state';
 import { hiddenModules, workshopName } from '@/lib/domain/workshop';
+import { isDemo } from '@/lib/demo/mode';
+import { useHasSiteOffer } from '@/features/site/use-my-site';
+import { SiteTodayCard, useSiteTodos } from '@/features/site/site-overview';
 import { Badge, Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { cn, fmtDate, money, moneyRound, today as localToday } from '@/lib/utils';
@@ -119,7 +122,7 @@ function Today() {
     return daysLeft <= 31 ? { ...p, daysLeft } : null;
   }, [w.statut, w.urssafFrequency, today]);
 
-  const todos = useMemo(() => {
+  const baseTodos = useMemo(() => {
     const out: Todo[] = [];
     const live = <T extends { deletedAt?: string }>(xs: T[]) => xs.filter((x) => !x.deletedAt);
     // Même règle que la fiche facture (« Relance n° … à envoyer ») : une ligne seulement quand une relance est due
@@ -221,6 +224,14 @@ function Today() {
     if (draftMelts) out.push({ key: 'melts', tone: 'info', theme: 'atelier', icon: <Hammer />, title: `Valider ${draftMelts} fonte${draftMelts > 1 ? 's' : ''}`, sub: 'En brouillon : rien n’est encore écrit au journal ni au livre de police.', href: '/fontes?statut=brouillon', rank: 5 });
     return out.sort((a, b) => a.rank - b.rank);
   }, [invoices, consignments, orders, alerts, materials, urssaf, hidden, clientName, today, w, byMetal, bankLines, expenses, kpi.missing, kpi.toLabel, productionBatches, meltBatches, fairs]);
+  // Offre Site & boutique : commandes à expédier ou à régler, catalogue à republier (docs/17_SITE_BOUTIQUE.md §4.1).
+  const siteOffer = useHasSiteOffer() && !isDemo();
+  const siteTodos = useSiteTodos(siteOffer);
+  const todos = useMemo(() => {
+    const icon = { settle: <AlertTriangle />, ship: <Truck />, publish: <Send /> };
+    const extra: Todo[] = siteTodos.map((t) => ({ key: t.key, tone: t.tone, theme: 'ventes', icon: icon[t.kind], title: t.title, sub: t.sub, href: t.href, rank: t.rank }));
+    return extra.length ? [...baseTodos, ...extra].sort((a, b) => a.rank - b.rank) : baseTodos;
+  }, [baseTodos, siteTodos]);
   const [theme, setTheme] = useUrlParam<Theme | 'tout'>('theme', 'tout');
   const [unfolded, setUnfolded] = useState(false);
   const themeCounts = useMemo(() => {
@@ -256,8 +267,9 @@ function Today() {
   const actions: { href: string; label: string; icon: React.ReactNode; show: boolean }[] = [
     { href: '/salons/caisse', label: 'Vendre', icon: <Wallet />, show: true },
     { href: '/achats/nouveau?type=particulier', label: 'Racheter de l’or', icon: <ShoppingBag />, show: w.preciousMetals },
+    { href: '/fontes', label: 'Fondre', icon: <Flame />, show: w.preciousMetals && !hidden.has('fontes') },
     { href: '/fabrication/lot', label: 'Lancer un lot', icon: <Hammer />, show: true },
-    { href: '/commandes/fiche?nouveau=1', label: 'Commande', icon: <ClipboardList />, show: !hidden.has('commandes') },
+    { href: '/commandes/fiche?nouveau=1', label: 'Sur mesure', icon: <ClipboardList />, show: !hidden.has('commandes') },
     { href: '/confies/depot?nouveau=1', label: 'Dépôt', icon: <Store />, show: !hidden.has('confies') },
     { href: '/factures/fiche?nouveau=1', label: 'Devis ou facture', icon: <FilePlus2 />, show: true },
     { href: '/scanner', label: 'Scanner', icon: <ScanLine />, show: true },
@@ -331,7 +343,7 @@ function Today() {
             <CardBody>
               <p className="flex items-center gap-2 text-[14px]"><Sparkles className="size-4 text-lav-600" /> Tout est à jour. Belle journée à l’établi.</p>
               <div className="mt-3 flex flex-wrap gap-2">
-                {!showcaseLive && <Button asChild size="sm" variant="outline"><Link href="/vitrine"><Globe /> Publier ma vitrine</Link></Button>}
+                {!showcaseLive && !siteOffer && <Button asChild size="sm" variant="outline"><Link href="/vitrine"><Globe /> Publier ma vitrine</Link></Button>}
                 <Button asChild size="sm" variant="outline"><Link href="/reglages?onglet=parrainage"><Gift /> Faire découvrir OrfèSync</Link></Button>
               </div>
             </CardBody>
@@ -340,6 +352,7 @@ function Today() {
 
         {/* Colonne activité */}
         <div className="min-w-0 space-y-5">
+          {siteOffer && <SiteTodayCard />}
           {!hidden.has('confies') && shopSales.length > 0 && (
             <Card>
               <CardHeader title="Vendu en boutique" icon={<Store />} description="Déclaré par les boutiques ces 14 derniers jours." />

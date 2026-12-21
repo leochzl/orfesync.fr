@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Plus, ShoppingBag, Truck } from 'lucide-react';
 import { useTable } from '@/lib/hooks';
 import { partyName, partyStats, type PartyKind } from '@/lib/domain/suppliers';
-import { useRememberList } from '@/components/ui/list-tools';
+import { BackToList, useRememberList } from '@/components/ui/list-tools';
 import { PartyDialog } from '@/features/suppliers/party-dialog';
 import { DataMenu } from '@/features/import/data-menu';
 import { Card, EmptyState, PageHeader } from '@/components/ui/card';
@@ -55,6 +55,7 @@ function SuppliersPage() {
 
   return (
     <div className="space-y-4">
+      <BackToList path="/achats" label="Achats & récupérations" />
       <PageHeader
         title="Fournisseurs"
         description="Ceux chez qui vous achetez votre matière et vos fournitures, et les particuliers à qui vous rachetez de vieux bijoux."

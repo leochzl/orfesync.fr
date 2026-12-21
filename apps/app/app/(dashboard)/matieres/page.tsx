@@ -2,11 +2,12 @@
 import Link from 'next/link';
 import { Suspense, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { AlertTriangle, ArrowUpDown, Gem, Plus } from 'lucide-react';
+import { AlertTriangle, ArrowUpDown, Flame, Gem, Plus } from 'lucide-react';
+import { hiddenModules } from '@/lib/domain/workshop';
 import { fineWeightMg, formatGrams, isPrecious, METAL_LABEL, valueAtMarketCents, type Metal, type PreciousMetal } from '@orfesync/metals';
 import { WORKSHOP, stockByLocation, stockKey, type StockLine } from '@orfesync/stock';
 import type { Material } from '@orfesync/db-local';
-import { useTable } from '@/lib/hooks';
+import { useTable, useWorkshop } from '@/lib/hooks';
 import { useMetalPrices } from '@/lib/prices';
 import { isDormant, lastMovementByMaterial } from '@/lib/domain/atelier-views';
 import { useUrlParam } from '@/lib/url-state';
@@ -36,6 +37,7 @@ export default function Page() {
 /** Matières : stock calculé (tous emplacements), poids fin, valeur au cours, alertes de seuil, matières dormantes. */
 function MaterialsPage() {
   const router = useRouter();
+  const w = useWorkshop();
   useRememberList('/matieres');
   const materials = useTable('materials');
   const movements = useTable('movements');
@@ -148,7 +150,7 @@ function MaterialsPage() {
       <PageHeader
         title="Matières"
         description="Le stock se calcule à partir du journal : achats, fontes, fabrication, inventaires."
-        actions={<><DataMenu entity="materials" /><Button onClick={() => setCreating(true)}><Plus /> Nouvelle matière</Button></>}
+        actions={<><DataMenu entity="materials" />{w.preciousMetals && !hiddenModules(w).has('fontes') && <Button asChild variant="outline"><Link href="/fontes"><Flame /> Fontes</Link></Button>}<Button onClick={() => setCreating(true)}><Plus /> Nouvelle matière</Button></>}
       />
 
       {byMetalTotals.length > 0 && (

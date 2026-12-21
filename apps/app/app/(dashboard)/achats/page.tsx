@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { Suspense, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowUpDown, Camera, Plus, ShoppingBag } from 'lucide-react';
+import { ArrowUpDown, Camera, Plus, ShoppingBag, Truck } from 'lucide-react';
 import { fineWeightMg, formatGrams, isPrecious, METAL_LABEL, type PreciousMetal } from '@orfesync/metals';
 import type { Purchase } from '@orfesync/db-local';
 import { useById, useTable } from '@/lib/hooks';
@@ -120,6 +120,7 @@ function PurchasesPage() {
         description="Chaque achat entre en stock et, pour l’or, l’argent, le platine et le palladium, au livre de police."
         actions={<>
           <DataMenu entity="suppliers" />
+          <Button asChild variant="ghost"><Link href="/fournisseurs"><Truck /> Fournisseurs</Link></Button>
           <Button asChild><Link href="/achats/nouveau?type=particulier"><Plus /> Achat à un particulier</Link></Button>
           <Button asChild variant="outline"><Link href="/achats/nouveau?type=fournisseur">Fournisseur</Link></Button>
           <Button asChild variant="outline"><Link href="/achats/nouveau?type=cliente">Matière cliente</Link></Button>

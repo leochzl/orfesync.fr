@@ -13,6 +13,7 @@ import { useSync } from '@/lib/sync/client';
 import { useAccount } from '@/lib/account';
 import { ReadOnlyHost } from '@/features/billing/read-only-host';
 import { ImportHost } from '@/features/import/data-menu';
+import { SiteOrdersSync } from '@/features/site/use-my-site';
 
 function Boot({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -58,6 +59,7 @@ function Boot({ children }: { children: React.ReactNode }) {
       <ReadOnlyHost />
       <OutboxRunner />
       <ImportHost />
+      <SiteOrdersSync />
     </AppShell>
   );
 }

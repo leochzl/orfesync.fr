@@ -14,7 +14,7 @@ const C = { grenat: '#8a2a35', deep: '#5a1820', ink: '#2a1418', paper: '#ffffff'
 type V3 = [number, number, number];
 
 /** Repères du scroll (gardés en phase avec les légendes de site-hero.tsx). */
-export const SITE_BEATS = { flyFrom: 0.18, flyTo: 0.48, saleFrom: 0.56, saleTo: 0.84 };
+export const SITE_BEATS = { flyFrom: 0.15, flyTo: 0.4, saleFrom: 0.47, saleTo: 0.7 };
 
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
 const smooth = (t: number) => { t = clamp01(t); return t * t * (3 - 2 * t); };

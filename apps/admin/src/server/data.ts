@@ -15,6 +15,8 @@ export interface AccountRow {
   hasPassword: boolean;
   status: string | null;
   plan: string | null;
+  /** Offre : app | site (docs/17_SITE_BOUTIQUE.md §2). */
+  offer: string | null;
   trialDays: number | null;
   trialStartedAt: Date | null;
   trialEndsAt: Date | null;
@@ -45,6 +47,7 @@ export async function listAccounts(d: Db, onlyUserId?: string): Promise<AccountR
       stripeCustomerId: schema.user.stripeCustomerId,
       status: schema.entitlement.status,
       plan: schema.entitlement.plan,
+      offer: schema.entitlement.offer,
       trialDays: schema.entitlement.trialDays,
       trialStartedAt: schema.entitlement.trialStartedAt,
       trialEndsAt: schema.entitlement.trialEndsAt,

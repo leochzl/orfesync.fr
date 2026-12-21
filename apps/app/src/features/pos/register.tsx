@@ -113,7 +113,8 @@ export function Register({ fairId, preset }: { fairId?: string; preset: string[]
 
   return (
     <div className="mx-auto max-w-2xl space-y-4 md:max-w-3xl lg:max-w-6xl">
-      <Link href={fair ? `/salons/fiche?id=${fair.id}` : '/salons'} className="inline-flex min-h-10 items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" /> {fair ? fair.name : 'Salons'}</Link>
+      {/* Caisse de l'atelier : ouverte depuis le menu, pas de retour vers Salons */}
+      {fair && <Link href={`/salons/fiche?id=${fair.id}`} className="inline-flex min-h-10 items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" /> {fair.name}</Link>}
       <PageHeader
         title="Caisse"
         description={<>{fair ? fair.name : 'Vente directe depuis l’atelier'} · fonctionne sans réseau{todaySum.tickets > 0 && <> · <span className="text-foreground">aujourd’hui {todaySum.tickets} ticket{todaySum.tickets > 1 ? 's' : ''}, <span className="font-mono">{money(todaySum.totalCents)}</span></span></>}</>}

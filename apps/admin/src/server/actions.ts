@@ -202,6 +202,18 @@ export async function setEntitlement(userId: string, status: 'active' | 'suspend
   return { ok: true };
 }
 
+/** Offre posée à la main (atelier pilote, geste commercial) : `site` ouvre « Mon site » dans l'app. Stripe la remplace à la prochaine synchro d'un abonnement payant. */
+export async function setOffer(userId: string, offer: 'app' | 'site'): Promise<Result> {
+  const admin = await requireAdmin();
+  const d = db();
+  const now = new Date();
+  await d.insert(schema.entitlement).values({ userId, status: 'trialing', offer, updatedAt: now })
+    .onConflictDoUpdate({ target: schema.entitlement.userId, set: { offer, updatedAt: now } });
+  await audit(admin.id, `offer.${offer}`, userId);
+  refresh('/ateliers', `/ateliers/${userId}`, '/abonnements');
+  return { ok: true };
+}
+
 export async function signOutUser(userId: string): Promise<Result> {
   const admin = await requireAdmin();
   await db().delete(schema.session).where(eq(schema.session.userId, userId));

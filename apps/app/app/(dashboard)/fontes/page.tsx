@@ -9,7 +9,7 @@ import { useById, useTable, useWorkshop } from '@/lib/hooks';
 import { meltSummary, saveMeltDraft } from '@/lib/domain/melts';
 import { PERIOD_KEYS, PERIOD_LABEL, inPeriod, meltDraftProgress, periodRange, type DraftProgress, type PeriodKey } from '@/lib/domain/atelier-views';
 import { useUrlParam } from '@/lib/url-state';
-import { useRememberList, useSetUrlParams } from '@/components/ui/list-tools';
+import { BackToList, useRememberList, useSetUrlParams } from '@/components/ui/list-tools';
 import { DraftSteps } from '@/features/production/draft-steps';
 import { Card, EmptyState, PageHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -80,6 +80,7 @@ function MeltsPage() {
 
   return (
     <div className="space-y-5">
+      <BackToList path="/matieres" label="Matières" />
       <PageHeader title="Fontes" description="Refondre chutes et vieux bijoux en lingot, fil ou plaque. La perte au feu est calculée à chaque lot." actions={<Button onClick={create}><Plus /> Nouveau lot</Button>} />
       <Card>
         {all.length > 0 && (

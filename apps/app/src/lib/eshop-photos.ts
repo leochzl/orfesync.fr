@@ -42,12 +42,15 @@ async function asJpeg(dataUrl: string): Promise<Uint8Array> {
   return dataUrlBytes(c.toDataURL('image/jpeg', 0.9));
 }
 
-/** Envoie une photo ; renvoie son adresse publique (null si impossible : hors ligne, pas connecté, stockage absent). */
-async function uploadOne(store: LocalStore, blobId: string): Promise<string | null> {
+/**
+ * Envoie une photo ; renvoie son adresse publique (null si impossible : hors ligne, pas connecté, stockage absent).
+ * `alpha` : un PNG ou WebP est envoyé tel quel (logo transparent du site) ; sinon tout part en JPEG (boutiques).
+ */
+async function uploadOne(store: LocalStore, blobId: string, alpha = false): Promise<string | null> {
   const b = store.get('blobs', blobId);
   if (!b?.data?.startsWith('data:image/')) return null;
   try {
-    const bytes = await asJpeg(b.data);
+    const bytes = alpha && /^data:image\/(png|webp)/.test(b.data) ? dataUrlBytes(b.data) : await asJpeg(b.data);
     const h = await sha256(bytes);
     const res = await fetch(`/api/eshop/photos?h=${h}`, { method: 'PUT', body: bytes as BodyInit, headers: { 'content-type': 'image/jpeg' } });
     if (!res.ok) return null;
@@ -104,13 +107,14 @@ function readCache(): Record<string, string> {
  * Adresse publique d'une photo locale (catalogue de dépôt, logo d'e-mail : docs/15_CATALOGUE_DEPOT.md §3).
  * Même stockage que l'e-shop (empreinte du contenu) ; déjà envoyée → adresse gardée en cache, pas de nouvel envoi.
  */
-export async function publicPhotoUrl(store: LocalStore, blobId: string): Promise<string | null> {
+export async function publicPhotoUrl(store: LocalStore, blobId: string, opts: { alpha?: boolean } = {}): Promise<string | null> {
+  const key = opts.alpha ? `${blobId}:a` : blobId;
   const cache = readCache();
-  if (cache[blobId]) return cache[blobId];
-  const url = await uploadOne(store, blobId);
+  if (cache[key]) return cache[key];
+  const url = await uploadOne(store, blobId, opts.alpha);
   if (url) {
     try {
-      localStorage.setItem(CACHE_KEY, JSON.stringify({ ...readCache(), [blobId]: url }));
+      localStorage.setItem(CACHE_KEY, JSON.stringify({ ...readCache(), [key]: url }));
     } catch {
       /* stockage plein : on renverra la photo la prochaine fois */
     }

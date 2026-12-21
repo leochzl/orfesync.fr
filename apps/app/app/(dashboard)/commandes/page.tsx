@@ -74,7 +74,7 @@ function Orders() {
 
   return (
     <div className="min-w-0">
-      <PageHeader title="Commandes" description="Créations, sur-mesure, transformations et réparations." actions={<><DataMenu entity="orders" /><Button asChild><Link href="/commandes/fiche?nouveau=1"><Plus />Nouvelle commande</Link></Button></>} />
+      <PageHeader title="Sur mesure" description="Commandes de vos clientes : créations, transformations et réparations, du devis à la remise." actions={<><DataMenu entity="orders" /><Button asChild><Link href="/commandes/fiche?nouveau=1"><Plus />Nouvelle commande</Link></Button></>} />
       <Card>
         <div className="grid gap-3 border-b p-3 sm:p-4">
           <div className="flex flex-wrap items-center gap-2">

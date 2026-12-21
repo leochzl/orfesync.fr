@@ -6,6 +6,8 @@ import { claimPendingReferral, pendingReferral } from './referral';
 export interface Entitlement {
   status: 'trialing' | 'active' | 'past_due' | 'read_only' | 'suspended';
   plan: string | null;
+  /** Offre : `app` ou `site` (site & boutique, docs/17_SITE_BOUTIQUE.md §2). Absent (ancien jeton) = `app`. */
+  offer?: 'app' | 'site';
   trialEndsAt: string;
   validUntil: string;
   currentPeriodEnd?: string | null;

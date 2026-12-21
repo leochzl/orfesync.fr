@@ -8,6 +8,7 @@
     "dev:app": "turbo run dev --filter=@orfesync/app",
     "dev:web": "turbo run dev --filter=@orfesync/web",
     "dev:admin": "turbo run dev --filter=@orfesync/admin",
+    "dev:sites": "turbo run dev --filter=@orfesync/sites",
     "build": "turbo run build",
     "test": "turbo run test",
     "typecheck": "turbo run typecheck",

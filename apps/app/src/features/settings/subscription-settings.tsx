@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
-import { Check, CreditCard, Loader2, Sparkles } from 'lucide-react';
+import { Check, CreditCard, Loader2, PanelsTopLeft, Sparkles } from 'lucide-react';
 import { useAccount, trialDaysLeft } from '@/lib/account';
 import { Badge, Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -71,7 +71,7 @@ export function SubscriptionSettings() {
           {e.status === 'trialing' && <p>Votre essai gratuit se termine le <b>{fmtDate(e.trialEndsAt)}</b> ({trial} jour{trial === 1 ? '' : 's'}).{!e.hasSubscription && trialKept && ' Abonnez-vous dès maintenant : vous gardez vos jours d’essai, le premier prélèvement n’a lieu qu’à la fin de l’essai.'}</p>}
           {e.status === 'active' && (
             <p>
-              Formule <b>{e.plan === 'yearly' ? 'annuelle (90 €/an)' : 'mensuelle (9 €/mois)'}</b>
+              Formule <b>{e.offer === 'site' ? (e.plan === 'yearly' ? 'Site & boutique, annuelle (190 €/an)' : 'Site & boutique, mensuelle (19 €/mois)') : e.plan === 'yearly' ? 'annuelle (90 €/an)' : 'mensuelle (9 €/mois)'}</b>
               {e.currentPeriodEnd && (e.cancelAtPeriodEnd
                 ? <> — résiliée : accès complet jusqu’au <b>{fmtDate(e.currentPeriodEnd)}</b>, plus aucun prélèvement. Vous pouvez la réactiver ci-dessous.</>
                 : inTrial
@@ -98,6 +98,24 @@ export function SubscriptionSettings() {
             </Card>
           ))}
         </div>
+      )}
+      {e.offer !== 'site' && e.status !== 'suspended' && (
+        // Offre Site & boutique (docs/17_SITE_BOUTIQUE.md §4) : une seule ligne, rien d'autre sans l'offre.
+        <Card className="flex flex-wrap items-center gap-x-4 gap-y-3 p-4 sm:p-5">
+          <div className="grid size-9 shrink-0 place-items-center border border-lav-200 bg-lav-50 text-lav-600"><PanelsTopLeft className="size-4.5" /></div>
+          <div className="min-w-0 flex-1 basis-56">
+            <p className="text-[14.5px] font-medium">Site & boutique OrfèSync — 19 €/mois</p>
+            <p className="text-[13px] text-muted-foreground">Votre site relié à l’atelier : catalogue, stock et commandes à jour tout seuls. Ou 190 €/an.</p>
+          </div>
+          {e.hasSubscription && (e.status === 'active' || e.status === 'past_due') ? (
+            <Button variant="outline" disabled={!!busy} onClick={() => go('/api/billing/portal')}>{busy === '/api/billing/portal' && <Loader2 className="animate-spin" />} Changer de formule</Button>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" disabled={!!busy} onClick={() => go('/api/billing/checkout', { plan: 'monthly', offer: 'site' })}>{busy === '/api/billing/checkout' && <Loader2 className="animate-spin" />} 19 €/mois</Button>
+              <Button variant="outline" disabled={!!busy} onClick={() => go('/api/billing/checkout', { plan: 'yearly', offer: 'site' })}>190 €/an</Button>
+            </div>
+          )}
+        </Card>
       )}
       <p className="text-xs text-muted-foreground">Paiement sécurisé par Stripe. Changement de formule et résiliation à tout moment, en un clic, depuis « Gérer mon abonnement ». Un reçu vous est envoyé par e-mail à chaque paiement. Vos données d’atelier restent les vôtres : exportables à tout moment, même sans abonnement.</p>
     </div>

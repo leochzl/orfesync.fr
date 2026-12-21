@@ -5,7 +5,7 @@ import { createDb, schema } from '@orfesync/db-server';
 import { sendBillingEmail } from './billing-mail';
 import { rewardOnSubscribe } from './referral';
 
-export const PLANS = { monthly: 'orfesync_monthly', yearly: 'orfesync_yearly' } as const;
+export const PLANS = { monthly: 'orfesync_monthly', yearly: 'orfesync_yearly', site_monthly: 'orfesync_site_monthly', site_yearly: 'orfesync_site_yearly' } as const;
 export type Plan = keyof typeof PLANS;
 
 /** Paiement en échec : au-delà de ce délai sans régularisation, le compte passe en lecture seule (docs/19_ABONNEMENT.md §4). */
@@ -17,7 +17,7 @@ export function getStripe() {
 }
 
 export async function priceFor(stripe: Stripe, plan: Plan) {
-  const env = plan === 'monthly' ? process.env.STRIPE_PRICE_MONTHLY : process.env.STRIPE_PRICE_YEARLY;
+  const env = plan === 'monthly' ? process.env.STRIPE_PRICE_MONTHLY : plan === 'yearly' ? process.env.STRIPE_PRICE_YEARLY : undefined;
   if (env) return env;
   const r = await stripe.prices.list({ lookup_keys: [PLANS[plan]], active: true, limit: 1 });
   if (!r.data[0]) throw new Error(`Prix Stripe introuvable (${PLANS[plan]}) — lancez « pnpm --filter @orfesync/app stripe:setup »`);
@@ -84,10 +84,13 @@ export async function syncCustomer(stripe: Stripe, customerId: string) {
   const [old] = await db.select().from(schema.entitlement).where(eq(schema.entitlement.userId, u.id));
   const item = sub.items.data[0];
   const plan = item?.price.lookup_key?.includes('yearly') || item?.price.recurring?.interval === 'year' ? 'yearly' : 'monthly';
+  // Offre site & boutique (docs/17_SITE_BOUTIQUE.md §2) : déduite du prix ; un abonnement inactif ne retire pas le site
+  // (il passe en lecture seule avec le compte), un abonnement actif à l'app seule le retire.
+  const offer = item?.price.lookup_key?.includes('site') ? 'site' : 'app';
   const periodEnd = item?.current_period_end ? new Date(item.current_period_end * 1000) : null;
   const computed = accessStatus(sub);
   const status = old?.status === 'suspended' ? 'suspended' : computed; // suspension admin : jamais levée par Stripe
-  const values = { status, plan, currentPeriodEnd: periodEnd, stripeSubscriptionId: sub.id, cancelAtPeriodEnd: !!(sub.cancel_at_period_end || sub.cancel_at), updatedAt: new Date() };
+  const values = { status, plan, offer, currentPeriodEnd: periodEnd, stripeSubscriptionId: sub.id, cancelAtPeriodEnd: !!(sub.cancel_at_period_end || sub.cancel_at), updatedAt: new Date() };
   await db.insert(schema.entitlement).values({ userId: u.id, ...values }).onConflictDoUpdate({ target: schema.entitlement.userId, set: values });
   // Parrainage : le filleul vient de s'abonner → mois offert au parrain (une seule fois, docs/9_PROPAGATION.md §5).
   if (status === 'active' && sub.status === 'active') await rewardOnSubscribe(stripe, db, u.id);

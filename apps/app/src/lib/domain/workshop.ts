@@ -19,7 +19,7 @@ export const DEFAULT_WORKSHOP: Omit<Workshop, 'id' | 'createdAt' | 'updatedAt' |
 
 export const MODULE_LABEL: Record<AppModule, string> = {
   fontes: 'Fontes',
-  commandes: 'Commandes',
+  commandes: 'Sur mesure (commandes clientes)',
   confies: 'Confiés (dépôt-vente)',
   salons: 'Salons & caisse',
   registres: 'Registres légaux',

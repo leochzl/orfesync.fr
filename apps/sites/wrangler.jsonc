@@ -1,0 +1,24 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "orfesync-sites",
+  "main": "custom-worker.mjs",
+  "compatibility_date": "2026-09-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "orfesync-sites" }],
+  // Sites des ateliers (docs/17_SITE_BOUTIQUE.md §3). Au passage sur orfesync.fr, remettre :
+  // "routes": [
+  //   { "pattern": "*.orfesync.fr/*", "zone_name": "orfesync.fr" },        // sous-domaines {slug}.orfesync.fr
+  //   { "pattern": "domains.orfesync.fr", "custom_domain": true }          // origine de secours Cloudflare for SaaS (domaines personnalisés)
+  // ],
+  // "workers_dev": false
+  // Les Workers app., management. et le site orfesync.fr gardent leurs routes exactes (plus spécifiques que *.orfesync.fr).
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  // Variables non secrètes (secrets : DATABASE_URL, STRIPE_SECRET_KEY, RESEND_API_KEY via wrangler secret)
+  "vars": {
+    "SITES_ROOT_DOMAIN": "orfesync.fr",
+    "RESEND_FROM": "OrfèSync <boutique@orfesync.fr>"
+  }
+}

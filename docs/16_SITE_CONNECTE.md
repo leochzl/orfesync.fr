@@ -3,6 +3,8 @@
 > Version 0.1 — 2026-12-15 · `apps/web`. Statut : **front livré, à valider par Léo** (réponses FAQ, points ouverts §7).
 > Version de lecture (artefact partagé) : https://claude.ai/artifact/YAKVqJXdhdAvtJbrU4bEGP
 
+> **Suite (2026-12-18)** : la plateforme des sites (rendu multi-sites, thèmes, Stripe Connect, domaines, commandes) est spécifiée dans `17_SITE_BOUTIQUE.md`.
+
 ## 1. Objet
 
 OrfèSync vend, en plus de l'app (9 €/mois), un **service de création de sites** (vitrine ou boutique) **reliés à l'atelier** : catalogue, photos, prix et pièces disponibles viennent d'OrfèSync ; les commandes du site reviennent dans l'app. Sur devis.
@@ -32,7 +34,7 @@ Feuille grenat (`.sheet-garnet`), texte 5 colonnes à gauche, illustration HTML 
 
 | # | Section | Contenu |
 |---|---|---|
-| 1 | Héros 3D | piste 360 svh (marge basse -100 svh), cadre sticky 100 svh ; la suite de la page monte par-dessus en rideau et la scène ne se décroche qu’une fois recouverte ; H1 « Votre site, relié à votre atelier. », 2 boutons (`#devis`, `#synchro`) ; 3 légendes au fil du scroll ; 3 points de progression à droite |
+| 1 | Héros 3D | piste 540 svh (marge basse -100 svh, 3,4 écrans pour les 3 légendes, progression lissée), cadre sticky 100 svh ; la suite de la page monte par-dessus en rideau et la scène ne se décroche qu’une fois recouverte, la 3e légende remonte et s’efface pendant ce temps ; H1 « Votre site, relié à votre atelier. », 2 boutons (`#devis`, `#synchro`) ; 3 légendes au fil du scroll ; 3 points de progression à droite |
 | 2 | Offre `#offre` | Design sur mesure · Boutique branchée sur OrfèSync · Mise en ligne et suivi |
 | 3 | Synchronisation `#synchro` | « D'OrfèSync vers votre site » / « De votre site vers OrfèSync », fil animé ; note : boutiques existantes = échange par fichiers |
 | 3 bis | Plateformes `#plateformes` | « Gardez votre Squarespace. On le relie. » : Squarespace, Shopify, WooCommerce, Wix, Etsy reliés à OrfèSync (stock, prix/photos, commandes) ; schéma animé (pastilles « relié » → bloc OrfèSync) ; réserve : ce qui se synchronise dépend de la plateforme et de la formule, vérifié avant devis ; deux cartes « Vous avez déjà un site » / « Vous partez de zéro » |

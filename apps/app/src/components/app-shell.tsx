@@ -4,7 +4,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Sun, Gem, ShoppingBag, Flame, Hammer, Shapes, Package, ClipboardList, Users, Store, Tent, Receipt, BookLock, Wallet, Globe,
-  Settings, Search, Plus, ChevronsLeft, ChevronsRight, ChevronDown, ScanLine, LifeBuoy, LogOut, FilePlus2, PackagePlus, ShoppingCart, Truck } from 'lucide-react';
+  Settings, Search, Plus, ChevronsLeft, ChevronsRight, ChevronDown, ScanLine, LifeBuoy, LogOut, FilePlus2, PackagePlus, ShoppingCart, Truck, PanelsTopLeft, ShoppingBasket, Images, Banknote } from 'lucide-react';
 import { useData } from '@/lib/data';
 import { useAccount, trialDaysLeft, isReadOnly } from '@/lib/account';
 import { useWorkshop, useTable } from '@/lib/hooks';
@@ -21,6 +21,7 @@ import { HelpButton, SupportPoller, useHelpBadge } from '@/features/help/help-bu
 import { ContactDialog } from '@/features/help/contact-dialog';
 import { hiddenModules, isHiddenPath, workshopName } from '@/lib/domain/workshop';
 import { today as localToday } from '@/lib/utils';
+import { siteActivity as activityOf, useSiteActivity } from '@/features/site/use-site-activity';
 
 /** Largeur ≥ 1024 px : barre latérale complète ; en dessous, rail d'icônes (iPad portrait). */
 function useWide() {
@@ -94,47 +95,65 @@ function useDrawerDrag(open: boolean, setOpen: (o: boolean) => void) {
   };
 }
 
-type Badge = 'unpaid' | 'deposits' | 'orders';
-/** Menu rangé par usage (docs/4_UI_UX.md §3). */
-const NAV_GROUPS: { title?: string; items: { href: string; label: string; icon: typeof Sun; badge?: Badge }[] }[] = [
-  { items: [{ href: '/aujourdhui', label: 'Ma journée', icon: Sun }] },
-  {
-    title: 'Atelier',
-    items: [
-      { href: '/matieres', label: 'Matières', icon: Gem },
-      { href: '/achats', label: 'Achats & récupérations', icon: ShoppingBag },
-      { href: '/fournisseurs', label: 'Fournisseurs', icon: Truck },
-      { href: '/fontes', label: 'Fontes', icon: Flame },
-      { href: '/fabrication', label: 'Fabrication', icon: Hammer },
-    ],
-  },
-  {
-    title: 'Catalogue',
-    items: [
-      { href: '/modeles', label: 'Modèles', icon: Shapes },
-      { href: '/pieces', label: 'Pièces & stock', icon: Package },
-    ],
-  },
-  {
-    title: 'Ventes',
-    items: [
-      { href: '/commandes', label: 'Commandes', icon: ClipboardList, badge: 'orders' },
-      { href: '/clients', label: 'Clients', icon: Users },
-      { href: '/confies', label: 'Confiés', icon: Store, badge: 'deposits' },
-      { href: '/salons', label: 'Salons', icon: Tent },
-      { href: '/boutique', label: 'Boutique en ligne', icon: ShoppingCart },
-      { href: '/factures', label: 'Factures', icon: Receipt, badge: 'unpaid' },
-    ],
-  },
-  {
-    title: 'Administratif',
-    items: [
-      { href: '/registres', label: 'Registres', icon: BookLock },
-      { href: '/compta', label: 'Ma compta', icon: Wallet },
-      { href: '/vitrine', label: 'Ma vitrine', icon: Globe },
-    ],
-  },
-];
+type Badge = 'unpaid' | 'deposits' | 'orders' | 'site';
+type NavItem = { href: string; label: string; icon: typeof Sun; badge?: Badge; /** actif seulement sur cette adresse */ exact?: boolean; /** autres écrans qui l'allument */ also?: string[]; /** reste visible même si son module est masqué */ always?: boolean };
+type NavGroup = { title?: string; items: NavItem[] };
+
+/**
+ * Menu rangé par fréquence des gestes (docs/13_ERGONOMIE.md §9, 2026-12-19) : vendre, le site, l'atelier, la gestion.
+ * Un bijou n'a qu'une place : Modèles (le « produit » du site en est un réglage, « En ligne »).
+ * Écrans rares rangés sous un autre : Fontes dans Matières, Fournisseurs dans Achats, Produits du site dans
+ * la vue d'ensemble (toujours dans ⌘K, et ils allument l'entrée de leur parent).
+ * Offre Site & boutique : groupe « Mon site » ; l'ancienne boutique (Squarespace…) y passe tant qu'elle est activée,
+ * et la vitrine disparaît (le site la remplace).
+ */
+function buildNav(siteOffer: boolean): NavGroup[] {
+  return [
+    { items: [{ href: '/aujourdhui', label: 'Ma journée', icon: Sun }] },
+    {
+      title: 'Ventes',
+      items: [
+        // Caisse : vente au comptoir de l'atelier (et en salon) ; même stock que le site, les dépôts et les factures.
+        { href: '/salons/caisse', label: 'Caisse', icon: Banknote, always: true },
+        { href: '/commandes', label: 'Sur mesure', icon: ClipboardList, badge: 'orders' },
+        { href: '/clients', label: 'Clients', icon: Users },
+        { href: '/confies', label: 'Confiés', icon: Store, badge: 'deposits' },
+        { href: '/salons', label: 'Salons', icon: Tent, exact: true, also: ['/salons/fiche', '/salons/etiquettes'] },
+        ...(siteOffer ? [] : [
+          { href: '/boutique', label: 'Boutique en ligne', icon: ShoppingCart },
+          { href: '/vitrine', label: 'Ma vitrine', icon: Globe },
+        ]),
+      ],
+    },
+    ...(siteOffer ? [{
+      title: 'Mon site',
+      items: [
+        { href: '/site', label: 'Vue d’ensemble', icon: PanelsTopLeft, exact: true, also: ['/site/reglages', '/site/produits'] },
+        { href: '/site/commandes', label: 'Commandes', icon: ShoppingBasket, badge: 'site' as const },
+        { href: '/site/contenu', label: 'Pages & photos', icon: Images },
+        { href: '/boutique', label: 'Ancienne boutique', icon: ShoppingCart },
+      ],
+    }] : []),
+    {
+      title: 'Atelier',
+      items: [
+        { href: '/modeles', label: 'Modèles', icon: Shapes },
+        { href: '/pieces', label: 'Pièces & stock', icon: Package },
+        { href: '/fabrication', label: 'Fabrication', icon: Hammer },
+        { href: '/matieres', label: 'Matières', icon: Gem, also: ['/fontes'] },
+        { href: '/achats', label: 'Achats & récupérations', icon: ShoppingBag, also: ['/fournisseurs'] },
+      ],
+    },
+    {
+      title: 'Gestion',
+      items: [
+        { href: '/factures', label: 'Factures', icon: Receipt, badge: 'unpaid' },
+        { href: '/compta', label: 'Ma compta', icon: Wallet },
+        { href: '/registres', label: 'Registres', icon: BookLock },
+      ],
+    },
+  ];
+}
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
@@ -150,9 +169,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const wide = useWide();
   const help = useHelpBadge();
   const hidden = useMemo(() => hiddenModules(workshop), [workshop]);
+  const siteOffer = entitlement?.offer === 'site';
   const navGroups = useMemo(() => {
-    return NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => !isHiddenPath(i.href, hidden)) })).filter((g) => g.items.length);
-  }, [hidden]);
+    return buildNav(siteOffer).map((g) => ({ ...g, items: g.items.filter((i) => i.always || !isHiddenPath(i.href, hidden)) })).filter((g) => g.items.length);
+  }, [hidden, siteOffer]);
+  const siteActivity = useSiteActivity();
+  const posSales = useTable('posSales');
+  useEffect(() => { if (siteOffer && !demo) void useSiteActivity.getState().load(); }, [siteOffer, demo, path]);
+  const siteBadge = useMemo(() => {
+    const store = useData.getState().store;
+    if (!siteOffer || !store || siteActivity.status !== 'ready') return 0;
+    const a = activityOf(store, siteActivity.orders, siteActivity.pending, localToday().slice(0, 7));
+    return a.toShip.length + a.toSettle.length;
+  }, [siteOffer, siteActivity, posSales]); // eslint-disable-line react-hooks/exhaustive-deps
   const invoices = useTable('invoices');
   const consignments = useTable('consignments');
   const orders = useTable('orders');
@@ -210,8 +239,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       unpaid: invoices.filter((i) => !i.deletedAt && i.kind === 'invoice' && i.status === 'issued' && i.dueAt && i.dueAt < today).length,
       deposits: consignments.filter((c) => !c.deletedAt && c.status === 'active' && c.dueDate && c.dueDate <= soon).length,
       orders: orders.filter((o) => !o.deletedAt && o.dueDate && o.dueDate <= today && o.status !== 'delivered' && o.status !== 'cancelled').length,
+      site: siteBadge,
     };
-  }, [invoices, consignments, orders, today]);
+  }, [invoices, consignments, orders, today, siteBadge]);
 
   const toggleCollapsed = () => {
     setCollapsed((c) => {
@@ -248,8 +278,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className="relative flex min-h-0 flex-1 flex-col">
       <nav ref={drawer || rail ? undefined : navRef} className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain pt-0.5 pb-2 [scrollbar-width:thin]" aria-label="Menu principal" data-tour={rail || drawer ? undefined : 'menu'}>
         {navGroups.map((g, gi) => {
-          const isActive = (href: string) => path === href || path.startsWith(href + '/');
-          const hasActive = g.items.some((i) => isActive(i.href));
+          const isActive = (i: NavItem) => path === i.href || (!i.exact && path.startsWith(i.href + '/')) || !!i.also?.some((h) => path === h || path.startsWith(h + '/'));
+          const hasActive = g.items.some((i) => isActive(i));
           const closed = !!g.title && !collapsed && closedGroups.includes(g.title) && !hasActive;
           const badgeSum = closed ? g.items.reduce((a, i) => a + (i.badge ? badges[i.badge] : 0), 0) : 0;
           return (
@@ -265,7 +295,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </button>
               ))}
             {!closed && g.items.map((item) => {
-              const active = isActive(item.href);
+              const active = isActive(item);
               const count = item.badge ? badges[item.badge] : 0;
               return (
                 <Link

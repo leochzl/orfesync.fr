@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 
-export const metadata: Metadata = { title: { absolute: 'Commandes · OrfèSync' } };
+export const metadata: Metadata = { title: { absolute: 'Sur mesure · OrfèSync' } };
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (

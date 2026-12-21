@@ -2,7 +2,13 @@
 import Link from 'next/link';
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { AlertTriangle, ArrowDown, ImageOff, Plus, Printer, Shapes, Trash2 } from 'lucide-react';
+import { AlertTriangle, ArrowDown, Globe, ImageOff, Plus, Printer, Shapes, Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
+import { db } from '@/lib/data';
+import { setOnline } from '@/lib/domain/eshop';
+import { isDemo } from '@/lib/demo/mode';
+import { useHasSiteOffer } from '@/features/site/use-my-site';
+import { SitePublishBar } from '@/features/site/site-publish';
 import { useById, useTable, useWorkshop } from '@/lib/hooks';
 import { useMetalPrices } from '@/lib/prices';
 import { CATEGORY_LABEL, MODEL_CATEGORIES, variantPricing } from '@/lib/domain/catalog';
@@ -27,7 +33,7 @@ export default function Page() {
   return <Suspense><ModelsPage /></Suspense>;
 }
 
-type View = 'actifs' | 'stock' | 'sans-stock' | 'prix' | 'etiquettes' | 'vitrine' | 'archives';
+type View = 'actifs' | 'stock' | 'sans-stock' | 'prix' | 'etiquettes' | 'en-ligne' | 'hors-ligne' | 'vitrine' | 'archives';
 const SORTS = [
   ['nom', 'Nom'],
   ['stock', 'Stock décroissant'],
@@ -52,14 +58,15 @@ function Thumb({ id, className }: { id?: string; className?: string }) {
 const priceText = (r: Row) => (r.min > 0 ? (r.min === r.max ? money(r.min) : `${money(r.min)} – ${money(r.max)}`) : '—');
 
 /** Ce qui demande une action, visible sur la ligne (docs/13_ERGONOMIE.md §0). */
-function Pills({ r }: { r: Row }) {
+function Pills({ r, online, showcase }: { r: Row; online: boolean; showcase: boolean }) {
   return (
     <>
       {r.variants === 0 && <StatusPill tone="warning">Sans déclinaison</StatusPill>}
       {r.alert > 0 && <StatusPill tone="warning"><AlertTriangle className="mr-1 size-3" />Prix à revoir</StatusPill>}
       {r.toLabel > 0 && <StatusPill tone="warning">{r.toLabel} étiquette{r.toLabel > 1 ? 's' : ''}</StatusPill>}
       {r.missing > 0 && <StatusPill tone="danger">{r.missing} manquante{r.missing > 1 ? 's' : ''}</StatusPill>}
-      {r.m.published && <StatusPill tone="primary">Vitrine</StatusPill>}
+      {online && r.m.online && <StatusPill tone="success">En ligne</StatusPill>}
+      {showcase && r.m.published && <StatusPill tone="primary">Vitrine</StatusPill>}
       {r.m.archived && <StatusPill>Archivé</StatusPill>}
     </>
   );
@@ -83,6 +90,8 @@ function ModelsPage() {
   const [creating, setCreating] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   useRememberList('/modeles');
+  const siteOffer = useHasSiteOffer() && !isDemo();
+  const sellsOnline = siteOffer || !!w.eshop?.enabled;
 
   const collections = useMemo(() => [...new Set(models.filter((m) => !m.deletedAt).map((m) => m.collection).filter(Boolean) as string[])].sort((a, b) => a.localeCompare(b, 'fr')), [models]);
   const stats = useMemo(() => modelPieceStats(pieces, states, movements.filter((m) => !m.deletedAt)), [pieces, states, movements]);
@@ -112,6 +121,8 @@ function ModelsPage() {
     if (v === 'sans-stock') return r.stock === 0;
     if (v === 'prix') return r.alert > 0;
     if (v === 'etiquettes') return r.toLabel > 0;
+    if (v === 'en-ligne') return !!r.m.online;
+    if (v === 'hors-ligne') return !r.m.online;
     if (v === 'vitrine') return r.m.published;
     return true;
   };
@@ -161,7 +172,8 @@ function ModelsPage() {
     { value: 'sans-stock', label: 'Sans stock' },
     { value: 'prix', label: 'Prix à revoir', tone: 'warning' },
     { value: 'etiquettes', label: 'Étiquettes à imprimer', tone: 'warning', optional: true },
-    { value: 'vitrine', label: 'En vitrine', optional: true },
+    ...(sellsOnline ? [{ value: 'en-ligne', label: 'En ligne', tone: 'primary' }, { value: 'hors-ligne', label: 'Hors ligne', optional: true }] as const : []),
+    ...(siteOffer ? [] : [{ value: 'vitrine', label: 'En vitrine', optional: true }] as const),
     { value: 'archives', label: 'Archivés', optional: true },
   ] as const).map((c) => ({ ...c, count: count(c.value) })).filter((c) => !('optional' in c) || c.count > 0 || c.value === view);
   const anyModel = base.length > 0;
@@ -169,6 +181,13 @@ function ModelsPage() {
   const clearFilters = () => { setQ(''); router.replace('/modeles', { scroll: false }); };
 
   const open = (id: string) => router.push(`/modeles/fiche?id=${id}`);
+  /** En ligne / hors ligne pour plusieurs modèles, avec « Annuler » (docs/13_ERGONOMIE.md §1). */
+  const putOnline = async (ids: string[], v: boolean) => {
+    const before = ids.filter((id) => !!models.find((m) => m.id === id)?.online !== v);
+    await setOnline(db(), before, v);
+    toast(v ? `${plural(before.length, 'modèle mis', 'modèles mis')} en ligne${siteOffer ? ' : publiez pour mettre le site à jour' : ''}.` : `${plural(before.length, 'modèle retiré', 'modèles retirés')} de la vente en ligne.`, { duration: 8000, action: { label: 'Annuler', onClick: () => void setOnline(db(), before, !v) } });
+    setSelected(new Set());
+  };
   /** En-tête de colonne qui trie (même réglage que le sélecteur « Tri »). */
   const sortHead = (k: string, children: React.ReactNode, className?: string) => (
     <th key={k} className={cn('px-3 py-2 font-medium', className)} aria-sort={sort === k ? (k === 'nom' ? 'ascending' : 'descending') : undefined}>
@@ -185,6 +204,7 @@ function ModelsPage() {
         description="Vos créations, leurs déclinaisons (taille, métal, finition) et leur prix."
         actions={<><DataMenu entity="catalog" /><Button onClick={() => setCreating(true)}><Plus /> Nouveau modèle</Button></>}
       />
+      {siteOffer && <SitePublishBar />}
       {anyModel && (
         // Recherche, vues et filtres restent en haut pendant qu'on fait défiler la liste
         <div className="sticky -top-5 z-20 -mx-4 space-y-2 border-b bg-background px-4 py-2.5 sm:-top-6 md:-mx-6 md:px-6 lg:-top-8 lg:-mx-8 lg:px-8">
@@ -217,6 +237,9 @@ function ModelsPage() {
                       <Button asChild size="sm"><Link href={labelsHref(pickedTodo)}><Printer /> Étiquettes à imprimer ({pickedTodo.length})</Link></Button>
                       <Button asChild size="sm" variant="outline"><Link href={labelsHref(pickedStock)}>Toutes en stock ({pickedStock.length})</Link></Button>
                     </>}
+              {sellsOnline && (pickedRows.some((r) => !r.m.online)
+                ? <Button size="sm" variant="outline" onClick={() => void putOnline(pickedRows.map((r) => r.m.id), true)}><Globe /> Mettre en ligne</Button>
+                : <Button size="sm" variant="outline" onClick={() => void putOnline(pickedRows.map((r) => r.m.id), false)}><Globe /> Retirer de la vente en ligne</Button>)}
               <Button size="sm" variant="outline" className="text-danger" onClick={async () => { if (await deleteCatalog({ modelIds: pickedRows.map((r) => r.m.id) }, pickedRows.length === 1 ? pickedRows[0]!.m.name : undefined)) setSelected(new Set()); }}><Trash2 /> Supprimer</Button>
               <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Désélectionner</Button>
             </div>
@@ -255,7 +278,7 @@ function ModelsPage() {
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-medium">{r.m.name}</p>
                       <p className="truncate text-[12.5px] text-muted-foreground">{CATEGORY_LABEL[r.m.category]}{r.m.collection ? ` · ${r.m.collection}` : ''}</p>
-                      <div className="mt-1 flex flex-wrap gap-1.5 empty:hidden"><Pills r={r} /></div>
+                      <div className="mt-1 flex flex-wrap gap-1.5 empty:hidden"><Pills r={r} online={sellsOnline} showcase={!siteOffer} /></div>
                     </div>
                     <div className="shrink-0 text-right">
                       <p className="font-mono text-[13px] tabular-nums">{priceText(r)}</p>
@@ -292,7 +315,7 @@ function ModelsPage() {
                       <td className="px-3 py-2">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                           <Link href={`/modeles/fiche?id=${r.m.id}`} className="font-medium hover:underline" onClick={(e) => e.stopPropagation()}>{r.m.name}</Link>
-                          <Pills r={r} />
+                          <Pills r={r} online={sellsOnline} showcase={!siteOffer} />
                         </div>
                         <p className="text-[12.5px] text-muted-foreground lg:hidden">{CATEGORY_LABEL[r.m.category]}{r.m.collection ? ` · ${r.m.collection}` : ''}</p>
                       </td>

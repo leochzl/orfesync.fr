@@ -7,7 +7,7 @@ import {
 import { referralStats, referralUrl, schema } from '@orfesync/db-server';
 import { db, requireAdmin } from '@/server/auth';
 import { BAD_BACKUP_STATES, getAccount, listPublications, uaLabel } from '@/server/data';
-import { deleteNote, deleteUser, resendAccountInvite, sendPasswordReset, setEntitlement, setPublicationRevoked, signOutUser } from '@/server/actions';
+import { deleteNote, deleteUser, resendAccountInvite, sendPasswordReset, setEntitlement, setOffer, setPublicationRevoked, signOutUser } from '@/server/actions';
 import { auditLabel, PLAN, STATE, trialText, WORKSHOP } from '@/lib/account';
 import { kindLabel, PUBLICATION_STATUS, publicationStatus, publicationTitle, publicUrl } from '@/lib/publications';
 import { Badge, Card, CardBody, CardHeader, EmptyState, Initials, KeyValue } from '@/components/ui/card';
@@ -93,9 +93,13 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
                 ['Essai', a.state === 'invited' || a.state === 'pending' ? `${trialText(a.trialDays)} — démarrera à la 1re connexion` : a.trialEnd ? `${a.trialStartedAt ? `du ${fmtDate(a.trialStartedAt)} ` : ''}au ${fmtDate(a.trialEnd)}${a.state === 'trialing' ? ` (J-${left})` : ''}` : '—'],
                 ['Formule', a.plan ? PLAN[a.plan] ?? a.plan : '—'],
                 ['Période en cours', a.periodEnd ? `jusqu’au ${fmtDate(a.periodEnd)}${a.cancelAtPeriodEnd ? ' · résiliation programmée' : ''}` : '—'],
+                ['Offre', a.offer === 'site' ? 'Site & boutique' : 'App seule'],
                 ['Abonnement Stripe', a.stripeSubscriptionId ? <span key="sub" className="font-mono text-[12px]">{a.stripeSubscriptionId}</span> : 'aucun'],
               ]} />
               <div className="mt-4 flex flex-wrap gap-2 border-t pt-4">
+                {a.offer === 'site'
+                  ? <ActionButton action={setOffer.bind(null, a.id, 'app')} icon={<Globe />} label="Retirer l’offre Site" variant="ghost" success="Offre Site retirée" confirm={{ title: 'Retirer l’offre Site ?', description: '« Mon site » disparaît de l’app. Le site publié reste en base, sans être supprimé.' }} />
+                  : <ActionButton action={setOffer.bind(null, a.id, 'site')} icon={<Globe />} label="Offrir l’offre Site" success="Offre Site activée" confirm={{ title: 'Activer l’offre Site & boutique ?', description: 'Sans paiement Stripe (atelier pilote, geste commercial). « Mon site » apparaît dans l’app à la prochaine ouverture.' }} />}
                 <TrialDialog userId={a.id} pendingDays={a.state === 'invited' || a.state === 'pending' ? a.trialDays : null} currentEnd={a.trialEnd?.toISOString() ?? null} />
                 {a.state !== 'active' && a.state !== 'canceling' && <ActionButton action={setEntitlement.bind(null, a.id, 'active')} icon={<Zap />} label="Activer (31 j, manuel)" success="Abonnement activé" confirm={{ title: 'Activer manuellement ?', description: 'Accès complet pendant 31 jours, sans paiement Stripe (ex. geste commercial). Le cron Stripe ne touche pas ce compte s’il n’a pas d’abonnement.' }} />}
                 {a.state !== 'suspended'

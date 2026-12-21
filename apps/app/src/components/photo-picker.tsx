@@ -1,5 +1,5 @@
 'use client';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Camera, ChevronLeft, ChevronRight, ImagePlus, Images, Loader2, Plus, Share2, Star, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { db } from '@/lib/data';
@@ -33,6 +33,28 @@ export function PhotoPicker({ ids, onChange, max = 6, label = 'Photo', className
   const [open, setOpen] = useState<number>();
   const byId = new Map(blobs.map((b) => [b.id, b]));
   const left = max - ids.length;
+  // Dernière liste connue : « Annuler » remet la photo à sa place même si la liste a bougé entre-temps.
+  const latest = useRef(ids);
+  useEffect(() => { latest.current = ids; }, [ids]);
+  const [dropping, setDropping] = useState(false);
+  const [dragFrom, setDragFrom] = useState<number>();
+
+  /** Retirer, avec « Annuler » (docs/13_ERGONOMIE.md §1). La photo reste dans la base jusqu'au ménage. */
+  const remove = (id: string) => {
+    const at = latest.current.indexOf(id);
+    if (at < 0) return;
+    onChange(latest.current.filter((x) => x !== id));
+    toast('Photo retirée.', {
+      duration: 7000,
+      action: { label: 'Annuler', onClick: () => { const cur = latest.current.filter((x) => x !== id); cur.splice(Math.min(at, cur.length), 0, id); onChange(cur); } },
+    });
+  };
+  /** Fichiers glissés depuis le Finder ou le bureau. */
+  const dropProps = {
+    onDragOver: (e: React.DragEvent) => { if (e.dataTransfer.types.includes('Files') && left > 0) { e.preventDefault(); setDropping(true); } },
+    onDragLeave: (e: React.DragEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropping(false); },
+    onDrop: (e: React.DragEvent) => { if (!e.dataTransfer.files.length) return; e.preventDefault(); setDropping(false); void add(e.dataTransfer.files); },
+  };
 
   const add = async (list: FileList | null) => {
     const files = [...(list ?? [])].filter((f) => f.type.startsWith('image/') || /\.(heic|heif|jpe?g|png|webp)$/i.test(f.name));
@@ -59,7 +81,7 @@ export function PhotoPicker({ ids, onChange, max = 6, label = 'Photo', className
     const [x] = next.splice(i, 1);
     next.splice(to, 0, x!);
     onChange(next);
-    setOpen(to);
+    if (open !== undefined) setOpen(to);
   };
 
   const inputs = (
@@ -73,23 +95,28 @@ export function PhotoPicker({ ids, onChange, max = 6, label = 'Photo', className
     <Dialog open={open !== undefined} onOpenChange={(o) => !o && setOpen(undefined)}>
       {open !== undefined && ids[open] && (
         <Viewer ids={ids} index={open} ordered={ordered} shareName={shareName} byId={byId}
-          onIndex={setOpen} onMove={move} onRemove={() => { const id = ids[open]!; setOpen(undefined); onChange(ids.filter((x) => x !== id)); }} />
+          onIndex={setOpen} onMove={move} onRemove={() => { const id = ids[open]!; setOpen(undefined); remove(id); }} />
       )}
     </Dialog>
   );
 
-  if (!ordered) return <Tiles {...{ ids, onChange, label, className, left, busy, byId, inputs, viewer, camera, library, shareName }} openAt={setOpen} />;
+  if (!ordered) return <Tiles {...{ ids, label, className, left, busy, byId, inputs, viewer, camera, library, shareName, remove, dropProps, dropping }} openAt={setOpen} />;
 
   const pending = busy ? busy.total - busy.done : 0;
   return (
-    <div className={cn('space-y-2.5', className)}>
+    <div className={cn('relative space-y-2.5', className)} {...dropProps}>
+      {dropping && (
+        <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center border-2 border-dashed border-primary bg-lav-50/90 text-[14px] font-medium text-lav-800">
+          <span className="flex items-center gap-2"><ImagePlus className="size-5" /> Déposez les photos ici</span>
+        </div>
+      )}
       {ids.length === 0 && !busy ? (
         // Rien encore : une grande zone à toucher (appareil photo sur téléphone, fichiers sur ordinateur)
         <button type="button" onClick={() => (matchMedia('(pointer: coarse)').matches ? camera : library).current?.click()}
           className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-2 border border-dashed border-lav-200 bg-lav-50/50 px-6 text-center transition-colors hover:bg-lav-50 sm:aspect-[16/7]">
           <span className="grid size-14 place-items-center rounded-full bg-primary text-primary-foreground shadow-btn"><Camera className="size-6" /></span>
           <span className="text-[15px] font-medium">Photographier le bijou</span>
-          <span className="max-w-xs text-[12.5px] leading-snug text-muted-foreground">Plusieurs angles si vous voulez : la première photo sert partout, les autres partent avec la boutique en ligne.</span>
+          <span className="max-w-xs text-[12.5px] leading-snug text-muted-foreground">Plusieurs angles si vous voulez : la première photo sert partout, les autres partent avec la boutique en ligne.<span className="pointer-coarse:hidden"> Vous pouvez aussi glisser les photos ici.</span></span>
         </button>
       ) : (
         <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4 @[34rem]:grid-cols-5">
@@ -97,8 +124,14 @@ export function PhotoPicker({ ids, onChange, max = 6, label = 'Photo', className
             const b = byId.get(id);
             return (
               <button key={id} type="button" onClick={() => setOpen(i)} aria-label={i === 0 ? 'Photo principale : agrandir' : `Photo ${i + 1} : agrandir`}
-                className={cn('group relative aspect-square overflow-hidden bg-muted outline-offset-2', i === 0 && 'col-span-2 row-span-2')}>
-                {(b?.data || b?.thumb) && <img src={i === 0 ? b.data || b.thumb : (b.thumb || b.data)} alt="" className="size-full object-cover transition-transform duration-300 group-active:scale-[0.97]" />}
+                // Ordinateur : glisser une photo sur une autre pour la ranger (au téléphone : dans l'agrandissement)
+                draggable={ids.length > 1}
+                onDragStart={(e) => { setDragFrom(i); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', id); }}
+                onDragEnd={() => setDragFrom(undefined)}
+                onDragOver={(e) => { if (dragFrom !== undefined) { e.preventDefault(); e.stopPropagation(); } }}
+                onDrop={(e) => { if (dragFrom === undefined) return; e.preventDefault(); e.stopPropagation(); move(dragFrom, i); setDragFrom(undefined); }}
+                className={cn('group relative aspect-square cursor-pointer overflow-hidden bg-muted outline-offset-2', i === 0 && 'col-span-2 row-span-2', dragFrom === i && 'opacity-40', dragFrom !== undefined && dragFrom !== i && 'ring-1 ring-lav-200 hover:ring-2 hover:ring-primary')}>
+                {(b?.data || b?.thumb) && <img src={i === 0 ? b.data || b.thumb : (b.thumb || b.data)} alt="" draggable={false} className="pointer-events-none size-full object-cover transition-transform duration-300 group-active:scale-[0.97]" />}
                 {i === 0
                   ? <span className="absolute top-2 left-2 inline-flex items-center gap-1 bg-white/90 px-1.5 py-0.5 text-[11px] font-medium text-lav-800 shadow-sm backdrop-blur"><Star className="size-3 fill-current" /> Principale</span>
                   : <span className="absolute right-1 bottom-1 grid size-5 place-items-center rounded-full bg-black/45 text-[10.5px] font-medium text-white">{i + 1}</span>}
@@ -145,7 +178,7 @@ export function PhotoPicker({ ids, onChange, max = 6, label = 'Photo', className
       <p className="text-[12px] leading-snug text-muted-foreground" aria-live="polite">
         {busy
           ? `Optimisation des photos… ${busy.done} / ${busy.total}`
-          : ids.length ? `${ids.length} / ${max} photo${ids.length > 1 ? 's' : ''} · touchez une photo pour la ranger ou en faire la principale.` : null}
+          : ids.length ? <>{ids.length} / {max} photo{ids.length > 1 ? 's' : ''} · <span className="pointer-coarse:hidden">glissez une photo pour la ranger, cliquez pour l’agrandir.</span><span className="hidden pointer-coarse:inline">touchez une photo pour la ranger ou en faire la principale.</span></> : null}
       </p>
       {inputs}
       {viewer}
@@ -154,14 +187,14 @@ export function PhotoPicker({ ids, onChange, max = 6, label = 'Photo', className
 }
 
 /** Petites tuiles : un justificatif, une pièce d'identité, les objets d'un achat. */
-function Tiles({ ids, onChange, label, className, left, busy, byId, inputs, viewer, camera, library, shareName, openAt }: {
-  ids: string[]; onChange: (ids: string[]) => void; label: string; className?: string; left: number; busy?: { done: number; total: number };
+function Tiles({ ids, label, className, left, busy, byId, inputs, viewer, camera, library, shareName, openAt, remove, dropProps, dropping }: {
+  ids: string[]; remove: (id: string) => void; dropProps: Record<string, (e: React.DragEvent) => void>; dropping: boolean; label: string; className?: string; left: number; busy?: { done: number; total: number };
   byId: Map<string, { data: string; thumb?: string }>; inputs: React.ReactNode; viewer: React.ReactNode;
   camera: React.RefObject<HTMLInputElement | null>; library: React.RefObject<HTMLInputElement | null>; shareName?: string; openAt: (i: number) => void;
 }) {
   const tile = 'grid size-20 place-items-center border border-dashed text-[11.5px] text-muted-foreground hover:bg-muted pointer-coarse:size-[88px]';
   return (
-    <div className={cn('flex flex-wrap gap-2', className)}>
+    <div className={cn('flex flex-wrap gap-2 outline-offset-4', dropping && 'outline-2 outline-dashed outline-primary', className)} {...dropProps}>
       {ids.map((id, i) => {
         const b = byId.get(id);
         return (
@@ -169,7 +202,7 @@ function Tiles({ ids, onChange, label, className, left, busy, byId, inputs, view
             <button type="button" className="block size-full" onClick={() => openAt(i)} aria-label={`Agrandir la photo ${i + 1}`}>
               {(b?.thumb || b?.data) && <img src={b.thumb || b.data} alt="" className="size-full object-cover" />}
             </button>
-            <button type="button" aria-label="Retirer la photo" onClick={() => onChange(ids.filter((x) => x !== id))} className="absolute -right-2 -top-2 grid size-6 place-items-center rounded-full border bg-white shadow pointer-coarse:size-7"><X className="size-3.5" /></button>
+            <button type="button" aria-label="Retirer la photo" onClick={() => remove(id)} className="absolute -right-2 -top-2 grid size-6 place-items-center rounded-full border bg-white shadow pointer-coarse:size-7"><X className="size-3.5" /></button>
           </div>
         );
       })}
