@@ -1,0 +1,68 @@
+# Déploiement Cloudflare (Workers `orfesync-web`, `orfesync-app`, `orfesync-admin`).
+#   push sur main     types + tests, puis les trois apps
+#   tous les jours    `web` seul : les articles « Ressources » datés du jour, masqués jusque-là au build
+#   lancement manuel  les trois apps (onglet Actions → Run workflow)
+# `apps/sites` n'est pas déployé ici. Les migrations de base ne sont PAS appliquées : `pnpm db:migrate` avant le push.
+#
+# Secrets GitHub : CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID.
+# Les secrets des apps (base, Stripe, e-mail…) vivent dans Cloudflare, jamais ici.
+name: Déploiement
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '30 4 * * *' # 05:30 ou 06:30 à Paris selon l'heure d'été
+  workflow_dispatch:
+
+permissions: { contents: read }
+
+jobs:
+  verification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+
+  deploiement:
+    name: déploiement ${{ matrix.app }}
+    needs: verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(github.event_name == 'schedule' && '["web"]' || '["web","app","admin"]') }}
+    concurrency: { group: 'deploiement-${{ matrix.app }}', cancel-in-progress: false }
+    # Valeurs publiques, inscrites dans les pages au build. Au passage sur orfesync.fr :
+    # changer ces adresses ici ET dans les `vars` de apps/*/wrangler.jsonc.
+    env:
+      NEXT_PUBLIC_WEB_URL: https://orfesync-web.leo-chuzel.workers.dev
+      NEXT_PUBLIC_APP_URL: https://orfesync-app.leo-chuzel.workers.dev
+      NEXT_PUBLIC_ADMIN_URL: https://orfesync-admin.leo-chuzel.workers.dev
+      BETTER_AUTH_URL: https://orfesync-app.leo-chuzel.workers.dev
+      NEXT_PUBLIC_SITES_URL: 'https://{slug}.orfesync.fr'
+      SITES_ROOT_DOMAIN: orfesync.fr
+      NEXT_PUBLIC_TURNSTILE_SITE_KEY: '0x4AAAAAAGZjXMb1cag4lh8L'
+      NEXT_PUBLIC_ENTITLEMENT_PUBLIC_JWK: 'eyJrZXlfb3BzIjpbInZlcmlmeSJdLCJleHQiOnRydWUsImFsZyI6IkVkMjU1MTkiLCJjcnYiOiJFZDI1NTE5IiwieCI6Imh0bkJfUUw3UWhIUDdieG16Yy1XM05rdUstNDRWVW12NkVIak8walRMRU0iLCJrdHkiOiJPS1AifQ=='
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - name: Build
+        working-directory: apps/${{ matrix.app }}
+        run: pnpm exec opennextjs-cloudflare build
+      - name: Mise en ligne
+        working-directory: apps/${{ matrix.app }}
+        run: pnpm exec opennextjs-cloudflare deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
