@@ -75,7 +75,7 @@ export interface Workshop extends BaseRecord {
   notifyPortalSales?: boolean;
   /** Atelier d'exemple : version du remplissage (mode démonstration), pour le refaire quand il évolue. */
   demoVersion?: number;
-  branding?: { logoBlobId?: Id; accent?: string; /** « Édité avec OrfèSync » en pied de document et d'e-mail. Défaut : affiché. */ poweredBy?: boolean };
+  branding?: { logoBlobId?: Id; accent?: string; /** Ancien réglage, ignoré : la mention OrfèSync est toujours affichée. */ poweredBy?: boolean };
   /** Copie lisible des photos de modèles et de pièces dans le stockage en ligne choisi (dossier « Photos », un sous-dossier par modèle). */
   photoFolder?: boolean;
   /** Banque du compte pro (identifiant de guide d'export du relevé, docs/12_RELEVE_BANCAIRE.md). */
@@ -164,10 +164,39 @@ export interface BomLine {
   qty: number;
 }
 
+/** Catégories fournies par défaut. Une catégorie ajoutée par l'atelier a pour valeur l'id de sa ligne `catalogGroups`. */
+export type BuiltinCategory = 'collier' | 'bracelet' | 'bague' | 'boucles' | 'cheville' | 'pendentif' | 'broche' | 'porte_cles' | 'autre';
+export type ModelCategory = BuiltinCategory | (string & {});
+
+/**
+ * Réglages d'une catégorie ou d'une collection (docs/3_DB_SCHEMA.md §2.5, écran « Catégories & collections »).
+ * Catégorie fournie : ligne `cat-{clé}`, créée seulement si l'atelier la modifie. Collection : reliée aux modèles par
+ * son nom (`Model.collection`) ; sans ligne, elle existe quand même dès qu'un modèle la porte.
+ */
+export interface CatalogGroup extends BaseRecord {
+  kind: 'category' | 'collection';
+  /** Catégorie fournie que cette ligne règle. */
+  builtin?: BuiltinCategory;
+  name: string;
+  /** Catégorie : nom au pluriel (menu du site). */
+  plural?: string;
+  /** Fin d'adresse sur le site, gardée quand on renomme. */
+  slug?: string;
+  description?: string;
+  photoBlobId?: Id;
+  /** Désactivée : plus proposée dans les fiches ni montrée sur le site ; ses modèles restent en vente. */
+  hidden?: boolean;
+  /** Collection passée : page Archives du site, ses pièces ne s'achètent plus en ligne. */
+  past?: boolean;
+  /** Catégorie fournie retirée par l'atelier. */
+  removed?: boolean;
+  sort?: number;
+}
+
 export interface Model extends BaseRecord {
   name: string;
   collection?: string;
-  category: 'collier' | 'bracelet' | 'bague' | 'boucles' | 'cheville' | 'pendentif' | 'broche' | 'porte_cles' | 'autre';
+  category: ModelCategory;
   description?: string;
   photoBlobIds: Id[];
   published: boolean;
@@ -550,6 +579,7 @@ export interface EntityMap {
   purchases: Purchase;
   meltBatches: MeltBatch;
   models: Model;
+  catalogGroups: CatalogGroup;
   variants: Variant;
   productionBatches: ProductionBatch;
   pieces: Piece;
@@ -581,6 +611,7 @@ export const TABLES: { [K in TableName]: { indexes: string } } = {
   purchases: { indexes: 'at, kind' },
   meltBatches: { indexes: 'at, status' },
   models: { indexes: 'collection' },
+  catalogGroups: { indexes: 'kind' },
   variants: { indexes: 'modelId' },
   productionBatches: { indexes: 'at, status' },
   pieces: { indexes: 'ref, variantId, modelId' },

@@ -37,7 +37,8 @@ export function ShowcaseCard() {
   const pick = (x: typeof form) => JSON.stringify([x.modelIds.slice().sort(), x.showPrices, x.customRequests, x.tagline ?? '', x.about ?? '', x.instagram ?? '', x.website ?? '']);
   const dirtyForm = pick(form) !== pick(s) || (!!s.publishedAt && slug !== (w.slug ?? ''));
   // Contenu réellement publié (empreinte par modèle), pas la date de mise à jour : une synchro sans changement ne compte pas.
-  const changedModels = useMemo(() => changedShowcaseModels(models, variants, s), [models, variants, s]);
+  const groups = useTable('catalogGroups');
+  const changedModels = useMemo(() => changedShowcaseModels(models, variants, s, groups), [models, variants, s, groups]);
   const toggle = (id: string) => set({ modelIds: form.modelIds.includes(id) ? form.modelIds.filter((x) => x !== id) : [...form.modelIds, id] });
 
   const publish = async () => {
@@ -54,7 +55,7 @@ export function ShowcaseCard() {
         const src = b?.thumb || b?.data;
         if (id && src && src.length < 80_000) photos[id] = src;
       }
-      const payload = buildShowcasePayload(w, { models: store.all('models'), variants: store.all('variants'), outlets: activeOutlets(store, today()) }, {
+      const payload = buildShowcasePayload(w, { models: store.all('models'), variants: store.all('variants'), groups: store.all('catalogGroups'), outlets: activeOutlets(store, today()) }, {
         modelIds: form.modelIds, showPrices: form.showPrices, customRequests: form.customRequests, tagline: form.tagline, about: form.about,
         links: { instagram: form.instagram || undefined, website: form.website || undefined },
         photos,
@@ -62,7 +63,7 @@ export function ShowcaseCard() {
       const r = await fetch('/api/publications', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'showcase', refId: 'vitrine', slug, payload }) });
       const j = (await r.json().catch(() => ({}))) as { url?: string; error?: string };
       if (!r.ok) throw new Error(j.error ?? 'Publication impossible.');
-      const modelPrints = showcaseModelPrints(store.all('models'), store.all('variants'), { modelIds: form.modelIds, showPrices: form.showPrices });
+      const modelPrints = showcaseModelPrints(store.all('models'), store.all('variants'), { modelIds: form.modelIds, showPrices: form.showPrices }, store.all('catalogGroups'));
       await saveWorkshop(store, { slug, showcase: { ...form, publishedAt: new Date().toISOString(), url: j.url, modelPrints } });
       toast.success('Vitrine publiée.', { description: j.url });
     } catch (e) {
@@ -87,7 +88,7 @@ export function ShowcaseCard() {
       <CardBody className="space-y-4 text-[14px]">
         {s.publishedAt && s.url ? (
           <div className={cn('flex flex-wrap items-center gap-x-3 gap-y-2 border px-3 py-2 text-[13px]', dirtyForm || changedModels ? 'border-warning/40 bg-warning-soft/50' : 'border-success/30 bg-success/5')}>
-            <p className="min-w-0 flex-1">
+            <p className="min-w-[min(100%,14rem)] flex-1">
               En ligne depuis le {new Date(s.publishedAt).toLocaleDateString('fr-FR')} : <a href={s.url} target="_blank" rel="noopener" className="inline-flex items-center gap-1 font-medium underline">{s.url.replace(/^https?:\/\//, '')} <ExternalLink className="size-3.5" /></a>
               {(dirtyForm || changedModels > 0) && <span className="block font-medium">{dirtyForm ? 'Modifications non publiées.' : `${changedModels} modèle${changedModels > 1 ? 's' : ''} modifié${changedModels > 1 ? 's' : ''} depuis la publication.`} Republiez pour mettre la page à jour.</span>}
             </p>

@@ -6,7 +6,7 @@ import { Draw } from '@/components/draw';
 import { DESKTOP, gsap, useGSAP } from '@/components/motion/gsap';
 import { SIGNUP_URL, cn } from '@/lib';
 
-const ALL = ['Tous les modules : matières, fontes, fabrication, pièces, commandes, confiés, salons, factures', 'Livre de police tenu automatiquement', 'Ma compta : recettes, achats, chiffre du mois à déclarer', 'Pièces, modèles et clients illimités', 'Cours des métaux mis à jour chaque jour', 'Sauvegarde automatique, à l’endroit de votre choix', 'Centre d’aide et support depuis l’app'];
+const ALL = ['Tous les modules : matières, fontes, fabrication, pièces, commandes, confiés, salons, factures', 'Livre de police tenu automatiquement', 'Ma compta : recettes, achats, chiffre du mois à déclarer', 'Boutique Shopify ou Squarespace synchronisée par API, ou par export', 'Pièces, modèles et clients illimités', 'Cours des métaux mis à jour chaque jour', 'Sauvegarde automatique, à l’endroit de votre choix', 'Centre d’aide et support depuis l’app'];
 
 const PLANS = [
   { name: 'Mensuel', price: '9 €', unit: '/ mois', note: 'Sans engagement, résiliable à tout moment. TVA incluse.', features: ALL, cta: 'Commencer l’essai', tone: 'paper' as const },

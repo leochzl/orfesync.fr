@@ -29,9 +29,9 @@ export function SiteOffer() {
         <SplitHeading className="display mt-6 text-[42px] sm:text-[64px]">Un vrai site de créatrice, <span className="text-garnet-600">pas un modèle de plus.</span></SplitHeading>
       </div>
       <p className="col-span-full text-[18px] leading-relaxed text-ink/70 lg:col-span-4 lg:self-end">Nous connaissons votre métier parce que nous construisons l’app qui tient votre atelier. Votre site part de là.</p>
-      <div className="col-span-full grid gap-6 md:grid-cols-3">
+      <div className="col-span-full grid gap-6 md:grid-cols-3 md:gap-0 md:pr-px">
         {OFFER.map(({ icon: Icon, ...o }) => (
-          <article key={o.title} className="so-card sheet grain flex flex-col p-7 sm:p-8">
+          <article key={o.title} className="so-card sheet grain flex flex-col p-7 sm:p-8 md:-mr-px">
             <div className="flex items-center justify-between">
               <span className="grid size-11 place-items-center bg-garnet-600 text-white shadow-[3px_3px_0_-1px_oklch(0.36_0.12_20/0.2)]"><Icon className="size-5" strokeWidth={1.5} /></span>
               <span className="hand rotate-[3deg] text-[20px] text-muted">{o.note}</span>

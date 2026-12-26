@@ -12,7 +12,7 @@ import { isoDay, sellerSnapshotOf, type DocPrintData } from '@/lib/domain/invoic
 import { BlobImage } from '@/components/photo-picker';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Checkbox, Field, Input } from '@/components/ui/input';
+import { Field, Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 
 const DEFAULT_ACCENT = '#8a2a35';
@@ -176,11 +176,6 @@ export function BrandingSettings() {
               />
             </Field>
           </div>
-        </div>
-
-        <div className="space-y-1.5">
-          <Checkbox checked={b.poweredBy !== false} onChange={(e) => void save({ poweredBy: e.target.checked })} label="Mentionner OrfèSync sur mes documents et e-mails" />
-          <p className="pl-7 text-[12.5px] text-muted-foreground">« Propulsé par OrfèSync » en bas de vos documents et e-mails, et un bandeau avec QR sur ceux envoyés aux boutiques et bijoutiers (bons de dépôt, relevés, factures pro). C’est ce qui fait connaître l’app auprès d’autres créatrices et créateurs, et vous rapporte des mois offerts grâce au parrainage.</p>
         </div>
 
         <Button type="button" variant="outline" onClick={() => void preview()} disabled={busy === 'preview'}>

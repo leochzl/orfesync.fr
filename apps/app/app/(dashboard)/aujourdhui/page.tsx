@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { Suspense, useMemo, useState } from 'react';
 import {
   AlertTriangle, ArrowRight, CalendarClock, ChevronDown, PackageSearch, Printer, CheckCircle2, ClipboardList, Coins, FilePlus2, FileText, Gem, Gift, Globe, Hammer, Landmark, PackageCheck, Receipt,
-  Flame, ScanLine, Send, ShoppingBag, Sparkles, Store, Tent, Truck, Wallet,
+  Camera, Flame, PackagePlus, ScanLine, Send, ShoppingBag, Sparkles, Store, Tent, Truck, Wallet,
 } from 'lucide-react';
 import { METAL_LABEL, type PreciousMetal } from '@orfesync/metals';
 import { stockAlerts } from '@orfesync/stock';
@@ -265,7 +265,11 @@ function Today() {
   const showcaseLive = Boolean(w.showcase?.publishedAt);
 
   const actions: { href: string; label: string; icon: React.ReactNode; show: boolean }[] = [
+    // Gestes du téléphone d'abord (photo, achat, ticket), puis ceux de l'établi et du bureau.
     { href: '/salons/caisse', label: 'Vendre', icon: <Wallet />, show: true },
+    { href: '/modeles?nouveau=1', label: 'Photographier un bijou', icon: <Camera />, show: true },
+    { href: '/achats/nouveau?type=fournisseur', label: 'Achat de matière', icon: <PackagePlus />, show: true },
+    { href: '/compta?onglet=depenses&nouveau=1', label: 'Ticket de dépense', icon: <Receipt />, show: !hidden.has('compta') },
     { href: '/achats/nouveau?type=particulier', label: 'Racheter de l’or', icon: <ShoppingBag />, show: w.preciousMetals },
     { href: '/fontes', label: 'Fondre', icon: <Flame />, show: w.preciousMetals && !hidden.has('fontes') },
     { href: '/fabrication/lot', label: 'Lancer un lot', icon: <Hammer />, show: true },
@@ -287,7 +291,7 @@ function Today() {
       </header>
 
       {/* Actions rapides : défilent sur téléphone, tiennent sur une ligne au bureau. */}
-      <nav aria-label="Actions rapides" className="-mx-4 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:mx-0 md:px-0">
+      <nav aria-label="Actions rapides" className="-mx-3 sm:-mx-4 overflow-x-auto px-3 sm:px-4 pb-1 [scrollbar-width:none] md:mx-0 md:px-0">
         <div className="flex w-max gap-2 md:w-auto md:flex-wrap">
           {actions.filter((a) => a.show).map((a) => (
             <Link key={a.href} href={a.href} className="flex h-11 items-center gap-2 border bg-surface px-3.5 text-[13.5px] font-medium shadow-sheet hover:border-lav-300 hover:bg-lav-50 [&_svg]:size-4 [&_svg]:text-lav-600">

@@ -55,9 +55,13 @@ export interface BuildContext {
   proRatio: number;
   /** Fichier exporté d'une boutique en ligne (identifiants à conserver). */
   platform?: EshopPlatform;
+  /** Catégories de modèles de l'atelier (ajoutées ou renommées), reconnues avant celles fournies. */
+  categories?: EnumOption[];
 }
 
 export interface ExportContext {
+  /** Nom d'une catégorie de modèle dans l'atelier (ajoutée ou renommée). */
+  categoryLabel?(category: string): string | undefined;
   get(table: string, id?: Id): Record<string, unknown> | undefined;
   /** Valeurs calculées par l'app (stock d'une matière, statut d'une pièce, solde d'une facture…). */
   computed(entity: ImportTable, rec: AnyRecord, key: string): unknown;

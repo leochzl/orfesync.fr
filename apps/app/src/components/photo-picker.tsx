@@ -19,13 +19,15 @@ type Props = {
   ordered?: boolean;
   /** Nom des fichiers partagés (« Bague Lune » → bague-lune-1.jpg) ; absent = pas de partage. */
   shareName?: string;
+  /** Galerie vide : deux boutons sur une ligne au lieu de la grande zone (ex. pièce qui reprend déjà la photo du modèle). */
+  compactEmpty?: boolean;
 };
 
 /**
  * Photos prises au téléphone ou choisies dans la photothèque (plusieurs d'un coup), optimisées sur l'appareil
  * (1500 px, WebP : src/lib/blobs.ts) et gardées dans la base locale (table `blobs`).
  */
-export function PhotoPicker({ ids, onChange, max = 6, label = 'Photo', className, ordered, shareName }: Props) {
+export function PhotoPicker({ ids, onChange, max = 6, label = 'Photo', className, ordered, shareName, compactEmpty }: Props) {
   const camera = useRef<HTMLInputElement>(null);
   const library = useRef<HTMLInputElement>(null);
   const blobs = useTable('blobs');
@@ -110,7 +112,12 @@ export function PhotoPicker({ ids, onChange, max = 6, label = 'Photo', className
           <span className="flex items-center gap-2"><ImagePlus className="size-5" /> Déposez les photos ici</span>
         </div>
       )}
-      {ids.length === 0 && !busy ? (
+      {ids.length === 0 && !busy && compactEmpty ? (
+        <div className="flex gap-2">
+          <Button type="button" variant="outline" className="hidden h-11 flex-1 pointer-coarse:flex" onClick={() => camera.current?.click()}><Camera /> Photographier</Button>
+          <Button type="button" variant="outline" className="h-11 flex-1" onClick={() => library.current?.click()}><Images /> Photothèque</Button>
+        </div>
+      ) : ids.length === 0 && !busy ? (
         // Rien encore : une grande zone à toucher (appareil photo sur téléphone, fichiers sur ordinateur)
         <button type="button" onClick={() => (matchMedia('(pointer: coarse)').matches ? camera : library).current?.click()}
           className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-2 border border-dashed border-lav-200 bg-lav-50/50 px-6 text-center transition-colors hover:bg-lav-50 sm:aspect-[16/7]">

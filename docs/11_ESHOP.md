@@ -107,7 +107,7 @@ Menu Données du catalogue et Réglages → Boutique en ligne : **Fichier produi
 - **Shopify** : application personnalisée créée par la créatrice (jeton Admin API, droits `read_products`, `write_inventory`, `read_orders`) ; webhooks `orders/create`, `orders/cancelled` → `/api/eshop/webhook/shopify` (HMAC) ; à chaque mouvement de pièce liée, `inventorySetQuantities` sur l'emplacement de la boutique.
 - **Squarespace** : clé API (Commerce Advanced) : `POST /1.0/commerce/inventory/adjustments` (`setFiniteOperations`, en-tête `Idempotency-Key`), `GET /1.0/commerce/orders?modifiedAfter=` en relève périodique ; webhooks `order.create` seulement via une extension OAuth (inscription Squarespace Extensions).
 - Jeton chiffré côté serveur (jamais dans la base locale), relève par le serveur, ventes déposées comme au §4 via la synchro.
-- Questions ouvertes pour Léo : prix (inclus dans les 9 € ?), formule Squarespace de l'atelier pilote, priorité Shopify vs Squarespace.
+- Questions ouvertes pour Léo : prix (tranché le 2026-12-21 : synchro comprise dans les 9 €), formule Squarespace de l'atelier pilote, priorité Shopify vs Squarespace.
 
 ## 7. Hors périmètre
 

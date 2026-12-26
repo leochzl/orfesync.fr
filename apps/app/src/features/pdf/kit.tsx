@@ -113,7 +113,7 @@ export function brandOf(w: Partial<Workshop> | undefined, logo?: string): Brand 
     ...(w?.phone ? { phone: w.phone } : {}),
     accent,
     ...(logo ? { logo } : {}),
-    poweredBy: w?.branding?.poweredBy !== false,
+    poweredBy: true,
     initials: initialsOf(name),
     ...(w?.invoicing?.footer ? { footer: w.invoicing.footer } : {}),
   };

@@ -1,6 +1,6 @@
 /** Transformation des lignes brutes en enregistrements validés, prêts à écrire. */
 import { ENTITIES, setPath } from './entities';
-import { matchOption } from './match';
+import { matchOption, mergeOptions } from './match';
 import { isBlank, norm, parseBool, parseDate, parseEmail, parseFineness, parseList, parseMoney, parseNumber, parsePhone, parseWeightMg } from './normalize';
 import type { RawTable } from './read';
 import { detectEshop } from './eshop';
@@ -82,7 +82,8 @@ export function prepareTable(
     for (const [col, key] of cols) {
       const field = spec.fields.find((f) => f.key === key);
       if (!field) continue;
-      const parsed = parseCell(field, cells[table.headers.indexOf(col)]);
+      const options = key === '_category' ? mergeOptions(c.categories, field.options ?? []) : field.options;
+      const parsed = parseCell({ ...field, options }, cells[table.headers.indexOf(col)]);
       if (!parsed.ok) {
         // Valeur d'énumération inconnue d'un champ facultatif : on continue avec la valeur par défaut
         if (!field.required && field.type === 'enum') warnings.push(parsed.message + ' — valeur par défaut utilisée');

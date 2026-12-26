@@ -1,7 +1,8 @@
 import { batchCost, computePrice, isPrecious, priceAlert, priceFor, type CostLine, type PriceSource, type PricingSettings } from '@orfesync/metals';
-import type { BomLine, LocalStore, Material, Model, NewRecord, Variant } from '@orfesync/db-local';
+import type { BomLine, BuiltinCategory, LocalStore, Material, Model, NewRecord, Variant } from '@orfesync/db-local';
 
-export const MODEL_CATEGORIES: [Model['category'], string][] = [
+/** Catégories fournies. À l'écran, passer par `categoriesOf` / `categoryName` (`./catalog-groups`) : l'atelier peut les renommer, en ajouter, en retirer. */
+export const MODEL_CATEGORIES: [BuiltinCategory, string][] = [
   ['collier', 'Collier'],
   ['bracelet', 'Bracelet'],
   ['bague', 'Bague'],
@@ -12,7 +13,6 @@ export const MODEL_CATEGORIES: [Model['category'], string][] = [
   ['porte_cles', 'Porte-clés'],
   ['autre', 'Autre'],
 ];
-export const CATEGORY_LABEL = Object.fromEntries(MODEL_CATEGORIES) as Record<Model['category'], string>;
 
 /** Nomenclature effective d'une déclinaison : la sienne si elle en a une, sinon celle du modèle. */
 export const effectiveBom = (model: Pick<Model, 'bom'>, variant?: Pick<Variant, 'bom'>): BomLine[] => (variant?.bom?.length ? variant.bom : model.bom) ?? [];
@@ -84,7 +84,10 @@ export const variantTitle = (model: Pick<Model, 'name'> | undefined, variant: Pi
 
 // ---------------------------------------------------------------- actions
 
-export type ModelInput = Pick<Model, 'name' | 'category'> & Partial<Pick<Model, 'collection' | 'description' | 'photoBlobIds' | 'published' | 'bom' | 'laborMinutes' | 'refPrefix'>>;
+export type ModelInput = Pick<Model, 'name' | 'category'> & Partial<Pick<Model, 'collection' | 'description' | 'photoBlobIds' | 'published' | 'bom' | 'laborMinutes' | 'refPrefix'>> & {
+  /** Prix public connu dès la création (téléphone) : la déclinaison « Unique » passe en prix fixé à la main. */
+  pricePublicCents?: number;
+};
 
 /** Crée un modèle avec une première déclinaison « Unique » (une pièce unique = un modèle à une déclinaison). */
 export async function createModel(store: LocalStore, input: ModelInput): Promise<string> {
@@ -102,7 +105,8 @@ export async function createModel(store: LocalStore, input: ModelInput): Promise
       refPrefix: input.refPrefix?.trim().toUpperCase() || undefined,
     });
     modelId = m.id;
-    b.insert('variants', { modelId: m.id, label: 'Unique', pricePublicCents: 0, priceProCents: 0, priceMode: 'computed' });
+    const price = input.pricePublicCents && input.pricePublicCents > 0 ? input.pricePublicCents : 0;
+    b.insert('variants', { modelId: m.id, label: 'Unique', pricePublicCents: price, priceProCents: 0, priceMode: price ? 'manual' : 'computed' });
   });
   return modelId;
 }

@@ -214,7 +214,7 @@ export function Register({ fairId, preset }: { fairId?: string; preset: string[]
           </Card>
           {count > 0 && (
             // Encaissement toujours sous le pouce : total, mode de paiement, bouton (collé en bas pendant qu'on fait défiler le panier).
-            <div className="sticky bottom-0 z-10 -mx-4 space-y-3 border-t bg-surface/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur md:mx-0 md:border md:px-4">
+            <div className="sticky bottom-0 z-10 -mx-3 sm:-mx-4 space-y-3 border-t bg-surface/95 px-3 sm:px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur md:mx-0 md:border md:px-4">
               <div className="flex items-end justify-between gap-3">
                 <span className="text-[13px] text-muted-foreground">{discountCents > 0 ? <>Sous-total {money(subtotal)} · remise −{money(discountCents)}</> : `${count} pièce${count > 1 ? 's' : ''}`}</span>
                 <span className="display font-mono text-[32px] leading-none">{money(total)}</span>

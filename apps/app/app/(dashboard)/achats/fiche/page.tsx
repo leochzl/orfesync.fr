@@ -91,13 +91,13 @@ function PurchaseSheet() {
 
       <PurchaseReceipt purchase={purchase} counterparty={cp} workshop={w} materials={materials} entries={entries} />
 
-      {(purchase.photoBlobIds?.length || cp?.idPhotoBlobId) ? (
+      {(purchase.photoBlobIds?.length || cp?.idPhotoBlobId || (purchase.kind === 'supplier' && !purchase.cancelledAt)) ? (
         <div className="no-print">
-          <p className="mb-2 text-[13px] font-medium">Photos</p>
+          <p className="mb-2 text-[13px] font-medium">{purchase.kind === 'supplier' ? 'Facture et photos' : 'Photos'}</p>
           <div className="flex flex-wrap gap-2">
             {purchase.photoBlobIds?.map((b) => <BlobImage key={b} id={b} thumb className="size-24 border object-cover" />)}
             {purchase.kind === 'individual' && cp?.idPhotoBlobId && <BlobImage id={cp.idPhotoBlobId} thumb className="size-24 border object-cover" alt="Pièce d’identité" />}
-            {!missingPhotos && !purchase.cancelledAt && <PhotoPicker ids={[]} onChange={addPhotos} max={1} label="Ajouter" />}
+            {!missingPhotos && !purchase.cancelledAt && <PhotoPicker ids={[]} onChange={addPhotos} max={1} label={purchase.kind === 'supplier' && !purchase.photoBlobIds?.length ? 'Facture' : 'Ajouter'} />}
           </div>
         </div>
       ) : null}

@@ -6,7 +6,7 @@
  */
 import { isPrecious, METAL_LABEL, type Metal } from '@orfesync/metals';
 import { htmlToText } from './eshop';
-import { matchOption } from './match';
+import { matchOption, mergeOptions } from './match';
 import { isBlank, norm, parseDate, parseNumber, splitFullName } from './normalize';
 import type { AnyRecord, EntitySpec, EnumOption, ExportContext, FieldSpec, FieldType, ImportTable, Values } from './types';
 
@@ -182,7 +182,7 @@ const catalog: EntitySpec = {
     const model = s(v._model).replace(/\s+/g, ' ').trim();
     // Collection entre guillemets dans le nom (« Bague Galet "Collection Rivage" Hiver 2026 »)
     const quoted = model.match(/["“«]\s*([^"”»]{2,60}?)\s*["”»]/)?.[1]?.replace(/^collection\s+/i, '');
-    const category = v._category ?? matchOption(model.split(/["“«,(]/)[0], MODEL_CATEGORIES);
+    const category = v._category ?? matchOption(model.split(/["“«,(]/)[0], mergeOptions(ctx.categories, MODEL_CATEGORIES));
     const stockRaw = v._stock;
     const unlimited = typeof stockRaw === 'string' && /illimit|unlimited|infini/i.test(stockRaw);
     const stockN = isBlank(stockRaw) || unlimited ? 0 : parseNumber(stockRaw);
@@ -213,7 +213,7 @@ const catalog: EntitySpec = {
     const m = ctx.get('models', rec.modelId as string);
     if (key === '_model') return m?.name;
     if (key === '_collection') return m?.collection;
-    if (key === '_category') return optionLabel(MODEL_CATEGORIES, m?.category);
+    if (key === '_category') return (m?.category ? ctx.categoryLabel?.(String(m.category)) : undefined) ?? optionLabel(MODEL_CATEGORIES, m?.category);
     if (key === '_description') return m?.description;
     return undefined;
   },

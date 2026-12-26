@@ -82,7 +82,7 @@ function Requests() {
           {tickets.map((x) => (
             <button key={x.id} type="button" onClick={() => router.push(`/aide/demandes?id=${x.id}`)} className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-5 py-4 text-left hover:bg-lav-50/70">
               {x.unread && <span className="size-2 shrink-0 rounded-full bg-danger" aria-label="Nouvelle réponse" />}
-              <span className="min-w-0 flex-1"><span className={cn('block truncate', x.unread && 'font-semibold')}>{x.subject}</span><span className="block text-[12.5px] text-muted-foreground">n° {x.number} · {SUPPORT_KINDS[x.kind].short} · {when(x.updatedAt)}</span></span>
+              <span className="min-w-[min(100%,14rem)] flex-1"><span className={cn('block truncate', x.unread && 'font-semibold')}>{x.subject}</span><span className="block text-[12.5px] text-muted-foreground">n° {x.number} · {SUPPORT_KINDS[x.kind].short} · {when(x.updatedAt)}</span></span>
               <Badge tone={TONE[x.status]}>{SUPPORT_STATUS[x.status].label}</Badge>
             </button>
           ))}

@@ -1,51 +1,78 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
+import { ChevronDown } from 'lucide-react';
 import { isPrecious, type Fineness, type Metal } from '@orfesync/metals';
 import type { BomLine, Model, Variant } from '@orfesync/db-local';
 import { db } from '@/lib/data';
-import { useWorkshop } from '@/lib/hooks';
-import { MODEL_CATEGORIES, addVariant, createModel, updateVariant } from '@/lib/domain/catalog';
+import { useTable, useWorkshop } from '@/lib/hooks';
+import { addVariant, createModel, updateVariant } from '@/lib/domain/catalog';
+import { categoriesOf } from '@/lib/domain/catalog-groups';
 import { refPrefixFor } from '@/lib/domain/pieces';
 import { Dialog, DialogContent, DialogFooter } from '@/components/ui/overlay';
 import { Button } from '@/components/ui/button';
+import { FilterChips } from '@/components/ui/filter-chips';
+import { PhotoPicker } from '@/components/photo-picker';
 import { Checkbox, Field, Input, NativeSelect } from '@/components/ui/input';
 import { FinenessSelect, MetalSelect, MoneyInput, WeightInput } from '@/components/metal';
+import { CollectionInput } from './group-fields';
 import { BomEditor, cleanBom } from './bom-editor';
 
-/** Nouveau modèle : nom, catégorie, collection. Ouvre la fiche ensuite. */
+/**
+ * Nouveau modèle, pensé pour le téléphone (docs/13_ERGONOMIE.md §10) : les photos d'abord (appareil photo ou
+ * photothèque), puis le nom, la catégorie d'un toucher et le prix public. Collection et préfixe sont rangés dans
+ * « Plus d'options ». Ouvre la fiche ensuite : déclinaisons, nomenclature et description s'y complètent plus tard.
+ */
 export function NewModelDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const router = useRouter();
+  const [photos, setPhotos] = useState<string[]>([]);
   const [name, setName] = useState('');
-  const [category, setCategory] = useState<Model['category']>('collier');
+  const groups = useTable('catalogGroups');
+  const categories = useMemo(() => categoriesOf(groups).filter((c) => !c.hidden), [groups]);
+  const [picked, setCategory] = useState<Model['category']>('collier');
+  const category = categories.some((c) => c.key === picked) ? picked : categories[0]?.key ?? 'autre';
+  const [price, setPrice] = useState<number>();
   const [collection, setCollection] = useState('');
   const [refPrefix, setRefPrefix] = useState('');
+  const [more, setMore] = useState(false);
+  // Au doigt, pas de clavier d'office : il cacherait la zone photo, premier geste attendu.
+  const [fine, setFine] = useState(false);
   useEffect(() => {
-    if (open) { setName(''); setCollection(''); setRefPrefix(''); }
+    if (open) { setPhotos([]); setName(''); setPrice(undefined); setCollection(''); setRefPrefix(''); setMore(false); setFine(matchMedia('(pointer: fine)').matches); }
   }, [open]);
   const submit = async () => {
     if (!name.trim()) return toast.error('Donnez un nom au modèle.');
-    const id = await createModel(db(), { name, category, collection, refPrefix });
+    const id = await createModel(db(), { name, category, collection, refPrefix, photoBlobIds: photos, pricePublicCents: price });
     onOpenChange(false);
     router.push(`/modeles/fiche?id=${id}`);
   };
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title="Nouveau modèle" description="Une pièce unique est un modèle à une seule déclinaison.">
+      <DialogContent title="Nouveau modèle" description="Photos, nom et prix : le reste se complète sur la fiche.">
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
-          <Field label="Nom"><Input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Triple lien" /></Field>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Catégorie">
-              <NativeSelect value={category} onChange={(e) => setCategory(e.target.value as Model['category'])}>
-                {MODEL_CATEGORIES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-              </NativeSelect>
-            </Field>
-            <Field label="Collection" hint="Facultatif"><Input value={collection} onChange={(e) => setCollection(e.target.value)} placeholder="Été 2027" /></Field>
+          <PhotoPicker ids={photos} onChange={setPhotos} max={10} ordered />
+          <Field label="Nom"><Input autoFocus={fine} enterKeyHint="done" autoCapitalize="sentences" value={name} onChange={(e) => setName(e.target.value)} placeholder="Triple lien" /></Field>
+          <div className="space-y-1.5">
+            <p className="text-[13px] font-medium text-foreground/90">Catégorie</p>
+            <FilterChips<Model['category']> label="Catégorie" value={category} onChange={setCategory}
+              options={categories.map((c) => ({ value: c.key, label: c.name }))} className="sm:flex-wrap" />
           </div>
-          <Field label="Préfixe des références" hint={`Ex. ${refPrefixFor({ name: name || 'Triple lien', refPrefix })}-26A-0001. Laissez vide pour le déduire du nom.`}>
-            <Input value={refPrefix} maxLength={4} onChange={(e) => setRefPrefix(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} className="font-mono uppercase" />
+          <Field label="Prix public" hint="Facultatif : vide, il sera calculé d’après la matière et le temps.">
+            <MoneyInput valueCents={price} onChangeCents={setPrice} />
           </Field>
+          {more ? (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Collection" hint="Facultatif"><CollectionInput value={collection} onChange={setCollection} placeholder="Été 2027" /></Field>
+              <Field label="Préfixe des références" hint={`Ex. ${refPrefixFor({ name: name || 'Triple lien', refPrefix })}-26A-0001. Vide : déduit du nom.`}>
+                <Input value={refPrefix} maxLength={4} onChange={(e) => setRefPrefix(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} className="font-mono uppercase" />
+              </Field>
+            </div>
+          ) : (
+            <button type="button" onClick={() => setMore(true)} className="inline-flex min-h-9 items-center gap-1 text-[13px] text-muted-foreground hover:text-foreground pointer-coarse:min-h-11">
+              <ChevronDown className="size-4" /> Plus d’options (collection, préfixe des références)
+            </button>
+          )}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Annuler</Button>
             <Button type="submit">Créer le modèle</Button>

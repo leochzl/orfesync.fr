@@ -10,7 +10,7 @@ Chaque envoi porte, discrètement, la mention « Propulsé par OrfèSync » et u
 
 - La mention ne prend jamais le pas sur l'atelier : son nom, son logo et sa couleur d'abord ; OrfèSync en pied de page, petit, gris.
 - Ton différent selon le destinataire : une **cliente** voit une simple signature (« Propulsé par OrfèSync ») ; une **boutique** ou un **pro** voit en plus une invitation (« Vous travaillez avec des créateurs ? »), parce que c'est là que se trouvent les futurs utilisateurs.
-- Réglable : Réglages → Atelier → « Mentionner OrfèSync sur mes documents » (activé par défaut). Le parrainage donne envie de le laisser : chaque atelier inscrit par ce lien rapporte un mois.
+- Non désactivable (décision du 2026-12-22) : la mention figure sur tous les documents et e-mails ; un ancien réglage `branding.poweredBy: false` est ignoré. Chaque atelier inscrit par ce lien rapporte un mois.
 - Aucune adresse de destinataire n'est gardée par OrfèSync pour le marketing (le journal `email_log` ne garde qu'une empreinte, comme aujourd'hui).
 
 ## 2. Ma journée (`/aujourdhui`) — revue « dans la peau de l'artisane »
@@ -37,7 +37,7 @@ Constats sur l'atelier d'exemple (bureau et téléphone) :
 Un **gabarit commun** (`apps/app/src/features/pdf/`) pour tous les PDF :
 - Polices Geist / Geist Mono (déjà servies dans `/fonts/pdf`), filet d'accent en tête, angles droits (charte OrfèSync).
 - **Logo de l'atelier** (Réglages → Atelier : import PNG/JPEG, stocké en blob local) et **couleur d'accent** (défaut grenat OrfèSync). Sans logo : monogramme (initiales) + nom.
-- Pied de page : coordonnées / mentions de l'atelier, pagination, et « Propulsé par OrfèSync · orfesync.fr » (si activé).
+- Pied de page : coordonnées / mentions de l'atelier, pagination, et « Propulsé par OrfèSync · orfesync.fr » (toujours).
 - Mentions juridiques inchangées (toujours « à faire valider »).
 
 | Document | État avant | Après |

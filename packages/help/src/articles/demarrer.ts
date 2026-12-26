@@ -255,7 +255,7 @@ Le nom, l’adresse, le SIRET, la TVA, l’IBAN, le **Délai de paiement (jours)
 
 ## La mention OrfèSync
 
-La case **Mentionner OrfèSync sur mes documents et e-mails** ajoute « Propulsé par OrfèSync » en bas de vos envois, et un QR sur ceux destinés aux boutiques. Décochez-la si vous préférez. Elle sert aussi au [parrainage](aide:parrainage).
+Vos envois portent toujours « Propulsé par OrfèSync » en bas, et un QR sur ceux destinés aux boutiques. Cette mention sert aussi au [parrainage](aide:parrainage).
 
 > **Bon à savoir** — Les mentions de vos factures découlent de votre statut et de votre régime de TVA. Faites-les vérifier par votre experte-comptable lors de votre installation. Voir [Faire une facture](aide:faire-une-facture).`,
   },
@@ -372,7 +372,7 @@ Les compteurs **Ateliers inscrits**, **Abonnés** et **Mois gagnés** suivent vo
 
 ## Vos documents font le reste
 
-Avec la case **Mentionner OrfèSync sur mes documents et e-mails** (dans **Réglages › Atelier**), vos bons de dépôt, relevés, portail boutique, vitrine et certificats portent « Propulsé par OrfèSync » avec votre lien. Voir [Personnaliser ses documents](aide:personnaliser-documents).
+Vos bons de dépôt, relevés, portail boutique, vitrine et certificats portent toujours « Propulsé par OrfèSync » avec votre lien. Voir [Personnaliser ses documents](aide:personnaliser-documents).
 
 > **Bon à savoir** — Le parrainage ne vaut que pour de nouveaux comptes, jamais pour votre propre compte, et ses conditions peuvent évoluer : celles affichées dans **Réglages › Parrainage** font foi. Il est indisponible en mode démonstration.`,
   },

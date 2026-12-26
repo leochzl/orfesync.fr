@@ -8,7 +8,7 @@ import { useById, useTable, useWorkshop } from '@/lib/hooks';
 import { PIECE_SORTS, PIECE_TODO_LABEL, daysSince, pieceInFilter, pieceTodos, sortPieceRows, type PieceFilter } from '@/lib/domain/pieces';
 import { PieceStatusPill, useLocationNames, usePieceStates } from '@/features/pieces/piece-status';
 import { deleteCatalog } from '@/features/catalog/delete-actions';
-import { useRememberList } from '@/components/ui/list-tools';
+import { FiltersButton, usePhoneFilters, useRememberList } from '@/components/ui/list-tools';
 import { BlobImage } from '@/components/photo-picker';
 import { Grams, MetalBadge } from '@/components/metal';
 import { DataMenu } from '@/features/import/data-menu';
@@ -60,6 +60,7 @@ function Pieces() {
   const [location, setLocation] = useUrlParam<string>('emplacement', '');
   const [modelId, setModelId] = useUrlParam<string>('modele', '');
   const [metal, setMetal] = useUrlParam<string>('metal', '');
+  const phoneFilters = usePhoneFilters([location, modelId, metal].filter(Boolean).length);
   const [sort, setSort] = useUrlParam<string>('tri', 'recentes');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   useRememberList('/pieces');
@@ -125,7 +126,11 @@ function Pieces() {
       <FilterChips label="Statut des pièces" value={status} onChange={(v) => setStatus(v)} options={chips} />
 
       <div className="flex flex-wrap items-center gap-2">
-        <SearchInput value={q} onChange={setQ} placeholder="Référence, modèle, cliente…" className="min-w-56 flex-1" />
+        <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto sm:min-w-56 sm:flex-1">
+          <SearchInput value={q} onChange={setQ} placeholder="Référence, modèle, cliente…" className="min-w-0 flex-1" />
+          <FiltersButton {...phoneFilters} />
+        </div>
+        <div className={cn('grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap', phoneFilters.hiddenClass)}>
         <NativeSelect aria-label="Emplacement" value={location} onChange={(e) => setLocation(e.target.value)} className="w-full sm:w-44">
           <option value="">Tous emplacements</option>
           {locationOptions.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
@@ -143,6 +148,7 @@ function Pieces() {
         <NativeSelect aria-label="Trier par" value={sort} onChange={(e) => setSort(e.target.value)} className="w-full sm:w-48">
           {PIECE_SORTS.map(([v, l]) => <option key={v} value={v}>Tri : {l}</option>)}
         </NativeSelect>
+        </div>
       </div>
 
       {status === 'etiquettes' && selected.size === 0 && rows.length > 0 && (
@@ -182,7 +188,7 @@ function Pieces() {
           <>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-4 py-2 text-[12.5px] text-muted-foreground">
               <label className="flex shrink-0 cursor-pointer pointer-coarse:-m-3 pointer-coarse:p-3"><input type="checkbox" aria-label="Tout sélectionner" className="size-4 accent-[var(--primary)] pointer-coarse:size-5" checked={allSelected} onChange={() => setSelected(allSelected ? new Set() : new Set(rows.map(({ p }) => p.id)))} /></label>
-              <span className="flex-1">
+              <span className="min-w-[min(100%,12rem)] flex-1">
                 {rows.length} fiche{rows.length > 1 ? 's' : ''}
                 {totals.n > 0 && <> · {totals.n} pièce{totals.n > 1 ? 's' : ''} en stock</>}
                 {totals.mg > 0 && <> · <span className="font-mono">{formatGrams(totals.mg)}</span></>}

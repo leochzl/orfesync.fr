@@ -2,6 +2,15 @@ import { norm } from './normalize';
 import type { EnumOption } from './types';
 
 // ------------------------------------------------------------------ valeurs d'énumération
+/** Options de l'atelier + options fournies : une valeur commune prend le nom de l'atelier et garde les synonymes fournis. */
+export function mergeOptions(own: EnumOption[] | undefined, base: EnumOption[]): EnumOption[] {
+  if (!own?.length) return base;
+  const byValue = new Map(base.map((o) => [o.value, o]));
+  const mine = own.map((o) => { const b = byValue.get(o.value); return b ? { ...o, synonyms: [b.label, ...(b.synonyms ?? []), ...(o.synonyms ?? [])] } : o; });
+  const seen = new Set(own.map((o) => o.value));
+  return [...mine, ...base.filter((o) => !seen.has(o.value))];
+}
+
 export function matchOption(raw: unknown, options: EnumOption[]): string | undefined {
   const n = norm(raw);
   if (!n) return undefined;

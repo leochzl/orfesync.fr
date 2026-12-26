@@ -13,7 +13,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 export const REVEAL = 'cap:reveal';
 export const isHolding = () => typeof document !== 'undefined' && document.documentElement.classList.contains('cap-out');
 
-const MIN_HOLD = 160; // durée minimale du voile (le monogramme a juste le temps d'apparaître)
+const MIN_HOLD = 400; // durée minimale du voile : le fondu de sortie (0,36 s, theme.css) va à son terme
 const MARK_OUT = 90; // effacement du monogramme avant le retour du contenu
 const SAFETY = 9000; // navigation bloquée : on rend la main
 

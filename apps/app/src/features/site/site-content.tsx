@@ -62,7 +62,7 @@ export function SiteContentForm({ site }: { site: MySite }) {
       <ImportCard onApply={(c) => setD(c)} current={d} />
 
       {/* Sommaire : le formulaire est long, on saute à la section voulue */}
-      <nav aria-label="Sections" className="sticky -top-5 z-20 -mx-4 flex gap-1.5 overflow-x-auto border-b bg-background px-4 py-2 sm:-top-6 md:-mx-6 md:px-6 lg:-top-8 lg:-mx-8 lg:px-8">
+      <nav aria-label="Sections" className="sticky -top-5 z-20 -mx-3 sm:-mx-4 flex gap-1.5 overflow-x-auto border-b bg-background px-3 sm:px-4 py-2 sm:-top-6 md:-mx-6 md:px-6 lg:-top-8 lg:-mx-8 lg:px-8">
         {SECTIONS.map(([id, l]) => (
           <a key={id} href={`#${id}`} className="shrink-0 border px-2.5 py-1 text-[12.5px] text-muted-foreground hover:border-foreground/30 hover:text-foreground pointer-coarse:py-2">{l}</a>
         ))}
@@ -181,7 +181,7 @@ export function SiteContentForm({ site }: { site: MySite }) {
         </CardBody>
       </Card>
 
-      <div className="sticky bottom-0 z-10 -mx-4 flex items-center justify-end gap-3 border-t bg-surface/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur md:-mx-6 md:px-6 lg:-mx-8 lg:px-8">
+      <div className="sticky bottom-0 z-10 -mx-3 sm:-mx-4 flex items-center justify-end gap-3 border-t bg-surface/95 px-3 sm:px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur md:-mx-6 md:px-6 lg:-mx-8 lg:px-8">
         <span className="mr-auto text-[12.5px] text-muted-foreground">{dirty ? 'Modifications non enregistrées' : 'Tout est enregistré'}</span>
         {dirty && <Button type="button" variant="ghost" onClick={() => setD(clone(site.content))}>Annuler</Button>}
         <Button type="submit" disabled={!dirty || !!busy}>{busy ? <Loader2 className="animate-spin" /> : <Save />} Enregistrer</Button>

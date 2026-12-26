@@ -1,32 +1,33 @@
 /**
- * Offres « site » d'OrfèSync (docs/16_SITE_CONNECTE.md §8). L'abonnement comprend l'app OrfèSync (9 €/mois seule).
- * Une seule source : page /site-internet, page /tarifs, encart de l'accueil, formulaire de devis.
- * Prix proposés le 2026-12-15, à confirmer par Léo.
+ * Offres « site » d'OrfèSync (docs/16_SITE_CONNECTE.md §8). Une seule source : page /site-internet, page /tarifs,
+ * encart de l'accueil, formulaire de devis.
+ * Prix fixés par Léo le 2026-12-21 : la synchro API Shopify / Squarespace (ou l'export) est comprise dans l'app à 9 €/mois ;
+ * le site & boutique OrfèSync est à 19 €/mois, app comprise.
  */
 export const SITE_OFFERS = [
   {
     id: 'connectee',
     name: 'Boutique connectée',
-    pitch: 'Vous gardez votre boutique Shopify ou Squarespace : nous la relions à OrfèSync.',
-    month: 19,
-    year: 190,
-    setup: 'Mise en place : 290 €, une fois',
+    pitch: 'Vous gardez votre boutique Shopify ou Squarespace : elle se relie à OrfèSync, sans supplément.',
+    month: 9,
+    year: 90,
+    setup: 'Compris dans l’abonnement OrfèSync',
     features: [
-      'L’app OrfèSync complète comprise',
+      'L’abonnement OrfèSync habituel, rien de plus',
       'Synchronisation automatique par API avec Shopify ou Squarespace',
       'Produits, photos, prix et stock envoyés depuis l’app',
       'Commandes, clientes et recettes reçues dans l’app',
       'Livre de police rempli à chaque vente en ligne',
       'Paiement et envois gérés par votre plateforme',
     ],
-    note: 'Squarespace : offre Commerce Advanced nécessaire.',
+    note: 'Squarespace : offre Commerce Advanced nécessaire pour l’API. Sinon, travaillez par export : fichiers produits et commandes, dans les deux sens.',
   },
   {
     id: 'site',
     name: 'Site & boutique OrfèSync',
     pitch: 'Un site sur mesure à votre image, avec une boutique simple, hébergé et tenu par nous.',
-    month: 39,
-    year: 390,
+    month: 19,
+    year: 190,
     setup: 'Création sur mesure : à partir de 1 490 €',
     features: [
       'L’app OrfèSync complète comprise',
@@ -41,5 +42,6 @@ export const SITE_OFFERS = [
   },
 ] as const;
 export type SiteOfferId = (typeof SITE_OFFERS)[number]['id'];
-export const SITE_FROM = Math.min(...SITE_OFFERS.map((o) => o.month));
+/** Prix d'appel de l'offre site (encart d'accueil) : le site & boutique OrfèSync. */
+export const SITE_FROM = SITE_OFFERS.find((o) => o.id === 'site')!.month;
 export const SOBO_URL = 'https://soboweb.agency';

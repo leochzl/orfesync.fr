@@ -104,6 +104,10 @@ Un achat validé ne se modifie pas. Ouvrez-le et touchez **Annuler l’achat** :
 3. **Créer le modèle** : sa fiche s’ouvre.
 4. Dans **Le modèle**, ajoutez des **Photos**, une **Description** et le **Temps par pièce (min)**. **Enregistrer**.
 
+## Ranger par catégorie et collection
+
+**Modèles › Catégories & collections** : ajoutez, renommez, ordonnez, désactivez ou supprimez vos catégories (bague, collier…) et vos collections (saisons, séries). Supprimer un rangement ne supprime jamais ses modèles. Avec votre site OrfèSync, cette liste fait aussi le menu de la boutique : pensez à **Publier sur le site** après un changement.
+
 ## Décrire la nomenclature
 
 **Nomenclature** liste la matière et les fournitures pour UNE pièce : 4 g d’argent 925 en fil, un fermoir, un anneau… **Ajouter une matière**, puis **Enregistrer la nomenclature**. Elle sert au prix calculé et aux quantités proposées dans un lot ; la matière réelle se pèse au lot.

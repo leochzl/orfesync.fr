@@ -205,7 +205,7 @@ export function useContactForm() {
       const r = await fetch('/api/contact', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ name: fd.get('name'), email: fd.get('email'), message: fd.get('message'), website: fd.get('website') }),
+        body: JSON.stringify({ name: fd.get('name'), email: fd.get('email'), message: fd.get('message'), website: fd.get('website'), product: fd.get('product'), variant: fd.get('variant') }),
       });
       const data = (await r.json().catch(() => ({}))) as { ok?: boolean; error?: string };
       if (r.ok && data.ok) {

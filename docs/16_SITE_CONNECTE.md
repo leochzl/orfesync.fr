@@ -75,14 +75,14 @@ Champs : prénom*, nom, e-mail*, téléphone, nom de l'atelier*, site actuel, pl
 - **Boutiques existantes** : connecteurs par plateforme (API Squarespace Commerce, Shopify Admin, WooCommerce REST, Wix, Etsy) à vérifier une à une (formules requises, limites) ; l'échange par fichiers reste le repli.
 - **Décidé** : hébergement Cloudflare Workers, abonnement obligatoire, domaine au client, paiement Stripe ou au choix. **Reste** : prix de maintenance, qui signe les devis (OrfèSync ou Sobo). **Engagement** : l'éditeur « Mon site » et la synchro API doivent être livrés avec le premier site vendu (la page les présente comme inclus). Squarespace : API Commerce uniquement sur l'offre Commerce Advanced.
 
-## 8. Offres et prix (proposés le 2026-12-15, à confirmer par Léo)
+## 8. Offres et prix (fixés par Léo le 2026-12-21)
 
-Le site fait partie de l'offre OrfèSync : chaque abonnement **comprend l'app** (seule : 9 €/mois). Source unique : `apps/web/src/site-offers.ts` (page `/site-internet` section `#offres`, page `/tarifs`, encart d'accueil, formulaire).
+Le site fait partie de l'offre OrfèSync : chaque abonnement **comprend l'app** (seule : 9 €/mois). **La synchro API avec une boutique existante est comprise dans les 9 €** ; à défaut, l'atelier travaille par export (fichiers). Source unique : `apps/web/src/site-offers.ts` (page `/site-internet` section `#offres`, page `/tarifs`, encart d'accueil, formulaire).
 
 | Offre | Mensuel | Annuel | Départ | Contenu |
 |---|---|---|---|---|
-| Boutique connectée | 19 € | 190 € | mise en place 290 € | app + synchro API Shopify / Squarespace (Commerce Advanced) : produits, photos, prix, stock → boutique ; commandes, clientes, recettes, livre de police → app. Paiement et envois gérés par la plateforme. |
-| Site & boutique OrfèSync | 39 € | 390 € | création dès 1 490 € | app + site sur mesure conçu par Sobo, hébergé (Cloudflare Workers) et maintenu ; mini-boutique : panier, paiement Stripe (ou prestataire choisi), frais de port par zone, commandes à préparer / expédiées avec numéro de suivi envoyé à la cliente, clientes et stock synchronisés ; écran « Mon site ». Domaine au nom du client. |
+| Boutique connectée | 9 € (= l'app) | 90 € | aucun | app + synchro API Shopify / Squarespace (Commerce Advanced) : produits, photos, prix, stock → boutique ; commandes, clientes, recettes, livre de police → app. Paiement et envois gérés par la plateforme. Repli : export / import de fichiers. |
+| Site & boutique OrfèSync | 19 € | 190 € | création dès 1 490 € | app + site sur mesure conçu par Sobo, hébergé (Cloudflare Workers) et maintenu ; mini-boutique : panier, paiement Stripe (ou prestataire choisi), frais de port par zone, commandes à préparer / expédiées avec numéro de suivi envoyé à la cliente, clientes et stock synchronisés ; écran « Mon site ». Domaine au nom du client. |
 
 À construire avant la première vente : synchro API Shopify / Squarespace, mini-boutique (panier, Stripe, frais de port, suivi d'envoi), écran « Mon site ». Formulaire : le choix « budget » est remplacé par « offre qui vous intéresse ».
 

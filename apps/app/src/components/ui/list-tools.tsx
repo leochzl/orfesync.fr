@@ -6,7 +6,7 @@
  */
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, ArrowUpDown } from 'lucide-react';
+import { ArrowLeft, ArrowUpDown, SlidersHorizontal } from 'lucide-react';
 import { Select } from './input';
 import { rememberedListHref } from '@/lib/url-state';
 import { cn } from '@/lib/utils';
@@ -37,4 +37,27 @@ export function SortSelect<T extends string>({ value, onChange, options }: { val
 /** Pied de liste : nombre de résultats et totaux utiles de la vue filtrée. */
 export function ListFooter({ children }: { children: React.ReactNode }) {
   return <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t bg-muted/30 px-4 py-2.5 text-[12.5px] text-muted-foreground">{children}</div>;
+}
+
+/**
+ * Téléphone : bouton « Filtres » à côté de la recherche ; les sélecteurs (catégorie, emplacement, tri…) ne prennent
+ * de la place qu'une fois ouverts (docs/13_ERGONOMIE.md §10). iPad et ordinateur : bouton masqué, filtres toujours là.
+ *   const f = usePhoneFilters(nbActifs);
+ *   <FiltersButton {...f} />   …   <div className={cn('…', f.hiddenClass)}>sélecteurs</div>
+ */
+export function usePhoneFilters(active: number) {
+  const [open, setOpen] = useState(active > 0);
+  // Un filtre posé ailleurs (lien, retour à la liste) : on montre les sélecteurs
+  useEffect(() => { if (active > 0) setOpen(true); }, [active]);
+  return { open, active, toggle: () => setOpen((o) => !o), hiddenClass: open ? '' : 'max-sm:hidden' };
+}
+
+export function FiltersButton({ open, active, toggle }: { open: boolean; active: number; toggle: () => void }) {
+  return (
+    <button type="button" onClick={toggle} aria-expanded={open} aria-label={active ? `Filtres (${active} actif${active > 1 ? 's' : ''})` : 'Filtres'}
+      className={cn('relative grid size-11 shrink-0 place-items-center border bg-surface text-muted-foreground sm:hidden', (open || active > 0) && 'border-primary bg-primary-soft text-primary-strong')}>
+      <SlidersHorizontal className="size-4.5" />
+      {active > 0 && <span className="absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full bg-primary text-[11px] font-medium text-primary-foreground">{active}</span>}
+    </button>
+  );
 }

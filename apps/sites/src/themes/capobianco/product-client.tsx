@@ -1,67 +1,17 @@
 'use client';
-/** Fiche produit : galerie (défilement tactile, vignettes) et choix déclinaison / quantité / ajout au panier. */
+/** Fiche produit : choix déclinaison / quantité / ajout au panier (la galerie est dans gallery.tsx). */
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import type { SiteImage } from '@orfesync/site-kit';
-import { useCart } from '@/core/cart';
-import { SiteImg } from '@/core/components';
+import { useCart, useContactForm } from '@/core/cart';
 import type { VariantView } from '@/core/views';
 
-export function Gallery({ images, name }: { images: SiteImage[]; name: string }) {
-  const track = useRef<HTMLDivElement>(null);
-  const [current, setCurrent] = useState(0);
-
-  useEffect(() => {
-    const el = track.current;
-    if (!el) return;
-    const onScroll = () => setCurrent(Math.round(el.scrollLeft / Math.max(1, el.clientWidth)));
-    el.addEventListener('scroll', onScroll, { passive: true });
-    return () => el.removeEventListener('scroll', onScroll);
-  }, []);
-
-  const go = (i: number) => {
-    const el = track.current;
-    if (!el) return;
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    el.scrollTo({ left: i * el.clientWidth, behavior: reduce ? 'auto' : 'smooth' });
-  };
-
-  if (!images.length) return <div className="cap-gallery-main cap-tile__placeholder" aria-hidden="true" />;
-  return (
-    <div className="cap-pgallery">
-      <div ref={track} className="cap-pgallery__track" tabIndex={0} aria-label={`Photos de ${name}`} role="region">
-        {images.map((img, i) => (
-          <figure key={img.url} className="cap-pgallery__slide" aria-label={`Photo ${i + 1} sur ${images.length}`}>
-            <SiteImg image={img} ratio="4/5" eager={i === 0} alt={img.alt ?? (i === 0 ? name : `${name}, photo ${i + 1}`)} sizes="(min-width: 900px) 55vw, 100vw" />
-          </figure>
-        ))}
-      </div>
-      {images.length > 1 && (
-        <>
-          <div className="cap-pgallery__dots" aria-hidden="true">
-            {images.map((_, i) => <span key={i} className={i === current ? 'is-on' : ''} />)}
-          </div>
-          <ul className="cap-pgallery__thumbs">
-            {images.map((img, i) => (
-              <li key={img.url}>
-                <button type="button" onClick={() => go(i)} aria-label={`Voir la photo ${i + 1}`} aria-current={i === current ? 'true' : undefined} className="cap-pgallery__thumb">
-                  <SiteImg image={img} ratio="1/1" sizes="80px" alt="" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-    </div>
-  );
-}
-
-export function BuyBox({ variants, purchasable, archived }: { variants: VariantView[]; purchasable: boolean; archived: boolean }) {
+export function BuyBox({ product, variants, purchasable, archived }: { product: { slug: string; name: string }; variants: VariantView[]; purchasable: boolean; archived: boolean }) {
   const { add, lines } = useCart();
   const firstAvailable = variants.find((v) => v.available > 0) ?? variants[0];
   const [variantId, setVariantId] = useState(firstAvailable?.id ?? '');
   const [qty, setQty] = useState(1);
   const [added, setAdded] = useState(false);
+  const [asking, setAsking] = useState(false);
   const variant = variants.find((v) => v.id === variantId) ?? firstAvailable;
   const inCart = lines.find((l) => l.variantId === variant?.id)?.qty ?? 0;
   const max = Math.max(0, (variant?.available ?? 0) - inCart);
@@ -75,6 +25,7 @@ export function BuyBox({ variants, purchasable, archived }: { variants: VariantV
   if (!variant) return null;
 
   return (
+    <>
     <form
       className="cap-buy"
       onSubmit={(e) => {
@@ -117,8 +68,78 @@ export function BuyBox({ variants, purchasable, archived }: { variants: VariantV
           </p>
         </>
       ) : (
-        <p className="cap-buy__soldout">Épuisé{multi ? ' dans ce choix' : ''}. <Link href="/contact">Écrire à l’atelier</Link> pour une prochaine fabrication.</p>
+        <div className="cap-buy__soldout">
+          <p>Épuisé{multi ? ' dans ce choix' : ''}. L’atelier peut la fabriquer à nouveau pour vous.</p>
+          <button type="button" className="cap-btn cap-btn--block" onClick={() => setAsking(true)}>Demander une fabrication</button>
+        </div>
       )}
     </form>
+    <MakeRequest open={asking} onClose={() => setAsking(false)} product={product} variant={multi ? variant : undefined} />
+    </>
+  );
+}
+
+/** Fenêtre « Demander une fabrication » : e-mail à l'atelier via /api/contact (produit et déclinaison retrouvés côté serveur). */
+function MakeRequest({ open, onClose, product, variant }: { open: boolean; onClose: () => void; product: { slug: string; name: string }; variant?: VariantView }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const { state, error, submit } = useContactForm();
+  const piece = `${product.name}${variant ? ` (${variant.size ?? variant.label})` : ''}`;
+
+  useEffect(() => {
+    const d = ref.current;
+    if (!d) return;
+    if (open && !d.open) d.showModal();
+    if (!open && d.open) d.close();
+  }, [open]);
+
+  return (
+    <dialog
+      ref={ref}
+      className="cap-modal"
+      aria-labelledby="mr-title"
+      onClose={onClose}
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+    >
+      <div className="cap-modal__panel">
+        <div className="cap-modal__head">
+          <h2 id="mr-title" className="cap-modal__title">Demander une fabrication</h2>
+          <button type="button" className="cap-drawer__close" onClick={onClose} aria-label="Fermer">
+            <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.2"><path d="M5 5l14 14M19 5L5 19" /></svg>
+          </button>
+        </div>
+        {state === 'sent' ? (
+          <div className="cap-form__done" role="status">
+            <p className="cap-h3">Demande envoyée.</p>
+            <p>Merci ! L’atelier vous répond par e-mail pour vous dire si et quand {product.name} peut être refaite.</p>
+            <button type="button" className="cap-btn" onClick={onClose}>Fermer</button>
+          </div>
+        ) : (
+          <form className="cap-form" onSubmit={(e) => { e.preventDefault(); void submit(e.currentTarget); }}>
+            <p className="cap-modal__piece">{piece}</p>
+            <input type="hidden" name="product" value={product.slug} />
+            <input type="hidden" name="variant" value={variant?.id ?? ''} />
+            <div className="cap-field">
+              <label htmlFor="mr-name">Nom</label>
+              <input id="mr-name" name="name" type="text" autoComplete="name" required maxLength={120} />
+            </div>
+            <div className="cap-field">
+              <label htmlFor="mr-email">E-mail</label>
+              <input id="mr-email" name="email" type="email" autoComplete="email" inputMode="email" required maxLength={200} />
+            </div>
+            <div className="cap-field">
+              <label htmlFor="mr-message">Message</label>
+              <textarea id="mr-message" name="message" rows={4} required maxLength={5000} defaultValue={`Bonjour, j’aimerais savoir s’il est possible de fabriquer à nouveau ${piece}, et dans quel délai.`} />
+            </div>
+            <div className="cap-hp" aria-hidden="true">
+              <label htmlFor="mr-website">Site web</label>
+              <input id="mr-website" name="website" type="text" tabIndex={-1} autoComplete="off" />
+            </div>
+            {error && <p className="cap-form__error" role="alert">{error}</p>}
+            <button type="submit" className="cap-btn cap-btn--block" disabled={state === 'sending'}>{state === 'sending' ? 'Envoi…' : 'Envoyer la demande'}</button>
+            <p className="cap-form__legal">Votre demande est transmise par e-mail à l’atelier, sans engagement ; elle n’est pas conservée par le site.</p>
+          </form>
+        )}
+      </div>
+    </dialog>
   );
 }

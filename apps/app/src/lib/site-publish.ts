@@ -5,6 +5,7 @@
  */
 import type { LocalStore } from '@orfesync/db-local';
 import { buildSiteCatalog, siteModels } from '@/lib/domain/site-catalog';
+import { groupsOf } from '@/lib/domain/catalog-groups';
 import { eshopPhotoIds, publicPhotoUrl } from '@/lib/eshop-photos';
 import { siteApi } from '@/lib/site-api';
 
@@ -12,6 +13,7 @@ export interface PublishResult { products: number; photos: number; photosFailed:
 
 export async function publishSiteCatalog(store: LocalStore, onProgress?: (done: number, total: number) => void): Promise<PublishResult> {
   const jobs = siteModels(store).flatMap((m) => eshopPhotoIds(store, m.id).map((blobId, i) => ({ modelId: m.id, blobId, i })));
+  for (const c of groupsOf(store, 'collection')) if (c.rec && c.photoBlobId && !c.hidden) jobs.push({ modelId: c.rec.id, blobId: c.photoBlobId, i: 0 });
   const got = new Map<string, (string | null)[]>();
   let next = 0;
   let done = 0;

@@ -114,7 +114,7 @@ export default function Welcome() {
       {step === 0 && (
         <div className="flex flex-wrap items-center gap-3 border border-dashed px-4 py-3 text-[13.5px]">
           <FlaskConical className="size-4 shrink-0 text-lav-600" />
-          <p className="min-w-0 flex-1">Envie de voir d’abord à quoi ça ressemble ? Ouvrez un atelier fictif déjà rempli, séparé de vos vraies données.</p>
+          <p className="min-w-[min(100%,16rem)] flex-1">Envie de voir d’abord à quoi ça ressemble ? Ouvrez un atelier fictif déjà rempli, séparé de vos vraies données.</p>
           <Button size="sm" variant="outline" onClick={enterDemo}>Découvrir avec un atelier d’exemple</Button>
         </div>
       )}

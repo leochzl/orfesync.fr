@@ -52,6 +52,7 @@ const PAGES: [string, string, typeof Users][] = [
   ['Fontes', '/fontes', Flame],
   ['Fabrication', '/fabrication', Hammer],
   ['Modèles', '/modeles', Shapes],
+  ['Catégories & collections (rangement des modèles, menu du site)', '/modeles/categories', Shapes],
   ['Pièces & stock', '/pieces', Package],
   ['Scanner', '/scanner', ScanLine],
   ['Sur mesure (commandes clientes)', '/commandes', ClipboardList],

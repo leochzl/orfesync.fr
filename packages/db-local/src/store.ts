@@ -11,7 +11,8 @@ class OrfeDexie extends Dexie {
     super(name);
     const stores: Record<string, string> = { _meta: 'key' };
     for (const t of TABLE_NAMES) stores[t] = ['id', 'hlc', TABLES[t].indexes].filter(Boolean).join(', ');
-    this.version(1).stores(stores);
+    // 2 : table `catalogGroups` (catégories et collections). À augmenter à chaque table ou index ajouté.
+    this.version(2).stores(stores);
   }
 }
 

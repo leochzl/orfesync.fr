@@ -4,7 +4,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Sun, Gem, ShoppingBag, Flame, Hammer, Shapes, Package, ClipboardList, Users, Store, Tent, Receipt, BookLock, Wallet, Globe,
-  Settings, Search, Plus, ChevronsLeft, ChevronsRight, ChevronDown, ScanLine, LifeBuoy, LogOut, FilePlus2, PackagePlus, ShoppingCart, Truck, PanelsTopLeft, ShoppingBasket, Images, Banknote } from 'lucide-react';
+  Settings, Search, Plus, ChevronsLeft, ChevronsRight, ChevronDown, ScanLine, Camera, LifeBuoy, LogOut, FilePlus2, PackagePlus, ShoppingCart, Truck, PanelsTopLeft, ShoppingBasket, Images, Banknote } from 'lucide-react';
 import { useData } from '@/lib/data';
 import { useAccount, trialDaysLeft, isReadOnly } from '@/lib/account';
 import { useWorkshop, useTable } from '@/lib/hooks';
@@ -67,30 +67,36 @@ function useDrawerDrag(open: boolean, setOpen: (o: boolean) => void) {
     s.moved = true;
     setProgress(Math.max(0, Math.min(1, s.from + dx / s.w)));
   };
-  const end = (tap: boolean) => {
+  // Un glisser qui vient de finir : le « click » qui le suit ne doit pas rebasculer le tiroir.
+  const dragged = useRef(false);
+  const end = () => {
     const s = start.current;
     const p = progressRef.current;
     start.current = null;
     setProgress(null);
-    if (s?.moved && p !== null) setOpen(s.from === 0 ? p > 0.3 : p > 0.7);
-    else if (tap && s) setOpen(!open);
+    if (s?.moved && p !== null) {
+      dragged.current = true;
+      setTimeout(() => { dragged.current = false; }, 400);
+      setOpen(s.from === 0 ? p > 0.3 : p > 0.7);
+    }
   };
   return {
     progress,
     handlers: {
       onPointerDown,
       onPointerMove,
-      onPointerUp: () => end(true),
-      onPointerCancel: () => end(false),
-      // Clavier (Entrée, Espace) : pas d'événement pointeur
-      onClick: (e: React.MouseEvent) => { if (e.detail === 0) setOpen(!open); },
+      onPointerUp: end,
+      onPointerCancel: end,
+      // Toucher, clic, clavier : on ouvre au « click » et pas au lever du doigt. Sinon, au toucher, le tiroir
+      // s'ouvre au `pointerup` et le `click` qui suit tombe sur le voile qui vient d'apparaître et le referme.
+      onClick: () => { if (dragged.current) { dragged.current = false; return; } setOpen(!open); },
     },
     /** Pour le tiroir ouvert : glisser vers la gauche ferme, un toucher ne fait rien (les liens restent cliquables). */
     panelHandlers: {
       onPointerDown,
       onPointerMove,
-      onPointerUp: () => end(false),
-      onPointerCancel: () => end(false),
+      onPointerUp: end,
+      onPointerCancel: end,
     },
   };
 }
@@ -252,12 +258,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   /** `rail` : rail d'icônes du téléphone (poignée en haut) ; `drawer` : menu complet du téléphone (tiroir). */
   const renderSidebar = (collapsed: boolean, drawer = false, rail = false) => (
-    <aside className={cn('flex h-full flex-col gap-2 bg-background p-3', collapsed ? 'w-[68px]' : 'w-[240px]', rail && 'w-14 px-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:w-16 md:px-2', drawer && 'w-[min(300px,85vw)] pb-[max(0.75rem,env(safe-area-inset-bottom))]')}>
+    <aside className={cn('flex h-full flex-col gap-2 bg-background p-3', collapsed ? 'w-[68px]' : 'w-[240px]', rail && 'w-12 px-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:w-16 md:px-2', drawer && 'w-[min(300px,85vw)] pb-[max(0.75rem,env(safe-area-inset-bottom))]')}>
       {rail ? (
         // Poignée : tirer vers la droite (ou toucher) ouvre le menu avec les libellés
         <button type="button" {...drag.handlers} aria-label="Ouvrir le menu" aria-expanded={mobileOpen} data-tour="menu-mobile"
-          className="-mx-1.5 -mt-3 mb-1 flex h-14 shrink-0 touch-none sm:h-16 md:-mx-2 select-none items-center justify-center gap-0.5 border-b text-lav-600 active:bg-lav-50 [-webkit-touch-callout:none]">
-          <LogoMark className="size-7" />
+          className="-mx-1 -mt-3 mb-1 flex h-14 shrink-0 touch-none sm:h-16 md:-mx-2 select-none items-center justify-center gap-0.5 border-b text-lav-600 active:bg-lav-50 [-webkit-touch-callout:none]">
+          <LogoMark className="size-6" />
           <ChevronsRight className="-mr-1 size-3.5 text-muted-foreground" />
         </button>
       ) : (
@@ -372,7 +378,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     // Hauteur = écran, la page défile dans <main> : l'en-tête et la barre latérale ne bougent jamais (iOS : pas de rebond
     // du body, pas d'en-tête emporté par un tableau trop large). À l'impression, on revient au flux normal.
-    <div className="flex h-dvh overflow-hidden bg-background pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] [--rail:calc(3.5rem+env(safe-area-inset-left))] md:[--rail:calc(4rem+env(safe-area-inset-left))] lg:[--rail:0px] print:block print:h-auto print:overflow-visible">
+    <div className="flex h-dvh overflow-hidden bg-background pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] [--rail:calc(3rem+env(safe-area-inset-left))] md:[--rail:calc(4rem+env(safe-area-inset-left))] lg:[--rail:0px] print:block print:h-auto print:overflow-visible">
       <SupportPoller />
       <ContactDialog />
       <div className="flex min-h-0 min-w-0 flex-1 print:block">
@@ -387,7 +393,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           return (
             <div className={cn('no-print fixed inset-0 z-40 lg:hidden', !shown && 'pointer-events-none')} inert={!mobileOpen && drag.progress === null}>
               <div className="absolute inset-0 bg-black/30" style={{ opacity: p, transition }} onClick={() => setMobileOpen(false)} />
-              <div {...drag.panelHandlers} className={cn('absolute inset-y-0 left-0 touch-pan-y border-r pl-[env(safe-area-inset-left)] bg-background', p > 0 ? 'shadow-pop' : 'shadow-none')}
+              <div {...drag.panelHandlers} className={cn('absolute inset-y-0 left-0 touch-pan-y border-r [&_*]:touch-pan-y pl-[env(safe-area-inset-left)] bg-background', p > 0 ? 'shadow-pop' : 'shadow-none')}
                 style={{ transform: `translateX(${(p - 1) * 100}%)`, transition }}>
                 {renderSidebar(false, true)}
               </div>
@@ -409,6 +415,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   </Button>
                 </MenuTrigger>
                 <MenuContent>
+                  {/* Geste le plus fréquent au téléphone : photographier un nouveau bijou */}
+                  <MenuItem onSelect={() => router.push('/modeles?nouveau=1')}>
+                    <Camera /> Modèle (photos d’abord)
+                  </MenuItem>
+                  <MenuSeparator />
                   <MenuItem onSelect={() => router.push('/achats/nouveau?type=fournisseur')}>
                     <ShoppingBag /> Achat de matière
                   </MenuItem>
@@ -444,7 +455,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </Button>
             </div>
           </header>
-          <main id="app-main" ref={mainRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] [scrollbar-gutter:stable] sm:pt-6 md:px-6 lg:px-8 lg:py-8 print:overflow-visible"><DemoBanner /><AnnouncementBar />{!demo && <BackupBanner />}{children}</main>
+          <main id="app-main" ref={mainRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pt-5 sm:px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] [scrollbar-gutter:stable] sm:pt-6 md:px-6 lg:px-8 lg:py-8 print:overflow-visible"><DemoBanner /><AnnouncementBar />{!demo && <BackupBanner />}{children}</main>
         </div>
       </div>
 

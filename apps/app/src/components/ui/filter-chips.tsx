@@ -3,6 +3,7 @@
  * Filtres en pastilles (angles droits), un seul style dans toute l'app (docs/13_ERGONOMIE.md) :
  *   <FilterChips value={f} onChange={setF} options={[{ value: 'all', label: 'Toutes', count: 12 }, …]} />
  * Téléphone : une ligne pleine largeur qui défile (jamais coincée à côté d'un sélecteur), cibles de 44 px au doigt, `aria-pressed`.
+ * Téléphone, `contain: inline-size` : la ligne ne pousse jamais la largeur de son parent (grille, carte), elle défile dans la place donnée.
  * `tone: 'danger'` colore le compteur (ex. en retard), `'primary'` le met en pastille pleine (étape à traiter).
  * `count: 0` reste affiché, `count: undefined` le masque. Filtre qu'on peut désactiver : `value=""` et basculer côté appelant.
  */
@@ -26,7 +27,7 @@ export function FilterChips<T extends string>({ value, onChange, options, classN
   label?: string;
 }) {
   return (
-    <div role="group" aria-label={label} className={cn('flex w-full min-w-0 gap-2 overflow-x-auto overscroll-x-contain pb-1 [scrollbar-width:none] sm:w-auto sm:pb-0 sm:pointer-fine:flex-wrap sm:pointer-fine:overflow-visible', className)}>
+    <div role="group" aria-label={label} className={cn('flex w-full min-w-0 gap-2 overflow-x-auto max-sm:[contain:inline-size] overscroll-x-contain pb-1 [scrollbar-width:none] sm:w-auto sm:pb-0 sm:pointer-fine:flex-wrap sm:pointer-fine:overflow-visible', className)}>
       {options.map((o) => {
         const on = o.value === value;
         return (

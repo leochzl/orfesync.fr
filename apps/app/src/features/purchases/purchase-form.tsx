@@ -1,7 +1,7 @@
 'use client';
 import { useMemo, useState, useEffect, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { AlertTriangle, Plus, Trash2 } from 'lucide-react';
+import { AlertTriangle, ChevronDown, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { buyBackPriceCents, finenessLabel, formatGrams, isPrecious, METAL_LABEL, type Fineness, type Metal, type Mg } from '@orfesync/metals';
 import { checkIndividualPurchase, paramsAt } from '@orfesync/registry';
@@ -16,6 +16,7 @@ import { DateInput, Field, Input, NativeSelect, Select, Textarea } from '@/compo
 import { Dialog, DialogContent, DialogFooter } from '@/components/ui/overlay';
 import { FinenessSelect, MetalSelect, MoneyInput, WeightInput } from '@/components/metal';
 import { PhotoPicker } from '@/components/photo-picker';
+import { FilterChips } from '@/components/ui/filter-chips';
 import { SignaturePad } from '@/components/signature-pad';
 import { MaterialDialog } from '@/features/materials/material-dialog';
 import { formatQty } from '@/features/materials/labels';
@@ -61,6 +62,8 @@ export function PurchaseForm({ kind }: { kind: PurchaseKind }) {
   const [date, setDate] = useState(today());
   const [preview, setPreview] = useState(false);
   const [newMaterialFor, setNewMaterialFor] = useState<number | null>(null);
+  const [editCp, setEditCp] = useState(false);
+  const [showContact, setShowContact] = useState(false);
 
   const isIndividual = kind === 'individual';
   const isSupplier = kind === 'supplier';
@@ -149,6 +152,10 @@ export function PurchaseForm({ kind }: { kind: PurchaseKind }) {
     }
   };
 
+  // Vendeur connu mais fiche incomplète (photo de pièce, adresse) : on ouvre le formulaire, le livre de police l'exige.
+  const cpIncomplete = isIndividual && (!cp.idPhotoBlobId || !cp.idDocument?.number?.trim() || !cp.address?.line1?.trim() || !cp.address?.city?.trim());
+  const hasContact = !!(cp.address?.line1 || cp.address?.city || cp.email || cp.phone);
+
   const metalMaterials = materials.filter((m) => !m.archived);
 
   return (
@@ -157,37 +164,64 @@ export function PurchaseForm({ kind }: { kind: PurchaseKind }) {
       <Card>
         <CardHeader title={isSupplier ? 'Fournisseur' : isClient ? 'Cliente' : 'Vendeur'} description={isIndividual ? 'Identité complète : elle figure au livre de police.' : undefined} />
         <CardBody className="space-y-3">
-          <Select value={cpId} onValueChange={pickCp} options={cpOptions} placeholder="Rechercher…" searchable />
-          <div className="grid gap-3 sm:grid-cols-2">
-            {!isSupplier && <Field label="Prénom"><Input value={cp.firstName ?? ''} onChange={(e) => setCp({ ...cp, firstName: e.target.value })} autoComplete="off" /></Field>}
-            <Field label={isSupplier ? 'Raison sociale' : 'Nom'} className={isSupplier ? 'sm:col-span-2' : ''}><Input value={cp.name} onChange={(e) => setCp({ ...cp, name: e.target.value })} autoComplete="off" /></Field>
-            <Field label="Adresse" className="sm:col-span-2"><Input value={cp.address?.line1 ?? ''} onChange={(e) => setCp({ ...cp, address: { ...cp.address, line1: e.target.value } })} autoComplete="off" /></Field>
-            <Field label="Code postal"><Input inputMode="numeric" value={cp.address?.postalCode ?? ''} onChange={(e) => setCp({ ...cp, address: { ...cp.address, postalCode: e.target.value } })} /></Field>
-            <Field label="Ville"><Input value={cp.address?.city ?? ''} onChange={(e) => setCp({ ...cp, address: { ...cp.address, city: e.target.value } })} /></Field>
-            {!isIndividual && <Field label="E-mail"><Input type="email" value={cp.email ?? ''} onChange={(e) => setCp({ ...cp, email: e.target.value || undefined })} /></Field>}
-            {!isIndividual && <Field label="Téléphone"><Input type="tel" value={cp.phone ?? ''} onChange={(e) => setCp({ ...cp, phone: e.target.value || undefined })} /></Field>}
-          </div>
-          {isIndividual && (
-            <div className="space-y-3 border-t pt-3">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="Pièce d’identité">
-                  <NativeSelect value={cp.idDocument?.type ?? 'cni'} onChange={(e) => setCp({ ...cp, idDocument: { number: '', ...cp.idDocument, type: e.target.value as NonNullable<Counterparty['idDocument']>['type'] } })}>
-                    {ID_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                  </NativeSelect>
-                </Field>
-                <Field label="Numéro"><Input className="font-mono" value={cp.idDocument?.number ?? ''} onChange={(e) => setCp({ ...cp, idDocument: { type: 'cni', ...cp.idDocument, number: e.target.value } })} autoComplete="off" /></Field>
-                <Field label="Délivrée par"><Input value={cp.idDocument?.issuedBy ?? ''} onChange={(e) => setCp({ ...cp, idDocument: { type: 'cni', number: '', ...cp.idDocument, issuedBy: e.target.value || undefined } })} placeholder="Préfecture…" /></Field>
-                <Field label="Le"><DateInput value={cp.idDocument?.issuedAt ?? ''} onValueChange={(v: string) => setCp({ ...cp, idDocument: { type: 'cni', number: '', ...cp.idDocument, issuedAt: v || undefined } })} /></Field>
+          <Select value={cpId} onValueChange={(v) => { pickCp(v); setEditCp(false); }} options={cpOptions} placeholder="Rechercher…" searchable />
+          {/* Contrepartie connue : une ligne de résumé, pas tout le formulaire (téléphone : on va droit aux lignes). */}
+          {cpId && !editCp && !cpIncomplete ? (
+            <div className="flex items-start gap-3 border bg-muted/40 px-3 py-2.5 text-[13.5px]">
+              <div className="min-w-0 flex-1">
+                <p className="font-medium">{[cp.firstName, cp.name].filter(Boolean).join(' ')}</p>
+                <p className="text-[12.5px] text-muted-foreground">{[cp.address?.line1, [cp.address?.postalCode, cp.address?.city].filter(Boolean).join(' '), isIndividual && cp.idDocument?.number && `pièce n° ${cp.idDocument.number}`].filter(Boolean).join(' · ') || 'Coordonnées non renseignées'}</p>
               </div>
-              <Field label="Photo de la pièce d’identité" hint="Gardée sur vos appareils et dans vos sauvegardes, jamais publiée.">
-                <PhotoPicker ids={cp.idPhotoBlobId ? [cp.idPhotoBlobId] : []} onChange={(ids) => setCp({ ...cp, idPhotoBlobId: ids[0] })} max={1} label="Pièce d’identité" />
-              </Field>
+              <Button size="sm" variant="ghost" onClick={() => setEditCp(true)}>Modifier</Button>
             </div>
+          ) : (
+            <>
+              {isIndividual && (
+                <Field label="Photo de la pièce d’identité" hint="Commencez par elle : vous recopiez ensuite nom, adresse et numéro. Gardée sur vos appareils et dans vos sauvegardes, jamais publiée.">
+                  <PhotoPicker ids={cp.idPhotoBlobId ? [cp.idPhotoBlobId] : []} onChange={(ids) => setCp({ ...cp, idPhotoBlobId: ids[0] })} max={1} label="Pièce d’identité" />
+                </Field>
+              )}
+              <div className="grid grid-cols-2 gap-3">
+                {!isSupplier && <Field label="Prénom"><Input value={cp.firstName ?? ''} onChange={(e) => setCp({ ...cp, firstName: e.target.value })} autoComplete="off" /></Field>}
+                <Field label={isSupplier ? 'Raison sociale' : 'Nom'} className={isSupplier ? 'col-span-2' : ''}><Input value={cp.name} onChange={(e) => setCp({ ...cp, name: e.target.value })} autoComplete="off" /></Field>
+              </div>
+              {/* Fournisseur, cliente : coordonnées facultatives, repliées au téléphone tant qu'elles sont vides. */}
+              {!isIndividual && !showContact && !hasContact ? (
+                <button type="button" className="flex items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground" onClick={() => setShowContact(true)}>
+                  <ChevronDown className="size-4" /> Adresse, e-mail, téléphone (facultatif)
+                </button>
+              ) : (
+                <div className="grid grid-cols-2 gap-3">
+                  <Field label="Adresse" className="col-span-2"><Input value={cp.address?.line1 ?? ''} onChange={(e) => setCp({ ...cp, address: { ...cp.address, line1: e.target.value } })} autoComplete="off" /></Field>
+                  <Field label="Code postal"><Input inputMode="numeric" value={cp.address?.postalCode ?? ''} onChange={(e) => setCp({ ...cp, address: { ...cp.address, postalCode: e.target.value } })} /></Field>
+                  <Field label="Ville"><Input value={cp.address?.city ?? ''} onChange={(e) => setCp({ ...cp, address: { ...cp.address, city: e.target.value } })} /></Field>
+                  {!isIndividual && <Field label="E-mail" className="col-span-2 sm:col-span-1"><Input type="email" value={cp.email ?? ''} onChange={(e) => setCp({ ...cp, email: e.target.value || undefined })} /></Field>}
+                  {!isIndividual && <Field label="Téléphone" className="col-span-2 sm:col-span-1"><Input type="tel" value={cp.phone ?? ''} onChange={(e) => setCp({ ...cp, phone: e.target.value || undefined })} /></Field>}
+                </div>
+              )}
+              {isIndividual && (
+                <div className="grid gap-3 border-t pt-3 sm:grid-cols-2">
+                  <Field label="Pièce d’identité">
+                    <NativeSelect value={cp.idDocument?.type ?? 'cni'} onChange={(e) => setCp({ ...cp, idDocument: { number: '', ...cp.idDocument, type: e.target.value as NonNullable<Counterparty['idDocument']>['type'] } })}>
+                      {ID_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                    </NativeSelect>
+                  </Field>
+                  <Field label="Numéro"><Input className="font-mono" value={cp.idDocument?.number ?? ''} onChange={(e) => setCp({ ...cp, idDocument: { type: 'cni', ...cp.idDocument, number: e.target.value } })} autoComplete="off" autoCapitalize="characters" /></Field>
+                  <Field label="Délivrée par"><Input value={cp.idDocument?.issuedBy ?? ''} onChange={(e) => setCp({ ...cp, idDocument: { type: 'cni', number: '', ...cp.idDocument, issuedBy: e.target.value || undefined } })} placeholder="Préfecture…" /></Field>
+                  <Field label="Le"><DateInput value={cp.idDocument?.issuedAt ?? ''} onValueChange={(v: string) => setCp({ ...cp, idDocument: { type: 'cni', number: '', ...cp.idDocument, issuedAt: v || undefined } })} /></Field>
+                </div>
+              )}
+            </>
           )}
           {isSupplier && (
-            <div className="grid gap-3 border-t pt-3 sm:grid-cols-2">
-              <Field label="N° de facture du fournisseur"><Input className="font-mono" value={supplierRef} onChange={(e) => setSupplierRef(e.target.value)} /></Field>
-              <Field label="Date de l’achat"><DateInput value={date} onValueChange={(v: string) => setDate(v || today())} max={today()} clearable={false} /></Field>
+            <div className="space-y-3 border-t pt-3">
+              <Field label="Photo de la facture ou du ticket" hint="Gardée avec l’achat : la compta la retrouve sans chercher le papier.">
+                <PhotoPicker ids={photos} onChange={setPhotos} max={4} label="Facture" />
+              </Field>
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="N° de facture"><Input className="font-mono" value={supplierRef} onChange={(e) => setSupplierRef(e.target.value)} /></Field>
+                <Field label="Date de l’achat"><DateInput value={date} onValueChange={(v: string) => setDate(v || today())} max={today()} clearable={false} /></Field>
+              </div>
             </div>
           )}
         </CardBody>
@@ -267,10 +301,9 @@ export function PurchaseForm({ kind }: { kind: PurchaseKind }) {
               </Field>
             )}
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Mode de paiement">
-                <NativeSelect value={method ?? ''} placeholder="Choisir…" onChange={(e) => setMethod(e.target.value as PaymentMethod)}>
-                  {PAYMENT_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                </NativeSelect>
+              <Field label="Mode de paiement" className="sm:col-span-2">
+                <FilterChips<PaymentMethod | ''> label="Mode de paiement" value={method ?? ''} onChange={(v) => v && setMethod(v)} className="sm:flex-wrap"
+                  options={PAYMENT_OPTIONS.map(([value, label]) => ({ value, label }))} />
               </Field>
               <Field label="Référence (n° de chèque, virement…)"><Input className="font-mono" value={payRef} onChange={(e) => setPayRef(e.target.value)} /></Field>
             </div>

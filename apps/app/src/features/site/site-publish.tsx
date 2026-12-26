@@ -17,7 +17,7 @@ import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/input';
 import { cn, fmtRelative } from '@/lib/utils';
 import { useHasSiteOffer, useMySite } from './use-my-site';
-import { useCatalogChanges } from './site-overview';
+import { useCatalogChanges, useGroupChanges } from './site-overview';
 
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString('fr-FR')} ${n > 1 ? many : one}`;
 
@@ -54,13 +54,14 @@ function useSiteIfOffer() {
 export function SitePublishBar() {
   const site = useSiteIfOffer();
   const changes = useCatalogChanges(site);
+  const groupChanges = useGroupChanges(site);
   const { publish, progress, label } = usePublishCatalog();
-  if (!site || !changes) return null;
+  if (!site || (!changes && !groupChanges)) return null;
   const first = site.catalog?.source !== 'app';
   return (
     <div className="flex flex-wrap items-center gap-2 border border-lav-200 bg-lav-50/70 px-3 py-2 text-[13.5px]">
       <Send className="size-4 shrink-0 text-lav-600" />
-      <span className="mr-auto">{first ? <>Votre catalogue n’est pas encore publié sur le site : <b>{plural(changes, 'modèle en ligne', 'modèles en ligne')}</b>.</> : <><b>{plural(changes, 'modèle en ligne modifié', 'modèles en ligne modifiés')}</b> depuis la dernière publication.</>}</span>
+      <span className="mr-auto">{first ? <>Votre catalogue n’est pas encore publié sur le site : <b>{plural(changes, 'modèle en ligne', 'modèles en ligne')}</b>.</> : !changes ? <><b>Catégories ou collections modifiées</b> depuis la dernière publication.</> : <><b>{plural(changes, 'modèle en ligne modifié', 'modèles en ligne modifiés')}</b> depuis la dernière publication.</>}</span>
       <Button size="sm" disabled={!!progress} onClick={() => void publish()}>{progress ? <Loader2 className="animate-spin" /> : <Send />} {progress ? label : 'Publier sur le site'}</Button>
     </div>
   );

@@ -8,6 +8,7 @@ import { useTable, useWorkshop } from '@/lib/hooks';
 import { eshopModels, setOnline } from '@/lib/domain/eshop';
 import { eshopPhotoIds } from '@/lib/eshop-photos';
 import { usePublishCatalog } from './site-publish';
+import { useGroupChanges } from './site-overview';
 import type { MySite } from '@/lib/site-api';
 import { Badge, Card, CardBody, CardHeader, EmptyState } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -33,7 +34,8 @@ export function SiteCatalogTab({ site }: { site: MySite }) {
   const shown = rows.filter((r) => (filter === 'all' || r.model.online) && matches(`${r.model.name} ${r.model.collection ?? ''}`, q));
   const noPrice = online.filter((r) => !r.variants.some((v) => v.pricePublicCents > 0));
   const noPhoto = online.filter((r) => !eshopPhotoIds(db(), r.model.id).length);
-  const changedSince = site.catalog?.source === 'app' ? online.some((r) => r.model.updatedAt > site.catalog!.publishedAt) : true;
+  const groupChanges = useGroupChanges(site);
+  const changedSince = site.catalog?.source === 'app' ? groupChanges || online.some((r) => r.model.updatedAt > site.catalog!.publishedAt) : true;
 
   const { publish, progress } = usePublishCatalog();
   const toggle = (id: string, v: boolean) => void setOnline(db(), [id], v).catch((e) => toast.error((e as Error).message));
@@ -62,7 +64,8 @@ export function SiteCatalogTab({ site }: { site: MySite }) {
             </Button>
             {progress && <span className="text-[13px] text-muted-foreground">{progress.total ? `Photos : ${progress.done} / ${progress.total}` : 'Préparation…'}</span>}
             {!online.length && <span className="text-[13px] text-muted-foreground">Mettez d’abord des modèles en ligne ci-dessous.</span>}
-            <Button variant="ghost" asChild className="ml-auto"><Link href="/modeles?vue=en-ligne">Gérer dans Modèles</Link></Button>
+            <Button variant="ghost" asChild className="ml-auto"><Link href="/modeles/categories">Catégories &amp; collections</Link></Button>
+            <Button variant="ghost" asChild><Link href="/modeles?vue=en-ligne">Gérer dans Modèles</Link></Button>
           </div>
         </CardBody>
       </Card>

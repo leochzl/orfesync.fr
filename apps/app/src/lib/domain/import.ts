@@ -13,7 +13,8 @@ import { PIECE_STATUS_LABEL, movementMetal, pieceRefs, pieceStates, refPrefixFor
 import { paidOf, totalsOf } from './invoices';
 import { isAvailable } from './consignments';
 import { recordPosSale } from './pos';
-import { CATEGORY_LABEL, variantTitle } from './catalog';
+import { variantTitle } from './catalog';
+import { categoriesOf, categoryName } from './catalog-groups';
 import { WORKSHOP_ID } from '@orfesync/db-local';
 
 export type DuplicateMode = 'skip' | 'fill' | 'import';
@@ -58,6 +59,7 @@ export function buildContext(store: LocalStore): BuildContext {
     newId: () => `import-${++i}`,
     resolve: (kind, name) => (kind === 'model' ? models.get(norm(name)) : undefined),
     proRatio: proRatio(workshop(store)),
+    categories: categoriesOf(store.all('catalogGroups')).map((c) => ({ value: c.key, label: c.name, synonyms: [c.plural] })),
   };
 }
 
@@ -479,6 +481,7 @@ export function exportContext(store: LocalStore): ExportContext {
   const locations = new Map(store.all('locations').map((l) => [l.id, l]));
   const w = workshop(store);
   return {
+    categoryLabel: (c) => categoryName(store.all('catalogGroups'), c),
     get: (t, id) => (id ? (store.get(t as TableName, id) as Record<string, unknown> | undefined) : undefined),
     computed(entity, rec, key) {
       if (entity === 'materials') return materialStock(store.all('movements'), rec.id).qty;

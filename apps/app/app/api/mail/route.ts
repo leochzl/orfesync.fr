@@ -105,7 +105,8 @@ export async function POST(req: NextRequest) {
   const brandName = line(b.brand?.name, 80) || 'Atelier';
   const accent = typeof b.brand?.accent === 'string' && /^#[0-9a-f]{6}$/i.test(b.brand.accent) ? b.brand.accent : undefined;
   // Catalogue de dépôt : page hébergée par OrfèSync, mention toujours présente (docs/15_CATALOGUE_DEPOT.md §4.7).
-  const poweredBy = template === 'consignment_catalog' || b.brand?.poweredBy !== false;
+  // Mention OrfèSync toujours présente (non désactivable).
+  const poweredBy = true;
   const catalog = template === 'consignment_catalog' && b.catalog
     ? {
         logoUrl: ownUrl(b.catalog.logoUrl, /^\/api\/p\/[a-f0-9]{64}\.jpg$/),

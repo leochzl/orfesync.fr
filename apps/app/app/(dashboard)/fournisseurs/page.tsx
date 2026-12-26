@@ -61,7 +61,7 @@ function SuppliersPage() {
         description="Ceux chez qui vous achetez votre matière et vos fournitures, et les particuliers à qui vous rachetez de vieux bijoux."
         actions={<>{!individual && <DataMenu entity="suppliers" />}<Button onClick={() => setCreating(true)}><Plus /> {individual ? 'Nouveau vendeur' : 'Nouveau fournisseur'}</Button></>}
       />
-      <div className="sticky -top-5 z-20 -mx-4 space-y-2 border-b bg-background px-4 py-2.5 sm:-top-6 md:-mx-6 md:px-6 lg:-top-8 lg:-mx-8 lg:px-8">
+      <div className="sticky -top-5 z-20 -mx-3 sm:-mx-4 space-y-2 border-b bg-background px-3 sm:px-4 py-2.5 sm:-top-6 md:-mx-6 md:px-6 lg:-top-8 lg:-mx-8 lg:px-8">
         <FilterChips<PartyKind> label="Type" value={kind} onChange={setKind} options={[
           { value: 'supplier', label: 'Fournisseurs', count: counts.supplier },
           { value: 'individual', label: 'Vendeurs particuliers', count: counts.individual },

@@ -1,5 +1,6 @@
 /**
- * POST /api/contact `{ name, email, message, website }` → `{ ok }` (docs/17_SITE_BOUTIQUE.md §8).
+ * POST /api/contact `{ name, email, message, website, product?, variant? }` → `{ ok }` (docs/17_SITE_BOUTIQUE.md §8).
+ * `product` (slug) + `variant` (id) : demande de fabrication d'une pièce épuisée ; le nom et le lien viennent du catalogue publié.
  * Pot de miel `website`, 5 envois par heure et par adresse IP (mémoire du Worker : suffisant en V1), e-mail à l'atelier
  * via Resend avec `reply_to` = visiteuse. Rien n'est stocké.
  */
@@ -48,9 +49,23 @@ export async function POST(req: Request) {
   const { site } = ctx;
   const to = site.settings.notifyEmail ?? site.content.contact.email ?? site.settings.legal.email;
   const siteName = site.content.brand.name;
-  const subject = `Message de ${name} depuis votre site`;
-  const text = `${message}\n\n—\n${name} <${email}>\nEnvoyé depuis le formulaire de contact de ${ctx.origin}. Répondez directement à cet e-mail.`;
-  const html = `<div style="font-family:Georgia,serif;font-size:16px;line-height:1.6;color:#111">${esc(message).replace(/\n/g, '<br>')}</div><hr style="border:none;border-top:1px solid #ddd;margin:24px 0"><p style="font-family:Arial,sans-serif;font-size:13px;color:#555">${esc(name)} &lt;${esc(email)}&gt;<br>Envoyé depuis le formulaire de contact de ${esc(ctx.origin)}. Répondez directement à cet e-mail.</p>`;
+
+  // Demande de fabrication : la pièce est retrouvée dans le catalogue publié (jamais le nom envoyé par le navigateur).
+  const productSlug = field(body.product, 200);
+  const product = productSlug ? site.catalog.products.find((p) => p.slug === productSlug) : undefined;
+  if (productSlug && !product) return NextResponse.json({ error: 'Cette pièce n’est plus au catalogue.' }, { status: 404 });
+  const variant = product ? product.variants.find((v) => v.id === field(body.variant, 200)) : undefined;
+  const pieceLabel = product ? `${product.name}${variant && product.variants.length > 1 && variant.label ? ` (${variant.label})` : ''}` : '';
+  const pieceUrl = product ? `${ctx.origin}/shop/p/${product.slug}` : '';
+
+  const subject = product ? `Demande de fabrication : ${pieceLabel}` : `Message de ${name} depuis votre site`;
+  const intro = product ? `${name} aimerait que vous fabriquiez à nouveau cette pièce, épuisée sur votre site :\n${pieceLabel}\n${pieceUrl}\n\n` : '';
+  const source = product ? 'la fiche de la pièce' : 'le formulaire de contact';
+  const text = `${intro}${message}\n\n—\n${name} <${email}>\nEnvoyé depuis ${source} sur ${ctx.origin}. Répondez directement à cet e-mail.`;
+  const introHtml = product
+    ? `<p style="font-family:Arial,sans-serif;font-size:14px;line-height:1.5;color:#111;margin:0 0 20px;padding:14px 16px;background:#fdf8e3">${esc(name)} aimerait que vous fabriquiez à nouveau cette pièce, épuisée sur votre site :<br><a href="${esc(pieceUrl)}" style="color:#111;font-weight:bold">${esc(pieceLabel)}</a></p>`
+    : '';
+  const html = `${introHtml}<div style="font-family:Georgia,serif;font-size:16px;line-height:1.6;color:#111">${esc(message).replace(/\n/g, '<br>')}</div><hr style="border:none;border-top:1px solid #ddd;margin:24px 0"><p style="font-family:Arial,sans-serif;font-size:13px;color:#555">${esc(name)} &lt;${esc(email)}&gt;<br>Envoyé depuis ${source} sur ${esc(ctx.origin)}. Répondez directement à cet e-mail.</p>`;
 
   const key = process.env.RESEND_API_KEY;
   const from = process.env.RESEND_FROM ?? process.env.EMAIL_FROM;

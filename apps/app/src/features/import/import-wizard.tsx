@@ -60,7 +60,7 @@ function DemoImportNotice() {
   return (
     <div role="alert" className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-danger/40 bg-danger/5 px-3.5 py-2.5 text-[13.5px]">
       <AlertTriangle className="size-4 shrink-0 text-danger" />
-      <p className="min-w-0 flex-1"><b>Vous êtes en démonstration.</b> Ce que vous importez ici reste dans l’atelier fictif : rien n’est synchronisé avec vos autres appareils. Pour votre vrai catalogue, quittez d’abord la démonstration.</p>
+      <p className="min-w-[min(100%,14rem)] flex-1"><b>Vous êtes en démonstration.</b> Ce que vous importez ici reste dans l’atelier fictif : rien n’est synchronisé avec vos autres appareils. Pour votre vrai catalogue, quittez d’abord la démonstration.</p>
       <Button size="sm" onClick={exitDemo}>Quitter la démonstration</Button>
     </div>
   );

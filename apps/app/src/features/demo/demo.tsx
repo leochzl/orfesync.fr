@@ -48,7 +48,7 @@ export function DemoBanner() {
   return (
     <div role="status" className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-2 border border-gold/40 bg-gold/10 px-4 py-2.5 text-[13.5px] print:hidden">
       <FlaskConical className="size-4 shrink-0" />
-      <p className="min-w-0 flex-1"><b>Mode démonstration</b> : atelier fictif, rien n’est synchronisé ni envoyé. Vos vraies données sont intactes.</p>
+      <p className="min-w-[min(100%,16rem)] flex-1"><b>Mode démonstration</b> : atelier fictif, rien n’est synchronisé ni envoyé. Vos vraies données sont intactes.</p>
       <Button size="sm" variant="ghost" disabled={busy} onClick={async () => { if (await confirmDialog({ title: 'Repartir d’un atelier d’exemple neuf ?', description: 'Ce que vous avez saisi en démonstration sera effacé. Vos vraies données ne sont pas touchées.', confirmLabel: 'Recommencer', danger: true })) { setBusy(true); void resetDemo(); } }}><RotateCcw /> Recommencer</Button>
       <Button size="sm" disabled={busy} onClick={exitDemo}>{busy ? <Loader2 className="animate-spin" /> : <LogOut />} Quitter la démonstration</Button>
     </div>

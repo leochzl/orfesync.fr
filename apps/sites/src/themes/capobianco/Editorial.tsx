@@ -93,7 +93,7 @@ export function Contact({ site, title, blocks }: ContactProps) {
               {c.email && <div><dt>E-mail</dt><dd><a href={`mailto:${c.email}`}>{c.email}</a></dd></div>}
               {c.phone && <div><dt>Téléphone</dt><dd><a href={`tel:${c.phone.replace(/[^\d+]/g, '')}`}>{c.phone}</a></dd></div>}
               {c.address && <div><dt>Atelier</dt><dd>{c.address}</dd></div>}
-              {insta && <div><dt>Instagram</dt><dd><a href={insta} target="_blank" rel="noopener noreferrer" className="cap-inline-icon"><InstagramIcon />{instagramHandle(insta) ?? 'Instagram'}</a></dd></div>}
+              {insta && <div><dt>Instagram</dt><dd><a href={insta} target="_blank" rel="noopener noreferrer" className="cap-inline-icon"><InstagramIcon /><span>{instagramHandle(insta) ?? 'Instagram'}</span></a></dd></div>}
             </dl>
             {c.image && <SiteImg image={c.image} ratio="4/5" className="cap-contact__img" sizes="(min-width: 900px) 40vw, 100vw" />}
           </div>

@@ -99,21 +99,21 @@ function MaterialSheet() {
           {negative && (
             <div className="flex flex-wrap items-center gap-3 border border-danger/30 bg-danger-soft px-4 py-3 text-[13.5px] text-danger">
               <AlertTriangle className="size-4 shrink-0" />
-              <span className="min-w-0 flex-1">Stock négatif : un achat ou un stock de départ manque probablement. Pesez ou comptez, l’inventaire écrit l’écart.</span>
+              <span className="min-w-[min(100%,14rem)] flex-1">Stock négatif : un achat ou un stock de départ manque probablement. Pesez ou comptez, l’inventaire écrit l’écart.</span>
               <Button size="sm" variant="outline" onClick={() => setAdjusting(true)}><Scale /> Faire l’inventaire</Button>
             </div>
           )}
           {alert && !negative && (
             <div className="flex flex-wrap items-center gap-3 border border-danger/30 bg-danger-soft px-4 py-3 text-[13.5px] text-danger">
               <AlertTriangle className="size-4 shrink-0" />
-              <span className="min-w-0 flex-1">À racheter : {formatQty(material.unit, workshopQty)} à l’atelier, seuil d’alerte {formatQty(material.unit, material.alertThreshold!)}.</span>
+              <span className="min-w-[min(100%,14rem)] flex-1">À racheter : {formatQty(material.unit, workshopQty)} à l’atelier, seuil d’alerte {formatQty(material.unit, material.alertThreshold!)}.</span>
               <Button size="sm" variant="outline" asChild><Link href={buyHref}><ShoppingBag /> Enregistrer un achat</Link></Button>
             </div>
           )}
           {material.archived && (
             <div className="flex flex-wrap items-center gap-3 border bg-muted/40 px-4 py-3 text-[13.5px]">
               <Archive className="size-4 shrink-0 text-muted-foreground" />
-              <span className="min-w-0 flex-1">Matière archivée : elle n’apparaît plus dans les listes ni dans les choix, son journal reste consultable.</span>
+              <span className="min-w-[min(100%,14rem)] flex-1">Matière archivée : elle n’apparaît plus dans les listes ni dans les choix, son journal reste consultable.</span>
               <Button size="sm" variant="outline" onClick={toggleArchive}><ArchiveRestore /> Réactiver</Button>
             </div>
           )}

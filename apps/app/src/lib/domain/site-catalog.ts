@@ -3,10 +3,11 @@
  * public et quantité disponible à l'atelier au moment de la publication. Liste blanche : jamais de prix pro, de coût,
  * de référence de pièce ni de cliente.
  */
-import { categoryLabel, metalLabel } from '@orfesync/consignment';
+import { metalLabel } from '@orfesync/consignment';
 import type { LocalStore, Model, Variant } from '@orfesync/db-local';
-import { slugify, type Edition, type SiteCatalog, type SiteCategory, type SiteCollection, type SiteProduct, type SiteVariant } from '@orfesync/site-kit';
+import { slugify, type Edition, type SiteCatalog, type SiteProduct, type SiteVariant } from '@orfesync/site-kit';
 import { availableByVariant } from './eshop';
+import { categoriesOf, collectionKey, collectionsOf } from './catalog-groups';
 
 const live = <T extends { deletedAt?: string }>(rows: T[]) => rows.filter((r) => !r.deletedAt);
 const SLUG_OK = /^[a-z0-9][a-z0-9-]{0,119}$/;
@@ -23,15 +24,10 @@ function productSlug(model: Model, variants: Variant[]): string {
   return fromHandle || slugify(model.name, 120) || `modele-${model.id.slice(0, 8).toLowerCase()}`;
 }
 
-/** Catégorie du site : libellé français au pluriel (« Bagues ») et son slug (`bagues`). */
-export function siteCategory(c: Model['category']): SiteCategory {
-  const label = categoryLabel(c, true);
-  return { slug: slugify(label) || c.replace(/_/g, '-'), label };
-}
-
 /**
  * Construit le catalogue à publier. `photoUrls` : modèle → adresses publiques de ses photos, dans l'ordre
- * (copiées au préalable sur le stockage public). Fonction pure : aucune écriture, aucun réseau.
+ * (copiées au préalable sur le stockage public) ; la photo d'une collection y est sous l'id de sa ligne `catalogGroups`.
+ * Catégorie ou collection désactivée : absente du site, ses modèles restent en vente. Collection passée : archives. Fonction pure : aucune écriture, aucun réseau.
  */
 export function buildSiteCatalog(store: LocalStore, photoUrls: ReadonlyMap<string, string[]>, now = new Date()): SiteCatalog {
   const models = siteModels(store).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.name.localeCompare(b.name, 'fr'));
@@ -41,8 +37,11 @@ export function buildSiteCatalog(store: LocalStore, photoUrls: ReadonlyMap<strin
   const piecesOf = new Map<string, { seriesQty?: number }[]>();
   for (const p of live(store.all('pieces'))) if (p.modelId) (piecesOf.get(p.modelId) ?? piecesOf.set(p.modelId, []).get(p.modelId)!).push(p);
 
-  const categories = new Map<string, SiteCategory>();
-  const collections = new Map<string, SiteCollection>();
+  const groups = store.all('catalogGroups');
+  const categories = categoriesOf(groups, models).filter((c) => !c.hidden);
+  const collections = collectionsOf(groups, models).filter((c) => !c.hidden);
+  const categorySlug = new Map(categories.map((c) => [c.key, c.slug]));
+  const collectionSlugs = new Map(collections.map((c) => [c.key, c.slug]));
   const usedSlugs = new Set<string>();
   const products: SiteProduct[] = [];
 
@@ -55,11 +54,8 @@ export function buildSiteCatalog(store: LocalStore, photoUrls: ReadonlyMap<strin
     for (let i = 2; usedSlugs.has(slug); i++) slug = `${productSlug(m, variants).slice(0, 115)}-${i}`;
     usedSlugs.add(slug);
 
-    const cat = siteCategory(m.category);
-    categories.set(cat.slug, cat);
-    const collectionName = m.collection?.trim();
-    const collectionSlug = collectionName ? slugify(collectionName, 120) : '';
-    if (collectionName && collectionSlug && !collections.has(collectionSlug)) collections.set(collectionSlug, { slug: collectionSlug, name: collectionName });
+    const category = categorySlug.get(m.category);
+    const collectionSlug = collectionSlugs.get(collectionKey(m.collection));
 
     const materials = [...new Set(variants.map((v) => metalLabel(v.metal, v.fineness)).filter(Boolean))];
     const weights = variants.map((v) => v.refWeightMg).filter((w): w is number => typeof w === 'number' && w > 0);
@@ -78,7 +74,7 @@ export function buildSiteCatalog(store: LocalStore, photoUrls: ReadonlyMap<strin
       id: m.id,
       slug,
       name: m.name,
-      category: cat.slug,
+      ...(category ? { category } : {}),
       ...(collectionSlug ? { collection: collectionSlug } : {}),
       ...(m.description?.trim() ? { description: m.description.trim() } : {}),
       images: (photoUrls.get(m.id) ?? []).map((url) => ({ url, alt: m.name })),
@@ -92,12 +88,22 @@ export function buildSiteCatalog(store: LocalStore, photoUrls: ReadonlyMap<strin
     });
   }
 
+  const usedCategories = new Set(products.map((p) => p.category));
+  const usedCollections = new Set(products.map((p) => p.collection));
   return {
     version: 1,
     publishedAt: now.toISOString(),
     source: 'app',
-    categories: [...categories.values()].sort((a, b) => a.label.localeCompare(b.label, 'fr')),
-    collections: [...collections.values()].sort((a, b) => a.name.localeCompare(b.name, 'fr')),
+    categories: categories.filter((c) => usedCategories.has(c.slug)).map((c) => ({ slug: c.slug, label: c.plural })),
+    collections: collections.filter((c) => usedCollections.has(c.slug)).map((c) => {
+      const url = c.rec ? photoUrls.get(c.rec.id)?.[0] : undefined;
+      return {
+        slug: c.slug, name: c.name,
+        ...(c.description ? { description: c.description } : {}),
+        ...(url ? { image: { url, alt: c.name } } : {}),
+        ...(c.past ? { archived: true } : {}),
+      };
+    }),
     products,
   };
 }

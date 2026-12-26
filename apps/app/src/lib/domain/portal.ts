@@ -4,6 +4,7 @@ import { WORKSHOP_ID, type ConsignmentRecord, type LocalStore } from '@orfesync/
 import { eshopPhotoIds, publicPhotoUrl } from '@/lib/eshop-photos';
 import { addDays, reverseConsignmentSale, writeConsignmentSale } from './consignments';
 import { workshopName } from './workshop';
+import { publicCategory } from './catalog-groups';
 import { DEMO_BLOCKED, isDemo } from '@/lib/demo/mode';
 
 /**
@@ -53,7 +54,7 @@ export async function catalogPayload(store: LocalStore, c: ConsignmentRecord, ph
     modelIds.map(async (id) => {
       const m = store.get('models', id)!;
       const photos = (await Promise.all(eshopPhotoIds(store, id).map((b) => url(b)))).filter((u): u is string => !!u);
-      return { id, name: m.name, collection: m.collection, category: m.category, description: m.description, photos, own: new Set(m.photoBlobIds) };
+      return { id, name: m.name, collection: m.collection, category: publicCategory(store.all('catalogGroups'), m.category), description: m.description, photos, own: new Set(m.photoBlobIds) };
     }),
   );
   const ownPhotos = new Map(models.map((m) => [m.id, m.own]));

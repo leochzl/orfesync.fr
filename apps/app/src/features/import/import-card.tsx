@@ -59,7 +59,7 @@ export function ImportCard() {
               const what = b.entity && b.entity in ENTITIES ? ENTITIES[b.entity as ImportTable].plural : 'Import';
               return (
                 <div key={b.id} className="flex flex-wrap items-center gap-2 py-1 text-[13px]">
-                  <span className="min-w-0 flex-1">{what} · {b.source} · {n} élément{n > 1 ? 's' : ''}{b.updated ? `, ${b.updated} complété${b.updated > 1 ? 's' : ''}` : ''} · {fmtRelative(b.startedAt)}</span>
+                  <span className="min-w-[min(100%,14rem)] flex-1">{what} · {b.source} · {n} élément{n > 1 ? 's' : ''}{b.updated ? `, ${b.updated} complété${b.updated > 1 ? 's' : ''}` : ''} · {fmtRelative(b.startedAt)}</span>
                   {b.undoneAt ? <span className="text-muted-foreground">annulé</span> : b.created.length > 0 && (
                     <Button size="sm" variant="ghost" onClick={async () => {
                       if (!(await confirmDialog({ title: 'Annuler cet import ?', description: 'Les éléments importés sont retirés. Ce qui a été modifié ou utilisé depuis (pièce vendue, matière consommée) est gardé.', confirmLabel: 'Annuler l’import', cancelLabel: 'Garder', danger: true }))) return;

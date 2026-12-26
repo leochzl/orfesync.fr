@@ -97,6 +97,10 @@
   body { @apply bg-background text-foreground font-sans text-[14px]; }
   :focus-visible { @apply outline-2 outline-offset-2 outline-ring; }
   .tabular { font-variant-numeric: tabular-nums; }
+  /* Une grille sans colonnes déclarées (`grid gap-5 lg:grid-cols-2` au téléphone) a une colonne implicite `auto`
+     qui s'élargit au contenu le plus large : la carte sortait de l'écran. Colonne unique bornée par défaut ;
+     les utilitaires `grid-cols-*` (couche au-dessus) l'emportent. */
+  .grid { grid-template-columns: minmax(0, 1fr); }
   .prose-note p { margin: 0.35rem 0; }
   .prose-note ul { list-style: disc; padding-left: 1.25rem; }
   .prose-note ol { list-style: decimal; padding-left: 1.25rem; }
@@ -121,8 +125,14 @@
 @media (pointer: coarse) {
   html { -webkit-tap-highlight-color: transparent; }
   input:not([type='checkbox']):not([type='radio']):not([type='range']), select, textarea, [contenteditable='true'] { font-size: 16px !important; }
-  button, a, [role='button'], label { touch-action: manipulation; }
   html:not([data-hw-keyboard]) .kbd, html:not([data-hw-keyboard]) .hint-kbd { display: none; }
+}
+/* Pas de délai de double-toucher sur les commandes. En @layer base : les utilitaires `touch-none` (poignée du menu),
+   `touch-pan-y` (tiroir) l'emportent ; hors couche, cette règle les écrasait et le glisser du menu était annulé. */
+@layer base {
+  @media (pointer: coarse) {
+    button, a, [role='button'], label { touch-action: manipulation; }
+  }
 }
 /* Zones sûres (encoche, barre d'accueil) pour l'app installée */
 .pb-safe { padding-bottom: env(safe-area-inset-bottom); }

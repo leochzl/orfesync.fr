@@ -9,6 +9,7 @@ import { AlertTriangle, ArrowRight, CreditCard, ExternalLink, Globe, Images, Pac
 import { db, useData } from '@/lib/data';
 import { useTable } from '@/lib/hooks';
 import { siteModels } from '@/lib/domain/site-catalog';
+import { groupsChangedSince } from '@/lib/domain/catalog-groups';
 import type { MySite } from '@/lib/site-api';
 import { Badge, Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -46,6 +47,12 @@ export function useCatalogChanges(site: Pick<MySite, 'catalog'> | null): number 
   }, [site, models]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
+/** Catégories ou collections modifiées depuis la dernière publication (nom, ordre, activation, présentation). */
+export function useGroupChanges(site: Pick<MySite, 'catalog'> | null): boolean {
+  const groups = useTable('catalogGroups');
+  return useMemo(() => site?.catalog?.source === 'app' && groupsChangedSince(db(), site.catalog.publishedAt), [site, groups]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
 // =================================================================== vue d'ensemble
 
 export function SiteOverview({ site, goTo }: { site: MySite; goTo: (s: SiteSection) => void }) {
@@ -71,6 +78,7 @@ export function SiteOverview({ site, goTo }: { site: MySite; goTo: (s: SiteSecti
 function LiveOverview({ site, goTo }: { site: MySite; goTo: (s: SiteSection) => void }) {
   const { activity } = useSiteSummary();
   const changes = useCatalogChanges(site);
+  const groupChanges = useGroupChanges(site);
   const month = MONTHS[Number(localToday().slice(5, 7)) - 1];
   return (
     <div className="space-y-5">
@@ -80,8 +88,8 @@ function LiveOverview({ site, goTo }: { site: MySite; goTo: (s: SiteSection) => 
           hint={activity?.toShip[0] ? `la plus ancienne : ${fmtDate(activity.toShip[0].paidAt ?? activity.toShip[0].createdAt, 'd MMM')}` : 'rien en attente'} />
         <Tile href="/site/commandes" label={`Ventes en ${month}`} value={activity ? moneyRound(activity.month.totalCents) : '–'}
           hint={activity ? `${plural(activity.month.count, 'commande', 'commandes')}${activity.prevMonth.count ? ` · mois dernier ${moneyRound(activity.prevMonth.totalCents)}` : ''}` : undefined} />
-        <Tile href="/site/produits" label="Produits en ligne" value={String(site.catalog?.source === 'app' ? site.catalog.products : 0)} tone={changes ? 'warning' : undefined}
-          hint={changes ? `${plural(changes, 'modèle modifié', 'modèles modifiés')} : à republier` : site.catalog?.source === 'app' ? `publié ${fmtRelative(site.catalog.publishedAt)}` : 'catalogue pas encore publié'} />
+        <Tile href="/site/produits" label="Produits en ligne" value={String(site.catalog?.source === 'app' ? site.catalog.products : 0)} tone={changes || groupChanges ? 'warning' : undefined}
+          hint={!changes && groupChanges ? 'catégories ou collections modifiées : à republier' : changes ? `${plural(changes, 'modèle modifié', 'modèles modifiés')} : à republier` : site.catalog?.source === 'app' ? `publié ${fmtRelative(site.catalog.publishedAt)}` : 'catalogue pas encore publié'} />
         <Tile href="/site/reglages" label="Paiements" value={site.stripe.chargesEnabled ? 'Actifs' : site.stripe.connected ? 'À compléter' : 'Non connectés'} tone={site.stripe.chargesEnabled ? undefined : 'warning'}
           hint={site.stripe.chargesEnabled ? 'versés sur votre compte Stripe' : 'Stripe, dans les réglages'} />
       </section>
@@ -212,13 +220,14 @@ export function useSiteTodos(enabled: boolean): SiteTodo[] {
   useEffect(() => { if (enabled && status === 'idle') void load(); }, [enabled, status, load]);
   const { activity } = useSiteSummary();
   const changes = useCatalogChanges(site);
+  const groupChanges = useGroupChanges(site);
   if (!enabled || !site) return [];
   const out: SiteTodo[] = [];
   if (activity?.toSettle.length) out.push({ key: 'site-settle', kind: 'settle', tone: 'danger', title: `${plural(activity.toSettle.length, 'commande du site', 'commandes du site')} à régler`, sub: 'Payée, mais la pièce a été vendue ailleurs entre-temps.', href: '/site/commandes', rank: 1 });
   if (activity?.toShip.length) {
     out.push({ key: 'site-ship', kind: 'ship', tone: 'warning', title: `Expédier ${plural(activity.toShip.length, 'commande du site', 'commandes du site')}`, sub: activity.toShip.slice(0, 3).map((o) => `n° ${o.number} · ${o.customer.name || o.address?.name || 'cliente'}`).join(' · '), href: '/site/commandes', rank: 3 });
   }
-  if (changes > 0 && site.catalog?.source === 'app') out.push({ key: 'site-publish', kind: 'publish', tone: 'info', title: 'Republier le catalogue du site', sub: `${plural(changes, 'modèle en ligne modifié', 'modèles en ligne modifiés')} depuis la dernière publication.`, href: '/site/produits', rank: 6 });
+  if ((changes > 0 || groupChanges) && site.catalog?.source === 'app') out.push({ key: 'site-publish', kind: 'publish', tone: 'info', title: 'Republier le catalogue du site', sub: `${changes ? plural(changes, 'modèle en ligne modifié', 'modèles en ligne modifiés') : 'Catégories ou collections modifiées'} depuis la dernière publication.`, href: '/site/produits', rank: 6 });
   return out;
 }
 

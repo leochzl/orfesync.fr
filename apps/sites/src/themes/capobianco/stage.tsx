@@ -14,7 +14,7 @@ export type StageSize = 'full' | 'tall' | 'band';
 /** Hauteur de la dernière scène affichée (survit aux navigations côté client). */
 let lastHeight: number | null = null;
 
-const DURATION = 450;
+const DURATION = 1100; // = transition de .cap-stage.is-morphing (theme.css)
 
 export function Stage({ size = 'band', label, children }: { size?: StageSize; label?: string; children?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);

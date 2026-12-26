@@ -53,7 +53,8 @@ describe('gabarit PDF', () => {
     expect(brand.initials).toBe('AL');
     expect(initialsOf('Atelier de la Mer')).toBe('AM');
     expect(brand.poweredBy).toBe(true);
-    expect(brandOf({ ...workshop, branding: { poweredBy: false, accent: 'rouge' } })).toMatchObject({ poweredBy: false, accent: '#8a2a35' });
+    // Ancien réglage « masquer la mention » : ignoré, la mention reste affichée
+    expect(brandOf({ ...workshop, branding: { poweredBy: false, accent: 'rouge' } })).toMatchObject({ poweredBy: true, accent: '#8a2a35' });
     expect(isHexColor('#AbC123')).toBe(true);
     expect(tint('#000000', 0.5)).toBe('#808080');
     expect(clean('1 234,00 €')).toBe('1 234,00 €');

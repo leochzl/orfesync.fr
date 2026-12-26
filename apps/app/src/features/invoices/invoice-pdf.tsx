@@ -24,7 +24,7 @@ function brandOfDoc(d: DocPrintData, logo?: string): Brand {
     ...(sel.footer ? { footer: sel.footer } : {}),
     accent: isHexColor(d.branding?.accent) ? d.branding!.accent! : DEFAULT_ACCENT,
     ...(logo ? { logo } : {}),
-    poweredBy: d.branding?.poweredBy !== false,
+    poweredBy: true,
     initials: initialsOf(sel.name),
   };
 }

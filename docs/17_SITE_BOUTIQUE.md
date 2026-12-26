@@ -19,7 +19,7 @@
 
 - Stripe : deux produits (`metadata.offer` = `app` / `site`), le portail client exigeant des intervalles uniques par produit ; `stripe:setup` déplace les prix au besoin (`transfer_lookup_key`, ancien prix archivé).
 - L'offre est portée par `entitlement.offer` (`app` par défaut), déduite du prix de l'abonnement Stripe (lookup key contenant `site`). Un admin peut la poser à la main (compte offert, atelier pilote).
-- **Point ouvert pour Léo** : la page publique `apps/web/src/site-offers.ts` annonce encore « Boutique connectée 19 € » et « Site & boutique 39 € » ; à harmoniser (non modifiée).
+- Page publique alignée le 2026-12-21 (`apps/web/src/site-offers.ts`) : boutique connectée comprise dans les 9 € (API ou export), site & boutique OrfèSync 19 €.
 - Création sur mesure (thème dédié) : sur devis, hors abonnement.
 - Frais Stripe de la boutique : payés par l'atelier sur son propre compte Stripe ; OrfèSync ne prélève **aucune commission**.
 
@@ -97,6 +97,7 @@ Catalogue publié : par modèle « En ligne » : id, slug (repris de la boutique
 
 - Session Stripe et prix calculés **côté serveur** uniquement ; webhook signé (`STRIPE_CONNECT_WEBHOOK_SECRET`), idempotent.
 - Données clientes (nom, adresse, e-mail, téléphone) : en base serveur le temps de l'intégration par l'app + **90 jours** (suivi d'expédition), puis anonymisées (cron). Base légale : exécution du contrat ; page confidentialité générée.
+- **Pièce épuisée** (fiche produit) : bouton « Demander une fabrication » → fenêtre (nom, e-mail, message prérempli, modifiable) → e-mail « Demande de fabrication : {pièce} » à l'atelier avec le lien de la pièce, `reply_to` = visiteuse ; même route, mêmes protections que le contact, rien de stocké. Pas sur une collection archivée.
 - Formulaire de contact : pot de miel + limitation (5/h/IP) ; e-mail à l'atelier, rien de stocké.
 - Aperçu privé : jeton 256 bits, `noindex`. Site `paused` : 503 + page d'attente.
 
@@ -145,4 +146,20 @@ Types : `@orfesync/site-kit`. Accès base : `@orfesync/db-server/site`. Toutes l
 
 `MySite` = `{ id, slug, theme, status, primaryHost, urls: { subdomain, primary, preview }, content, settings, catalog: { publishedAt, source, products } \| null, contentPublishedAt, liveAt, stripe: { connected, chargesEnabled, detailsSubmitted }, domains: { hostname, status, records, error }[], blockers: GoLiveBlocker[] }`.
 
-**apps/sites** : `POST /api/cart` `{ lines, methodId?, country? }` → `{ totals, options, avail }` ; `POST /api/checkout` `{ lines, methodId, email? }` → `{ url }` (Stripe Checkout sur le compte de l'atelier, commande `pending` 30 min) ; `POST /api/contact` `{ name, email, message, website }` → `{ ok }`.
+**apps/sites** : `POST /api/cart` `{ lines, methodId?, country? }` → `{ totals, options, avail }` ; `POST /api/checkout` `{ lines, methodId, email? }` → `{ url }` (Stripe Checkout sur le compte de l'atelier, commande `pending` 30 min) ; `POST /api/contact` `{ name, email, message, website, product?, variant? }` → `{ ok }` (`product` = slug : demande de fabrication, nom et lien de la pièce repris du catalogue publié).
+
+## 13. Catégories & collections (2026-12-26)
+
+Demandé par Léo le 2026-12-26 : sans boutique externe, rien ne permettait de gérer le rangement du site (catégories figées dans le code, collection en texte libre).
+
+- **Où** : `/modeles/categories`, deux onglets. **Pas d'entrée de menu** (menu déjà chargé) : bouton dans l'en-tête de Modèles (icône seule au téléphone), lien dans Produits du site, ⌘K. L'écran allume « Modèles ».
+- **Catégorie** = type de bijou (une par modèle). Les neuf fournies se renomment, se désactivent, se suppriment et se remettent ; l'atelier ajoute les siennes. **Collection** = série ou saison (une au plus par modèle), reliée par son nom ; celles déjà saisies ou importées apparaissent toutes seules, sans doublon de casse ni d'accent.
+- **Actions** : créer, modifier, monter / descendre (ordre du site), activer / désactiver, supprimer (« Annuler » 8 s). Supprimer ne supprime **aucun modèle** : ils passent dans la catégorie choisie, ou dans une autre collection (ou aucune).
+- **Désactivée** : plus proposée dans les fiches, absente du site ; ses modèles restent en vente dans « Tout ».
+- **Collection passée** : page Archives du site, ses pièces ne s'achètent plus en ligne (contrôlé aussi au paiement).
+- **Présentation** : catégorie = nom au pluriel (menu) ; collection = description et photo (à défaut, celle de son premier modèle).
+- **Adresse** (`/shop/{…}`, `/collections/{…}`) : gardée quand on renomme ; modifiable, avec avertissement ; unique.
+- Seules celles qui ont un produit publié paraissent sur le site. Tout changement demande une **republication** (bandeau « Catégories ou collections modifiées », Ma journée, vue d'ensemble).
+- **Rangement groupé** : Modèles, cocher, « Ranger » (iPad et ordinateur).
+- Noms de l'atelier repris dans l'import / export du catalogue, l'export boutique, la vitrine et le catalogue de dépôt.
+- Données : table locale synchronisée `catalogGroups` (`3_DB_SCHEMA.md` §2.5), règles dans `apps/app/src/lib/domain/catalog-groups.ts`.

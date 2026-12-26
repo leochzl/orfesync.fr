@@ -100,7 +100,7 @@ export function ConsignmentList() {
     const open = c.status === 'active' || c.status === 'returning';
     return (
       <Link key={c.id} href={`/confies/depot?id=${c.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-2.5 hover:bg-muted/60 pointer-coarse:py-3">
-        <span className="min-w-0 flex-1">
+        <span className="min-w-[min(100%,14rem)] flex-1">
           <span className="flex flex-wrap items-baseline gap-x-2">
             {withShop && <span className="truncate font-medium">{r.shopName}</span>}
             <span className="font-mono text-xs">{c.number}</span>
@@ -193,7 +193,7 @@ export function ConsignmentList() {
               return (
                 <Card key={shopId}>
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b px-5 py-3">
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-[min(100%,14rem)] flex-1">
                       <h3 className="truncate text-[15.5px] font-semibold"><Link href={`/clients/fiche?id=${shopId}`} className="hover:underline">{list[0]!.shopName}</Link></h3>
                       <p className="text-[12.5px] text-muted-foreground">
                         {onDeposit} pièce{onDeposit > 1 ? 's' : ''} en boutique{due > 0 ? ` · ${money(due)} net à régler` : ''}

@@ -9,7 +9,7 @@ export const LLMS_PAGES: [string, string, string][] = [
   ...FEATURE_PAGES.map((f): [string, string, string] => [`/fonctionnalites/${f.slug}`, `Fonctionnalité : ${f.nav}`, f.seo.description]),
   ['/vos-donnees', 'Vos données', 'Votre Drive (Google Drive recommandé, OneDrive, Nextcloud), ou le Cloud OrfèSync, ou uniquement sur votre appareil'],
   ['/tarifs', 'Tarifs', '9 € par mois ou 90 € par an, essai gratuit sans carte bancaire'],
-  ['/site-internet', 'Votre site internet', 'site sur mesure avec boutique (39 €/mois, app comprise, création dès 1 490 €) ou boutique Shopify/Squarespace connectée par API (19 €/mois, app comprise, mise en place 290 €)'],
+  ['/site-internet', 'Votre site internet', 'site sur mesure avec boutique (19 €/mois, app comprise, création dès 1 490 €) ou boutique Shopify/Squarespace existante reliée par API ou par export (compris dans les 9 €/mois)'],
   ['/boutiques', 'Pour les boutiques', 'le portail de dépôt fourni par les créateurs : ventes déclarées d’un geste, relevés tout prêts'],
   ['/aide', 'Centre d’aide', 'guides pas à pas'],
   ['/ressources', 'Ressources', 'guides pratiques pour créatrices et créateurs de bijoux (livre de police, prix, stock, dépôt-vente, salons, vente en ligne, statut)'],

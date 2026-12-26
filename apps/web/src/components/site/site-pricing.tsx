@@ -15,13 +15,13 @@ export function SitePricing({ compact = false }: { compact?: boolean }) {
       <div className="col-span-full text-center lg:col-span-8 lg:col-start-3">
         <Note rotate={-3}>{compact ? 'avec votre site' : 'les offres'}</Note>
         <h2 className="display mt-6 text-[42px] sm:text-[64px]">Votre site fait partie <span className="text-garnet-600">d’OrfèSync.</span></h2>
-        <p className="mx-auto mt-6 max-w-[620px] text-[18px] leading-relaxed text-ink/70">Un abonnement, l’app comprise : votre atelier et votre boutique en ligne avancent ensemble. Les frais de départ couvrent la mise en place ou la création du site.</p>
+        <p className="mx-auto mt-6 max-w-[620px] text-[18px] leading-relaxed text-ink/70">Un seul abonnement, l’app comprise : votre atelier et votre boutique en ligne avancent ensemble. Relier une boutique existante ne coûte rien de plus ; seule la création d’un site sur mesure se paie au départ.</p>
       </div>
-      <div className="col-span-full grid gap-6 md:grid-cols-2 lg:col-span-10 lg:col-start-2">
+      <div className="col-span-full grid gap-6 md:grid-cols-2 md:gap-0 md:pr-px lg:col-span-10 lg:col-start-2">
         {SITE_OFFERS.map((o) => {
           const dark = 'featured' in o && o.featured;
           return (
-            <article key={o.id} className={cn('grain relative flex flex-col px-8 pt-10 pb-9', dark ? 'sheet-garnet' : 'sheet')}>
+            <article key={o.id} className={cn('grain relative flex flex-col px-8 pt-10 pb-9 md:-mr-px', dark ? 'sheet-garnet' : 'sheet')}>
               {dark && <span className="hand absolute -top-5 right-6 rotate-[4deg] bg-white px-3 py-1 text-[20px] text-garnet-600 shadow-sm">tout-en-un !</span>}
               <p className="text-[26px] font-medium tracking-tight">{o.name}</p>
               <p className={cn('mt-2 text-[15px] leading-relaxed', dark ? 'text-white/75' : 'text-ink/65')}>{o.pitch}</p>

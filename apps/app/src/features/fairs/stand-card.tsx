@@ -89,7 +89,7 @@ export function StandCard({ fair }: { fair: Fair }) {
           const left = partnerStock(db(), fair, p.id).reduce((n, x) => n + x.left, 0);
           return (
             <div key={p.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-3 text-[13.5px]">
-              <div className="min-w-0 flex-1">
+              <div className="min-w-[min(100%,14rem)] flex-1">
                 <p className="truncate font-medium">{p.name}</p>
                 <p className="text-[12.5px] text-muted-foreground">
                   {st.current.count ? `${plural(st.current.count, 'vente')} · ${money(st.current.salesCents)}` : 'Aucune vente'}

@@ -159,8 +159,8 @@ export function FairView({ id }: { id: string }) {
                       <p className="truncate text-sm font-medium">{p.label}</p>
                       <p className="font-mono text-[12px] text-muted-foreground">{p.ref}</p>
                     </div>
-                    <MetalBadge metal={p.metal} fineness={p.fineness} />
-                    <span className="w-20 text-right font-mono text-[13px]">{money(p.pricePublicCents)}</span>
+                    <MetalBadge metal={p.metal} fineness={p.fineness} className="max-sm:hidden" />
+                    <span className="shrink-0 text-right font-mono text-[13px] sm:w-20">{money(p.pricePublicCents)}</span>
                     {!closed && <Button size="icon-sm" variant="ghost" aria-label="Retirer du lot" onClick={() => unpackPiece(db(), f.id, p.id).catch(fail)}><Undo2 /></Button>}
                   </div>
                 ))}

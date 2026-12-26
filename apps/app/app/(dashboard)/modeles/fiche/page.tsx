@@ -9,7 +9,9 @@ import type { BomLine, Model, Variant } from '@orfesync/db-local';
 import { db } from '@/lib/data';
 import { useById, useRecord, useTable, useWorkshop } from '@/lib/hooks';
 import { useMetalPrices } from '@/lib/prices';
-import { MODEL_CATEGORIES, applyComputedPrice, archiveModel, duplicateVariant, effectiveLabor, updateModel, updateVariant, variantPricing } from '@/lib/domain/catalog';
+import { applyComputedPrice, archiveModel, duplicateVariant, effectiveLabor, updateModel, updateVariant, variantPricing } from '@/lib/domain/catalog';
+import { categoriesOf, categoryName } from '@/lib/domain/catalog-groups';
+import { CategoryOptions, CollectionInput } from '@/features/catalog/group-fields';
 import { modelPieceStats, refPrefixFor } from '@/lib/domain/pieces';
 import { usePieceStates } from '@/features/pieces/piece-status';
 import { BackToList } from '@/components/ui/list-tools';
@@ -132,6 +134,9 @@ function ModelDetail({ model }: { model: Model }) {
     toast(archived ? 'Modèle archivé : il n’apparaît plus dans les listes' : 'Modèle réactivé', { duration: 8000, action: { label: 'Annuler', onClick: () => void archiveModel(db(), model.id, !archived) } });
   };
 
+  const groups = useTable('catalogGroups');
+  const allModels = useTable('models');
+  const categories = useMemo(() => categoriesOf(groups, allModels), [groups, allModels]);
   const dirty = JSON.stringify(toForm(model)) !== JSON.stringify(form);
   const bomDirty = JSON.stringify(cleanBom(bom)) !== JSON.stringify(model.bom);
   const set = (p: Partial<Form>) => setForm((f) => ({ ...f, ...p }));
@@ -161,7 +166,7 @@ function ModelDetail({ model }: { model: Model }) {
       <BackToList path="/modeles" label="Modèles" />
       <PageHeader
         title={model.name}
-        description={[MODEL_CATEGORIES.find(([v]) => v === model.category)?.[1], model.collection, model.archived ? 'archivé' : null].filter(Boolean).join(' · ')}
+        description={[categoryName(groups, model.category), model.collection, model.archived ? 'archivé' : null].filter(Boolean).join(' · ')}
         actions={
           <>
             <Button asChild variant="outline" className="max-sm:hidden"><Link href={`/pieces?modele=${model.id}`}><Package /> {totalStock} en stock</Link></Button>
@@ -237,10 +242,10 @@ function ModelDetail({ model }: { model: Model }) {
                 <Field label="Nom" className="@[22rem]:col-span-2"><Input value={form.name} onChange={(e) => set({ name: e.target.value })} /></Field>
                 <Field label="Catégorie">
                   <NativeSelect value={form.category} onChange={(e) => set({ category: e.target.value as Model['category'] })}>
-                    {MODEL_CATEGORIES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                    {CategoryOptions({ categories, current: form.category })}
                   </NativeSelect>
                 </Field>
-                <Field label="Collection"><Input value={form.collection} onChange={(e) => set({ collection: e.target.value })} /></Field>
+                <Field label="Collection"><CollectionInput value={form.collection} onChange={(collection) => set({ collection })} /></Field>
                 <Field label="Temps par pièce (min)" hint="Façonnage, polissage, montage">
                   <Input inputMode="numeric" className="text-right font-mono" value={form.laborMinutes} onChange={(e) => set({ laborMinutes: e.target.value })} />
                 </Field>
@@ -282,7 +287,51 @@ function ModelDetail({ model }: { model: Model }) {
           action={<Button size="sm" variant="outline" onClick={() => setEditing('new')}><Plus /> Déclinaison</Button>}
         />
         <CardBody className="p-0">
-          <div className="overflow-x-auto">
+          {/* Téléphone : une ligne par déclinaison ; la toucher l'ouvre (docs/13_ERGONOMIE.md §8 et §10) */}
+          <ul className="divide-y border-t md:hidden">
+            {variants.map((v) => {
+              const p = pricing.get(v.id)!;
+              const canApply = (p.publicCents !== v.pricePublicCents || p.proCents !== v.priceProCents) && p.costCents > 0;
+              return (
+                <li key={v.id} className={cn('flex items-start gap-1 py-1 pr-1.5', v.archived && 'opacity-50')}>
+                  <button type="button" onClick={() => setEditing(v)} className="min-w-0 flex-1 px-3 py-1.5 text-left active:bg-muted/60" aria-label={`Modifier ${v.label}`}>
+                    <span className="flex items-baseline justify-between gap-2">
+                      <span className="min-w-0 truncate font-medium">{v.label}</span>
+                      <span className="shrink-0 text-[12.5px]">{stockByVariant.get(v.id) ?? 0} en stock</span>
+                    </span>
+                    <span className="block text-[12px] text-muted-foreground">
+                      {[v.finish, `${effectiveLabor(model, v)} min`, v.priceMode === 'manual' ? 'prix fixé' : 'prix calculé', v.archived ? 'archivée' : null].filter(Boolean).join(' · ')}
+                    </span>
+                    <span className="mt-1 flex flex-wrap items-center gap-2 text-[12px]"><MetalBadge metal={v.metal} fineness={v.fineness} />{v.refWeightMg ? <span className="text-muted-foreground"><Grams mg={v.refWeightMg} /></span> : null}</span>
+                    <span className="mt-1.5 grid grid-cols-[auto_1fr] gap-x-3 text-[12.5px]">
+                      <span className="text-muted-foreground">Actuel</span>
+                      <span className="text-right font-mono tabular-nums">{v.pricePublicCents > 0 ? `${money(v.priceProCents)} / ${money(v.pricePublicCents)}` : <span className="font-sans text-muted-foreground">non fixé</span>}</span>
+                      <span className="text-muted-foreground">Calculé</span>
+                      <span className="text-right font-mono tabular-nums">{money(p.proCents)} / {money(p.publicCents)}</span>
+                      <span className="text-muted-foreground">Revient</span>
+                      <span className="text-right font-mono tabular-nums">{money(p.costCents)}{p.missingCosts && <span className="font-sans text-warning"> · coût matière inconnu</span>}</span>
+                    </span>
+                    {p.alert && (
+                      <span className="mt-1 block text-[12px] text-danger"><AlertTriangle className="mr-0.5 inline size-3" />Public sous le calculé : −{money(p.alert.gapCents)} ({String(p.alert.gapPct).replace('.', ',')} %)</span>
+                    )}
+                  </button>
+                  <div className="flex shrink-0 flex-col pt-1">
+                    {canApply && <Button size="icon" variant="ghost" aria-label={`Appliquer le prix calculé à ${v.label}`} onClick={() => applyPrice(v, p)}><Wand2 /></Button>}
+                    <Menu>
+                      <MenuTrigger asChild><Button size="icon" variant="ghost" aria-label={`Plus d’actions pour ${v.label}`}><MoreHorizontal /></Button></MenuTrigger>
+                      <MenuContent>
+                        <MenuItem onSelect={() => setEditing(v)}><Pencil />Modifier</MenuItem>
+                        <MenuItem onSelect={() => void duplicateVariant(db(), v.id)}><Copy />Dupliquer</MenuItem>
+                        <MenuItem onSelect={() => void updateVariant(db(), v.id, { archived: !v.archived })}>{v.archived ? <><ArchiveRestore />Réactiver</> : <><Archive />Archiver</>}</MenuItem>
+                        <MenuItem className="text-danger" onSelect={() => void deleteCatalog({ variantIds: [v.id] }, `${model.name} · ${v.label}`)}><Trash2 />Supprimer</MenuItem>
+                      </MenuContent>
+                    </Menu>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="hidden overflow-x-auto md:block">
             {/* iPad portrait : métal et poids sous le nom, revient sous le prix calculé, actions secondaires dans « … » ; tout s'étale dès xl. */}
             <table className="w-full min-w-[560px] text-[13.5px]">
               <thead className="border-y bg-muted/50 text-left text-[12px] text-muted-foreground">

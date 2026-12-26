@@ -98,7 +98,7 @@ async function markDelivered(store: LocalStore, p: MailPayload) {
 export function mailBrand(store: LocalStore): MailBrand {
   const w = store.get('workshop', 'workshop');
   const accent = w?.branding?.accent;
-  return { name: workshopName(w), ...(accent && /^#[0-9a-f]{6}$/i.test(accent) ? { accent } : {}), poweredBy: w?.branding?.poweredBy !== false };
+  return { name: workshopName(w), ...(accent && /^#[0-9a-f]{6}$/i.test(accent) ? { accent } : {}), poweredBy: true };
 }
 
 /** Envoie maintenant si possible, sinon met en file. En mode démo : refus immédiat (DEMO_BLOCKED), rien n'est mis en file. */

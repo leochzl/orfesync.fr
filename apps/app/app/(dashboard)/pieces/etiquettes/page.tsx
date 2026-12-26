@@ -256,7 +256,7 @@ function Labels() {
 
       <Card>
         <CardHeader title="Format" />
-        <CardBody className="grid gap-4 sm:grid-cols-4">
+        <CardBody className="grid grid-cols-1 gap-4 sm:grid-cols-4">
           <Field label="Étiquettes" className="sm:col-span-2">
             <NativeSelect value={format} onChange={(e) => chooseFormat(e.target.value as LabelFormat)}>
               <option value="queue">Queue de rat 22 × 10 mm (imprimante thermique)</option>

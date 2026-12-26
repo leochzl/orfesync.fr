@@ -14,8 +14,8 @@ export const NEEDS: Choice[] = [
   { value: 'textes', label: 'Rédaction des textes' },
 ];
 export const OFFERS: Choice[] = [
-  { value: 'connectee', label: 'Boutique connectée', hint: 'Shopify ou Squarespace · 19 € / mois' },
-  { value: 'site', label: 'Site & boutique OrfèSync', hint: 'Création sur mesure · 39 € / mois' },
+  { value: 'connectee', label: 'Boutique connectée', hint: 'Shopify ou Squarespace · compris dans les 9 € / mois' },
+  { value: 'site', label: 'Site & boutique OrfèSync', hint: 'Création sur mesure · 19 € / mois' },
   { value: 'inconnu', label: 'Je ne sais pas encore', hint: 'On en parle ensemble' },
 ];
 export const TIMINGS: Choice[] = [

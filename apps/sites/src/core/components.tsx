@@ -11,6 +11,16 @@ const SQ_WIDTHS = [300, 500, 750, 1000, 1500, 2500];
  * Tailles proposées au navigateur : le CDN Squarespace (images reprises d'un ancien site) redimensionne à la volée
  * (`?format=750w`) ; les photos OrfèSync sont déjà optimisées (1500 px) et servies telles quelles.
  */
+/** Adresse de la photo à pleine résolution (vue agrandie) : l'original du CDN Squarespace, sinon l'adresse telle quelle. */
+export function fullSrc(image: SiteImage): string {
+  try {
+    const u = new URL(image.url);
+    if (u.hostname !== 'images.squarespace-cdn.com') return image.url;
+    u.searchParams.delete('format');
+    return u.toString();
+  } catch { return image.url; }
+}
+
 export function srcSet(image: SiteImage): string | undefined {
   let u: URL;
   try { u = new URL(image.url); } catch { return undefined; }
@@ -19,14 +29,14 @@ export function srcSet(image: SiteImage): string | undefined {
   return widths.map((w) => { const x = new URL(u); x.searchParams.set('format', `${w}w`); return `${x.toString()} ${w}w`; }).join(', ') || undefined;
 }
 
-export function SiteImg({ image, ratio, className, sizes, eager, alt, style }: { image: SiteImage; ratio?: string; className?: string; sizes?: string; eager?: boolean; alt?: string; style?: CSSProperties }) {
+export function SiteImg({ image, ratio, className, sizes, eager, loading, alt, style }: { image: SiteImage; ratio?: string; className?: string; sizes?: string; eager?: boolean; /** Force le chargement (photo voisine d'un carrousel) sans priorité haute. */ loading?: 'eager' | 'lazy'; alt?: string; style?: CSSProperties }) {
   const aspect = ratio ?? (image.w && image.h ? `${image.w}/${image.h}` : undefined);
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
       src={image.url}
       alt={alt ?? image.alt ?? ''}
-      loading={eager ? 'eager' : 'lazy'}
+      loading={loading ?? (eager ? 'eager' : 'lazy')}
       decoding="async"
       {...(eager ? { fetchPriority: 'high' as const } : {})}
       {...(image.w && image.h ? { width: image.w, height: image.h } : {})}

@@ -273,7 +273,7 @@ export function DepotView({ id }: { id: string }) {
             {visibleRows.map((r) => (
               <div key={r.pieceId} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-2.5">
                 <BlobImage id={r.piece?.photoBlobIds[0]} thumb className="size-10 shrink-0 border object-cover" />
-                <div className="min-w-0 flex-1">
+                <div className="min-w-[min(100%,14rem)] flex-1">
                   <p className="truncate text-sm font-medium">{r.piece ? <Link href={`/pieces/fiche?id=${r.pieceId}`} className="hover:underline">{r.piece.label}</Link> : r.ref}</p>
                   <p className="font-mono text-[12px] text-muted-foreground">
                     {r.ref}{r.addendum > 0 ? ` · avenant ${r.addendum}` : ''}

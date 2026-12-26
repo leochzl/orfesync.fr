@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { AlertTriangle, ArrowDown, Globe, ImageOff, Plus, Printer, Shapes, Trash2 } from 'lucide-react';
+import { AlertTriangle, ArrowDown, FolderInput, FolderTree, Globe, ImageOff, Plus, Printer, Shapes, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { db } from '@/lib/data';
 import { setOnline } from '@/lib/domain/eshop';
@@ -11,11 +11,13 @@ import { useHasSiteOffer } from '@/features/site/use-my-site';
 import { SitePublishBar } from '@/features/site/site-publish';
 import { useById, useTable, useWorkshop } from '@/lib/hooks';
 import { useMetalPrices } from '@/lib/prices';
-import { CATEGORY_LABEL, MODEL_CATEGORIES, variantPricing } from '@/lib/domain/catalog';
+import { variantPricing } from '@/lib/domain/catalog';
+import { categoriesOf, collectionKey, collectionsOf } from '@/lib/domain/catalog-groups';
+import { FileModelsDialog } from '@/features/catalog/file-models-dialog';
 import { modelPieceStats } from '@/lib/domain/pieces';
 import { needsLabel } from '@/lib/domain/labels';
 import { usePieceStates } from '@/features/pieces/piece-status';
-import { useRememberList } from '@/components/ui/list-tools';
+import { FiltersButton, usePhoneFilters, useRememberList } from '@/components/ui/list-tools';
 import { NewModelDialog } from '@/features/catalog/model-dialogs';
 import { deleteCatalog } from '@/features/catalog/delete-actions';
 import { BlobImage } from '@/components/photo-picker';
@@ -86,14 +88,23 @@ function ModelsPage() {
   const [view, setView] = useUrlParam<string>('vue', 'actifs');
   const [category, setCategory] = useUrlParam<string>('categorie', '');
   const [collection, setCollection] = useUrlParam<string>('collection', '');
+  const phoneFilters = usePhoneFilters([category, collection].filter(Boolean).length);
   const [sort, setSort] = useUrlParam<string>('tri', 'nom');
   const [creating, setCreating] = useState(false);
+  // Menu « + » → /modeles?nouveau=1 : ouvre directement la création (photos d'abord)
+  const [nouveau, setNouveau] = useUrlParam<string>('nouveau', '');
+  useEffect(() => { if (nouveau) { setCreating(true); setNouveau(''); } }, [nouveau, setNouveau]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   useRememberList('/modeles');
   const siteOffer = useHasSiteOffer() && !isDemo();
   const sellsOnline = siteOffer || !!w.eshop?.enabled;
 
-  const collections = useMemo(() => [...new Set(models.filter((m) => !m.deletedAt).map((m) => m.collection).filter(Boolean) as string[])].sort((a, b) => a.localeCompare(b, 'fr')), [models]);
+  const groups = useTable('catalogGroups');
+  const categories = useMemo(() => categoriesOf(groups, models), [groups, models]);
+  const categoryNames = useMemo(() => new Map(categories.map((c) => [c.key, c.name])), [categories]);
+  const nameOf = (c: string) => categoryNames.get(c) ?? 'Autre';
+  const collections = useMemo(() => collectionsOf(groups, models), [groups, models]);
+  const [filing, setFiling] = useState(false);
   const stats = useMemo(() => modelPieceStats(pieces, states, movements.filter((m) => !m.deletedAt)), [pieces, states, movements]);
 
   // Une passe par modèle, indépendante des filtres et de la recherche.
@@ -109,10 +120,10 @@ function ModelsPage() {
         m, variants: vs.length, alert,
         stock: st?.stock ?? 0, sold: st?.sold ?? 0, away: st?.away ?? 0, toLabel: st?.toLabel ?? 0, missing: st?.missing ?? 0, value: st?.valueCents ?? 0,
         min: publics.length ? Math.min(...publics) : 0, max: publics.length ? Math.max(...publics) : 0,
-        text: [m.name, m.collection, CATEGORY_LABEL[m.category], ...vs.map((v) => `${v.label} ${v.sku ?? ''} ${v.finish ?? ''}`)].filter(Boolean).join(' '),
+        text: [m.name, m.collection, categoryNames.get(m.category), ...vs.map((v) => `${v.label} ${v.sku ?? ''} ${v.finish ?? ''}`)].filter(Boolean).join(' '),
       };
     });
-  }, [models, variants, materials, prices, w.pricing, stats]);
+  }, [models, variants, materials, prices, w.pricing, stats, categoryNames]);
 
   const inView = (r: (typeof base)[number], v: string) => {
     if (v === 'archives') return !!r.m.archived;
@@ -126,7 +137,7 @@ function ModelsPage() {
     if (v === 'vitrine') return r.m.published;
     return true;
   };
-  const scoped = useMemo(() => base.filter((r) => (!category || r.m.category === category) && (!collection || r.m.collection === collection)), [base, category, collection]);
+  const scoped = useMemo(() => base.filter((r) => (!category || r.m.category === category) && (!collection || collectionKey(r.m.collection) === collectionKey(collection))), [base, category, collection]);
   const count = (v: View) => scoped.filter((r) => inView(r, v)).length;
   const rows = useMemo(() => {
     const list = scoped.filter((r) => inView(r, view) && matches(r.text, q));
@@ -202,23 +213,26 @@ function ModelsPage() {
       <PageHeader
         title="Modèles"
         description="Vos créations, leurs déclinaisons (taille, métal, finition) et leur prix."
-        actions={<><DataMenu entity="catalog" /><Button onClick={() => setCreating(true)}><Plus /> Nouveau modèle</Button></>}
+        actions={<><DataMenu entity="catalog" /><Button asChild variant="outline"><Link href="/modeles/categories" aria-label="Catégories et collections"><FolderTree /><span className="max-sm:hidden">Catégories &amp; collections</span></Link></Button><Button onClick={() => setCreating(true)}><Plus /> Nouveau modèle</Button></>}
       />
       {siteOffer && <SitePublishBar />}
       {anyModel && (
         // Recherche, vues et filtres restent en haut pendant qu'on fait défiler la liste
-        <div className="sticky -top-5 z-20 -mx-4 space-y-2 border-b bg-background px-4 py-2.5 sm:-top-6 md:-mx-6 md:px-6 lg:-top-8 lg:-mx-8 lg:px-8">
+        <div className="sticky -top-5 z-20 -mx-3 sm:-mx-4 space-y-2 border-b bg-background px-3 sm:px-4 py-2.5 sm:-top-6 md:-mx-6 md:px-6 lg:-top-8 lg:-mx-8 lg:px-8">
           <FilterChips label="Vue des modèles" value={view} onChange={(v) => setView(v)} options={chips} />
           <div className="flex flex-wrap items-center gap-2">
-            <SearchInput value={q} onChange={setQ} placeholder="Nom, collection, déclinaison, référence…" className="w-full sm:w-auto sm:min-w-56 sm:flex-1" />
-            <div className="grid w-full grid-cols-3 gap-2 sm:flex sm:w-auto">
+            <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto sm:min-w-56 sm:flex-1">
+              <SearchInput value={q} onChange={setQ} placeholder="Nom, collection, déclinaison, référence…" className="min-w-0 flex-1" />
+              <FiltersButton {...phoneFilters} />
+            </div>
+            <div className={cn('grid w-full grid-cols-3 gap-2 sm:flex sm:w-auto', phoneFilters.hiddenClass)}>
               <NativeSelect aria-label="Catégorie" value={category} onChange={(e) => setCategory(e.target.value)} className="h-9 min-w-0 text-[13px] sm:w-44 pointer-coarse:h-11">
                 <option value="">Catégories</option>
-                {MODEL_CATEGORIES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                {categories.map((c) => <option key={c.key} value={c.key}>{c.name}</option>)}
               </NativeSelect>
               <NativeSelect aria-label="Collection" value={collection} onChange={(e) => setCollection(e.target.value)} disabled={!collections.length} className="h-9 min-w-0 text-[13px] sm:w-44 pointer-coarse:h-11">
                 <option value="">Collections</option>
-                {collections.map((c) => <option key={c} value={c}>{c}</option>)}
+                {collections.map((c) => <option key={c.key} value={c.name}>{c.name}</option>)}
               </NativeSelect>
               <NativeSelect aria-label="Trier par" value={sort} onChange={(e) => setSort(e.target.value)} className="h-9 min-w-0 text-[13px] sm:w-44 pointer-coarse:h-11">
                 {SORTS.map(([v, l]) => <option key={v} value={v}>Tri : {l}</option>)}
@@ -240,6 +254,7 @@ function ModelsPage() {
               {sellsOnline && (pickedRows.some((r) => !r.m.online)
                 ? <Button size="sm" variant="outline" onClick={() => void putOnline(pickedRows.map((r) => r.m.id), true)}><Globe /> Mettre en ligne</Button>
                 : <Button size="sm" variant="outline" onClick={() => void putOnline(pickedRows.map((r) => r.m.id), false)}><Globe /> Retirer de la vente en ligne</Button>)}
+              <Button size="sm" variant="outline" onClick={() => setFiling(true)}><FolderInput /> Ranger</Button>
               <Button size="sm" variant="outline" className="text-danger" onClick={async () => { if (await deleteCatalog({ modelIds: pickedRows.map((r) => r.m.id) }, pickedRows.length === 1 ? pickedRows[0]!.m.name : undefined)) setSelected(new Set()); }}><Trash2 /> Supprimer</Button>
               <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Désélectionner</Button>
             </div>
@@ -275,14 +290,17 @@ function ModelsPage() {
                 <li key={r.m.id}>
                   <Link href={`/modeles/fiche?id=${r.m.id}`} className="flex items-start gap-3 px-3 py-2.5 active:bg-muted/60">
                     <Thumb id={r.m.photoBlobIds[0]} className="size-14" />
+                    {/* Prix et stock en bout de ligne du nom : les pastilles gardent toute la largeur (pas d'empilement) */}
                     <div className="min-w-0 flex-1">
-                      <p className="truncate font-medium">{r.m.name}</p>
-                      <p className="truncate text-[12.5px] text-muted-foreground">{CATEGORY_LABEL[r.m.category]}{r.m.collection ? ` · ${r.m.collection}` : ''}</p>
+                      <div className="flex items-baseline justify-between gap-2">
+                        <p className="min-w-0 truncate font-medium">{r.m.name}</p>
+                        <p className="shrink-0 font-mono text-[13px] tabular-nums">{priceText(r)}</p>
+                      </div>
+                      <div className="flex items-baseline justify-between gap-2">
+                        <p className="min-w-0 truncate text-[12.5px] text-muted-foreground">{nameOf(r.m.category)}{r.m.collection ? ` · ${r.m.collection}` : ''}</p>
+                        <p className={cn('shrink-0 text-[12.5px]', r.stock ? 'font-medium' : 'text-muted-foreground')}>{r.stock} en stock</p>
+                      </div>
                       <div className="mt-1 flex flex-wrap gap-1.5 empty:hidden"><Pills r={r} online={sellsOnline} showcase={!siteOffer} /></div>
-                    </div>
-                    <div className="shrink-0 text-right">
-                      <p className="font-mono text-[13px] tabular-nums">{priceText(r)}</p>
-                      <p className={cn('text-[12.5px]', r.stock ? 'font-medium' : 'text-muted-foreground')}>{r.stock} en stock</p>
                     </div>
                   </Link>
                 </li>
@@ -317,9 +335,9 @@ function ModelsPage() {
                           <Link href={`/modeles/fiche?id=${r.m.id}`} className="font-medium hover:underline" onClick={(e) => e.stopPropagation()}>{r.m.name}</Link>
                           <Pills r={r} online={sellsOnline} showcase={!siteOffer} />
                         </div>
-                        <p className="text-[12.5px] text-muted-foreground lg:hidden">{CATEGORY_LABEL[r.m.category]}{r.m.collection ? ` · ${r.m.collection}` : ''}</p>
+                        <p className="text-[12.5px] text-muted-foreground lg:hidden">{nameOf(r.m.category)}{r.m.collection ? ` · ${r.m.collection}` : ''}</p>
                       </td>
-                      <td className="hidden px-3 py-2 text-muted-foreground lg:table-cell">{CATEGORY_LABEL[r.m.category]}{r.m.collection ? ` · ${r.m.collection}` : ''}</td>
+                      <td className="hidden px-3 py-2 text-muted-foreground lg:table-cell">{nameOf(r.m.category)}{r.m.collection ? ` · ${r.m.collection}` : ''}</td>
                       <td className="px-3 py-2 text-right font-mono tabular-nums text-muted-foreground">{r.variants || '—'}</td>
                       <td className="whitespace-nowrap px-3 py-2 text-right font-mono tabular-nums">{priceText(r)}</td>
                       <td className="whitespace-nowrap px-3 py-2 text-right">
@@ -342,6 +360,7 @@ function ModelsPage() {
           </>
         )}
       </Card>
+      <FileModelsDialog open={filing} onOpenChange={setFiling} ids={pickedRows.map((r) => r.m.id)} onDone={() => setSelected(new Set())} />
       <NewModelDialog open={creating} onOpenChange={setCreating} />
     </div>
   );

@@ -177,7 +177,7 @@ function PieceDetail({ piece }: { piece: Piece }) {
               </div>
             </div>
             <Field label="Photos de la pièce" hint={!piece.photoBlobIds.length && model?.photoBlobIds.length ? 'Sans photo propre, celle du modèle est affichée.' : undefined}>
-              <PhotoPicker ids={piece.photoBlobIds} onChange={(ids) => updatePiece(db(), piece.id, { photoBlobIds: ids })} max={10} ordered shareName={[model?.name, piece.ref].filter(Boolean).join(' ')} />
+              <PhotoPicker ids={piece.photoBlobIds} onChange={(ids) => updatePiece(db(), piece.id, { photoBlobIds: ids })} max={10} ordered compactEmpty={!!model?.photoBlobIds.length} shareName={[model?.name, piece.ref].filter(Boolean).join(' ')} />
             </Field>
           </CardBody>
         </Card>

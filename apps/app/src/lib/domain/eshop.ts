@@ -4,7 +4,7 @@
  */
 import type { EshopExportRow } from '@orfesync/import';
 import { WORKSHOP_ID, type EshopPlatform, type LocalStore, type Model, type PosSale, type Variant } from '@orfesync/db-local';
-import { CATEGORY_LABEL } from './catalog';
+import { categoryName } from './catalog-groups';
 import { pieceStates } from './pieces';
 
 const live = <T extends { deletedAt?: string }>(rows: T[]) => rows.filter((r) => !r.deletedAt);
@@ -32,7 +32,7 @@ export function eshopExportRows(store: LocalStore, opts: { all?: boolean } = {})
     .map((v) => {
       const m = models.get(v.modelId)!;
       return {
-        model: { id: m.id, name: m.name, description: m.description, collection: m.collection, categoryLabel: CATEGORY_LABEL[m.category] },
+        model: { id: m.id, name: m.name, description: m.description, collection: m.collection, categoryLabel: categoryName(store.all('catalogGroups'), m.category) },
         variant: { id: v.id, label: v.label, size: v.size, sku: v.sku, pricePublicCents: v.pricePublicCents, eshop: v.eshop },
         stock: stock.get(v.id) ?? 0,
       };

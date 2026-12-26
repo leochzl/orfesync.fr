@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import type { ProductProps } from '@/core/theme';
 import { Eyebrow, Prose, ProductGrid } from './parts';
-import { BuyBox, Gallery } from './product-client';
+import { Gallery } from './gallery';
+import { BuyBox } from './product-client';
 import { Stage } from './stage';
 
 export function Product({ site, product: p }: ProductProps) {
@@ -25,7 +26,7 @@ export function Product({ site, product: p }: ProductProps) {
             </nav>
             {p.editionLabel && <Eyebrow>{p.editionLabel}</Eyebrow>}
             <h1 className="cap-product__title">{p.name}</h1>
-            <BuyBox variants={p.variants} purchasable={p.purchasable} archived={p.archived} />
+            <BuyBox product={{ slug: p.slug, name: p.name }} variants={p.variants} purchasable={p.purchasable} archived={p.archived} />
             {p.description.length > 0 && <Prose blocks={p.description} className="cap-product__desc" />}
             {details.length > 0 && (
               <dl className="cap-specs">

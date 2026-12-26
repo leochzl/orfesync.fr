@@ -98,7 +98,7 @@ function RealStorageSettings() {
             const r = isRemote(m.mode) ? remote[m.mode] : undefined;
             return (
               <div key={m.mode} className={cn('flex flex-wrap items-start gap-3 border p-3', active && 'border-lav-600 bg-lav-50')}>
-                <div className="min-w-0 flex-1">
+                <div className="min-w-[min(100%,14rem)] flex-1">
                   <p className="font-medium">{m.title}{r?.email ? <span className="ml-2 text-[12.5px] font-normal text-muted-foreground">{r.email}</span> : null}</p>
                   <p className="text-[13px] text-muted-foreground">{m.text}</p>
                   {r && !r.configured && <p className="mt-1 text-[12.5px] text-muted-foreground">Non disponible sur ce serveur pour l’instant.</p>}
