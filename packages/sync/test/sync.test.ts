@@ -187,7 +187,8 @@ describe('photos synchronisées à part', () => {
 
 describe('ménage des photos', () => {
   const day = 864e5;
-  const now = Date.parse('2026-12-20T12:00:00Z');
+  // Heure réelle : les suppressions sont datées par la base locale, une date figée finit par échouer.
+  const now = Date.now();
   const old = new Date(now - 3 * day).toISOString();
   it('repère les photos que plus rien n’utilise', () => {
     const tables = {
